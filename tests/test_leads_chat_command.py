@@ -42,6 +42,18 @@ class ChatCommandTests(unittest.TestCase):
         self.assertIn("queue: max", workflow)
         self.assertIn("github.event.comment.user.login == 'Yolol100'", workflow)
 
+    def test_only_exact_read_only_check_uses_light_dependencies(self):
+        from pathlib import Path
+        workflow = (Path(__file__).resolve().parents[1]
+                    / ".github/workflows/leads-chat-command.yml").read_text()
+        # A V2 request, suffix, or malformed body must get all research deps.
+        self.assertEqual(workflow.count(
+            "CHECK_ONLY: ${{ github.event.comment.body == 'LEADS_CHAT_V1:CHECK' }}"), 1)
+        self.assertIn('if [ "$CHECK_ONLY" = "true" ]; then', workflow)
+        self.assertIn("python3 -m pip install -r requirements-evidence.txt", workflow)
+        self.assertIn("else\n            python3 -m pip install -r requirements.txt", workflow)
+        self.assertNotIn("contains(github.event.comment.body", workflow)
+
     def test_read_only_legacy_modes_accepted(self):
         for mode in sorted(command.MODES - command.REQUIRES_ID):
             with self.subTest(mode=mode):
