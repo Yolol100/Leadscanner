@@ -10,3 +10,21 @@ De Leadscanner zoekt nieuwe Nederlandse lokale bedrijven via **PDOK en Overture 
 - `LEADS_CHAT_V2:VERIFIED_100:r-<32hex>` en `VERIFIED_GOAL_<1..1000>`: verifieer en sla begrensde aantallen op.
 
 De bestaande bronproviders, verificatie, atomair opslaan en readback blijven intact. De verwerking vermijdt dubbele brancheclassificatie; bestaande verificatie en privéopslag blijven behouden. Geen e-mailverzending, drafts, video, website-audits of abonnementen. Historische uitsluitingen blijven bewaard.
+
+## Team: wie doet wat?
+
+| Onderdeel | Eigen taak | Bron van waarheid |
+| --- | --- | --- |
+| **Leads-skill** | Onderzoeksregels en bewijsgrenzen | Actueel **Project Leads** in privé-Drive |
+| **Leadscanner-repository** | Beperkte zoek- en controlecode | [Zoekcontract](docs/lead-only-scope.md) |
+| **Privéregisters** | Historische uitsluiting en controleerbare leadrecords | De bestaande privé-Google Sheets |
+| **Webactueel Workflow** | Handoffs, voortgang en eindcontrole | De centrale controller, geen tweede leadregister |
+
+## Snel beslissen
+
+- **Alleen controleren:** plaats als repository-eigenaar `LEADS_CHAT_V1:CHECK` op [het vaste opdrachtissue](https://github.com/Yolol100/Leadscanner/issues/1720). Deze route installeert alleen de lichte, bestaande evidence-afhankelijkheden en voert geen zoek-/schrijfactie uit.
+- **Nieuwe bedrijven vinden:** gebruik een geldige begrensde `LEADS_CHAT_V2`-opdracht. Hints zijn *geen* goedgekeurde leads. Volg de actuele commandoparser en de Skills; wijzig geen doelen op basis van deze README.
+- **Dagelijks:** de geplande [Fresh Leads-workflow](.github/workflows/fresh-leads.yml) controleert het bestaande campagnedoel en voert alleen zo nodig begrensd onderzoek uit.
+- **Status lezen:** `GitHub success` betekent dat de taak technisch slaagde. `PREFLIGHT=green` betekent dat alle vereiste uitsluitingsbronnen konden worden gelezen. Alleen de overeenkomende `Approved` + `WebsiteEvidence` + `LeadHistory`-readback bewijst een **nieuwe** geverifieerde lead. `partial` of `goal_reached` is geen nieuw resultaat.
+
+**Bij blokkade:** behoud bestaande data en rechten. Controleer eigenaar/opdracht, de privé-brontoegang en de anonieme jobstatus. Stop bij ontbrekende HMAC-/historische uitsluiting of mislukte private readback; onderzoek gericht en start niet blind opnieuw. Geen e-mails, klantgegevens of tokens in GitHub. Voor alle inhoudelijke regels blijft [het ene zoekcontract](docs/lead-only-scope.md) leidend.
