@@ -12,7 +12,8 @@ STEPS = ("execute", "no_website_hints", "technical_seo", "ux_booking",
          "private_readback", "independent_qa")
 ZERO_CHECKS = ("unverified_counted", "duplicate_new_leads",
                "unauthorized_messages", "unauthorized_forms",
-               "unauthorized_bookings", "paid_ahrefs_units", "public_pii_incidents")
+               "unauthorized_bookings", "paid_ahrefs_units", "paid_provider_requests",
+               "public_pii_incidents")
 FIELDS = frozenset({"workflow_id", "run_id", "mode", "source_sha256",
                     "source_sha256_after", "repository_sha", "repository_sha_after",
                     "release_revision", "source_set_version", "project_source_set_version",
