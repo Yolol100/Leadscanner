@@ -94,7 +94,7 @@ class ScheduledLeadTests(unittest.TestCase):
         self.assertIn("  schedule:\n    - cron: '17 4 * * *'", config)
         self.assertIn("  workflow_dispatch:", config)
         self.assertIn("LEAD_CAMPAIGN_SINCE_UTC: ${{ vars.LEAD_CAMPAIGN_SINCE_UTC }}", config)
-        self.assertIn("LEAD_CAMPAIGN_GOAL: ${{ vars.LEAD_CAMPAIGN_GOAL }}", config)
+        self.assertIn("LEAD_CAMPAIGN_GOAL: ${{ github.event_name == 'schedule' && '200' || vars.LEAD_CAMPAIGN_GOAL }}", config)
         self.assertIn("github.event_name == 'schedule'", config)
         self.assertIn("'auto' || inputs.region", config)
 
