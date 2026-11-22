@@ -13,7 +13,7 @@ def fake_approved(cluster):
         "source_url": "https://example.org/contact",
         "cluster": cluster,
         "branche_meervoud": "schilders",
-        "greeting": "Hoi," if number in ("5", "6") else "Goedendag,",
+        "greeting": "Hoi," if number.isdecimal() and int(number) >= 5 else "Goedendag,",
         "status": STATUS,
     }
 
