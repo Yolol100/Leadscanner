@@ -1,5 +1,10 @@
 """No-network regression for CHECK/SYNTHETIC/LIVE evidence boundaries."""
+import json
 import unittest
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
 from validate_release_receipt import ReceiptError, check_receipt, parse_receipt, STEPS, ZERO_CHECKS
 
 
@@ -21,6 +26,17 @@ def fixture(mode="LIVE"):
 
 
 class OfflineReceiptContract(unittest.TestCase):
+    def test_cli_cannot_return_release_green_before_independent_qa(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            receipt = Path(tmp) / "only-privately-created-fixture.json"
+            receipt.write_text(json.dumps(fixture()), encoding="utf-8")
+            script = Path(__file__).resolve().parents[1] / "scripts" / "validate_release_receipt.py"
+            result = subprocess.run([sys.executable, str(script), str(receipt)],
+                                    capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 3)
+            self.assertIn('"release_status": "REVIEW_REQUIRED"', result.stdout)
+            self.assertNotIn("PASS", result.stdout)
+
     def test_live_candidate_only_requires_independent_qa(self):
         result = check_receipt(fixture())
         self.assertTrue(result["candidate_for_independent_live_qa"])
