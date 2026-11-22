@@ -334,3 +334,139 @@ def is_foreign_country_hint(value: object) -> bool:
 def is_blocked_place(*values: object) -> bool:
     haystack = normalize(" ".join(str(v or "") for v in values))
     return any(_contains_phrase(haystack, item) for item in BLOCKED_PHRASES)
+
+
+# Explicit verifier crosswalk. Discovery aliases are hints, not proof of activity.
+# Ambiguous new aliases remain excluded rather than being assigned arbitrarily.
+# Keep existing verifier categories/proof unchanged for backwards compatibility.
+VERIFICATION_EXPANSION_GROUPS = (
+    ("aannemers", 1, ["aannemer","bouwbedrijf","verbouw","renovat"], ["aannemer","bouwbedrijf","verbouwbedrijf","renovatiebedrijf"]),
+    ("timmerbedrijven", 1, ["timmer","houtbewerk"], ["timmerbedrijf","timmerman"]),
+    ("metselbedrijven", 1, ["metsel"], ["metselaar"]),
+    ("stukadoors", 1, ["stukadoor","stucwerk"], ["stukadoor"]),
+    ("schilders", 1, ["schilder"], ["schilder"]),
+    ("glaszetters", 1, ["glaszet","beglaz"], ["glaszetter"]),
+    ("dakdekkers", 1, ["dakdek","rietdek"], ["dakdekker","rietdekker"]),
+    ("tegelzetters", 1, ["tegelzet"], ["tegelzetter"]),
+    ("vloerenbedrijven", 1, ["vloer","parket"], ["vloerenlegger","vloerbedrijf","parketteur"]),
+    ("loodgieters", 1, ["loodgiet"], ["loodgieter"]),
+    ("installatiebedrijven", 1, ["installat"], ["installatiebedrijf","sanitairinstallateur","badkamerinstallateur","keukeninstallateur"]),
+    ("elektriciens", 1, ["elektricien","elektrawerk"], ["elektricien"]),
+    ("zonnepaneelinstallateurs", 1, ["zonnepan","zonne","energie"], ["zonnepaneleninstallateur","zonnepanelen"]),
+    ("warmtepompinstallateurs", 1, ["warmtepomp"], ["warmtepompinstallateur","warmtepomp"]),
+    ("cv-installateurs", 1, ["cv","ketel","verwarm"], ["cv-installateur","verwarming"]),
+    ("klimaatinstallateurs", 1, ["airco","klimaatinstall"], ["airco-installateur","airco","klimaatinstallatie"]),
+    ("isolatiebedrijven", 1, ["isolatie","isoleer"], ["isolatiebedrijf","isolatie"]),
+    ("slotenmakers", 4, ["slotenmaker","slotenservice"], ["slotenmaker"]),
+    ("beveiligingsinstallateurs", 1, ["beveiliging","brandbeveilig"], ["beveiligingsinstallateur","brandbeveiliging"]),
+    ("schoorsteenvegers", 1, ["schoorsteen"], ["schoorsteenveger"]),
+    ("sloopbedrijven", 1, ["sloop","slopen"], ["sloopbedrijf"]),
+    ("grondwerkbedrijven", 1, ["grondwerk","graafwerk","bronbemal"], ["grondwerker","graafbedrijf","bronbemaling"]),
+    ("stratenmakers", 1, ["stratenmaker","bestrating"], ["stratenmaker","bestrating"]),
+    ("ontstoppingsbedrijven", 4, ["ontstop","riool","drainage"], ["riolering","ontstoppingsbedrijf","drainage"]),
+    ("hekwerkbedrijven", 1, ["hekwerk","schutting"], ["hekwerk","schutting"]),
+    ("kozijnenbedrijven", 1, ["kozijnen","kozijn","ramen","deuren"], ["kozijnenbedrijf","kozijnen","ramen en deuren"]),
+    ("zonweringsbedrijven", 1, ["zonwering","rolluik","garagedeur"], ["zonwering","rolluiken","garagedeuren"]),
+    ("gevelbedrijven", 1, ["gevel","voegwerk","voegen"], ["voeger","gevelrenovatie"]),
+    ("vochtweringsbedrijven", 1, ["vochtbestrijd","waterdicht","kelderdicht"], ["vochtbestrijding","kelderdichting"]),
+    ("funderingsbedrijven", 1, ["fundering","betonrepar"], ["fundering","betonreparatie"]),
+    ("steigerbouwers", 1, ["steigerbouw","staalbouw"], ["steigerbouw","staalbouw"]),
+    ("verandabouwers", 1, ["veranda","serre"], ["serrebouw","verandabouw"]),
+    ("hoveniers", 1, ["hovenier","tuinaanleg","tuinonderhoud"], ["hovenier","tuinman","tuinonderhoud","tuinaanleg"]),
+    ("boomverzorgers", 1, ["boomverzorg","boomkap","arborist"], ["boomverzorging","boomverzorger","arborist","boomkap"]),
+    ("zwembadbedrijven", 1, ["zwembad","poolservice"], ["zwembadbouwer","zwembadonderhoud"]),
+    ("groenonderhoudsbedrijven", 1, ["gazononderhoud","maaien"], ["gazononderhoud"]),
+    ("vijverbouwers", 1, ["vijverbouw","vijveraanleg"], ["vijverbouw"]),
+    ("beregeningsbedrijven", 1, ["beregening","irrigatie"], ["beregening"]),
+    ("schoonmaakbedrijven", 1, ["schoonmaak","reiniging"], ["schoonmaakbedrijf","schoonmaker","tapijtreiniging","meubelreiniging","dakgootreiniging","gevelreiniging","industriële reiniging"]),
+    ("glazenwassers", 1, ["glazenwass"], ["glazenwasser"]),
+    ("ongediertebestrijders", 1, ["ongediertebestrijd","plaagdier"], ["ongediertebestrijding","ongediertebestrijder"]),
+    ("garages", 4, ["garage","autoreparatie","autoservice","apk","automonteur"], ["garage","autogarage","autoservice","automonteur","apk"]),
+    ("bandenbedrijven", 4, ["bandenservice","bandenwissel"], ["bandenservice","bandenbedrijf"]),
+    ("schadeherstelbedrijven", 6, ["schadeherstel","carrosserie","autospuit","deukherstel"], ["autoschade","schadeherstel","carrosserie","autospuiterij","deukherstel"]),
+    ("autoruitbedrijven", 4, ["autoruit","autoglas"], ["autoruit"]),
+    ("autoverzorgingsbedrijven", 6, ["detailing","carwash","autowas"], ["autodetailing","detailing","carwash","autowasstraat"]),
+    ("pechhulpbedrijven", 4, ["pechhulp","sleepdienst"], ["sleepdienst","pechhulp"]),
+    ("reparatiebedrijven", 6, ["reparatie","repareren","herstel","fietsenmaker","scooterreparatie","witgoed"], ["motorreparatie","motorfietsreparatie","scooterreparatie","fietsenmaker","fietsreparatie","witgoedreparatie","apparatenreparatie","elektronicareparatie","camperreparatie","caravanreparatie","schoenmaker","horlogemaker"]),
+    ("meubelreparateurs", 6, ["meubelstoffeer","stoffeer","meubelrepar"], ["meubelreparatie","meubelstoffeerder","stoffeerder"]),
+    ("kleermakers", 6, ["kleermaker","naaiatelier","kledingrepar"], ["kleermaker","naaiatelier"]),
+    ("wasserijen", 6, ["wasserij","stomerij"], ["wasserij","stomerij"]),
+    ("kappers", 2, ["kapper","kapsalon","barber"], ["kapsalon","kapper","barbier","barber"]),
+    ("schoonheidssalons", 2, ["schoonheid","beautysalon","nagel","pedicure"], ["schoonheidssalon","beautysalon","nagelsalon","pedicure"]),
+    ("massagepraktijken", 2, ["massage","massagetherapie"], ["massage","massagesalon"]),
+    ("tattoostudios", 2, ["tattoo","piercing"], ["tattooshop","tattoo","piercing"]),
+    ("wellnessbedrijven", 2, ["wellness","sauna"], ["wellness","sauna"]),
+    ("restaurants", 3, ["restaurant"], ["restaurant"]),
+    ("horecazaken", 3, ["horeca","cafe","lunchroom","snackbar","cafetaria","ijssalon"], ["eetcafé","café","lunchroom","snackbar","cafetaria","ijssalon"]),
+    ("cateringbedrijven", 3, ["catering","cateraar","foodtruck"], ["catering","cateraar","foodtruck"]),
+    ("bakkerijen", 3, ["bakker"], ["bakkerij","bakker"]),
+    ("slagerijen", 3, ["slager"], ["slagerij","slager"]),
+    ("logiesbedrijven", 3, ["hotel","overnach","pension","bed","breakfast","camping"], ["hotel","pension","bed and breakfast","b&b","camping"]),
+    ("bloemisten", 3, ["bloemist","bloemen"], ["bloemist"]),
+    ("tuincentra", 3, ["tuincentrum"], ["tuincentrum"]),
+    ("optiekzaken", 3, ["opticien","optiek","audicien","hoortoestel"], ["opticien","audicien"]),
+    ("woonwinkels", 3, ["keuken","badkamer","tegel","vloer","meubel"], ["keukenwinkel","badkamerwinkel","tegelwinkel","vloerwinkel","meubelwinkel"]),
+    ("voertuigverkopers", 3, ["autodealer","motorzaak","autoverkoop","motorverkoop"], ["autodealer","motorzaak"]),
+    ("verhuisbedrijven", 1, ["verhuis","verhuizing"], ["verhuisbedrijf","verhuizer"]),
+    ("koeriersbedrijven", 1, ["koerier","pakketbezorg"], ["koerier"]),
+    ("rijscholen", 2, ["rijschool","rijles"], ["rijschool","autorijschool","motorrijschool"]),
+    ("sportscholen", 2, ["sportschool","fitness","yoga","pilates","vechtsport","dansschool","zwemschool"], ["sportschool","fitness","fitnesscentrum","yoga","pilates","vechtsportschool","dansschool","zwemschool"]),
+    ("personal trainers", 2, ["personal","training","personal","trainer"], ["personal trainer"]),
+    ("fotografen", 5, ["fotograaf","fotografie","fotoshoot"], ["fotograaf"]),
+    ("dierenartsen", 5, ["dierenarts","dierenkliniek"], ["dierenarts"]),
+    ("trimsalons", 2, ["hondentrim","trimmen","trimsalon"], ["hondentrimsalon","trimsalon"]),
+    ("dierenpensions", 2, ["dierenpension","hondenpension","dierenopvang"], ["dierenpension","hondenpension"]),
+    ("kinderopvangbedrijven", 5, ["kinderopvang","kinderdagverblijf"], ["kinderopvang"]),
+    ("makelaars", 5, ["makelaar","woningverkoop","vastgoed"], ["makelaar"]),
+    ("tandartspraktijken", 5, ["tandarts","tandheelkunde"], ["tandarts"]),
+    ("fysiotherapiepraktijken", 5, ["fysiotherap"], ["fysiotherapie","fysiotherapeut"]),
+    ("chiropractiepraktijken", 5, ["chiropract"], ["chiropractor"]),
+    ("osteopathiepraktijken", 5, ["osteopat"], ["osteopaat"]),
+    ("podotherapiepraktijken", 5, ["podotherap"], ["podotherapeut"]),
+    ("muziekscholen", 2, ["muziekschool","muziekles"], ["muziekschool","muziekles"]),
+    ("kunstscholen", 2, ["kunstschool","tekenles"], ["kunstschool","tekenles"]),
+    ("bijlespraktijken", 2, ["bijles","huiswerkbegeleiding"], ["bijles","huiswerkbegeleiding"]),
+    ("hondentrainers", 2, ["hondentrain"], ["hondentrainer"]),
+    ("hondenuitlaatservices", 5, ["hondenuitlaat","hondenuitlaatservice"], ["hondenuitlaatservice"]),
+    ("dierenoppassers", 5, ["dierenoppas","petsitter"], ["dierenoppas"]),
+    ("uitvaartbedrijven", 5, ["uitvaart","begrafenis","crematorium"], ["uitvaartverzorger","uitvaartonderneming","begrafenisondernemer","crematorium"]),
+    ("evenementenlocaties", 3, ["evenementenlocatie","feestlocatie","trouwlocatie","zaalverhuur","partycentrum"], ["feestlocatie","trouwlocatie","partycentrum","zaalverhuur"]),
+    ("verhuurbedrijven", 3, ["verhuur"], ["feestverhuur","partyverhuur","tentenverhuur","springkussenverhuur","gereedschapverhuur","machineverhuur","aanhangwagenverhuur","fietsverhuur","autoverhuur","camperverhuur","caravanverhuur"]),
+    ("escaperooms", 3, ["escape","room","escaperoom"], ["escape room","escaperoom"]),
+    ("bowlingcentra", 3, ["bowling"], ["bowling"]),
+    ("klimhallen", 3, ["klimhal","klimmen"], ["klimhal"]),
+    ("trampolineparken", 3, ["trampolinepark"], ["trampolinepark"]),
+    ("speeltuinen", 3, ["speeltuin"], ["indoor speeltuin"]),
+    ("paintballbedrijven", 3, ["paintball"], ["paintball"]),
+    ("kartbanen", 3, ["kartbaan","karting"], ["kartbaan"]),
+    ("midgetgolfbanen", 3, ["midgetgolf","minigolf"], ["midgetgolf"]),
+    ("delicatessenzaken", 3, ["delicatessen","speciaalzaak"], ["delicatessen"]),
+    ("juweliers", 3, ["juwelier","sieraden"], ["juwelier"]),
+    ("verblijfsbedrijven", 3, ["vakantieverblijf","vakantiewoning"], ["vakantieverblijf"]),
+    ("fietsenwinkels", 3, ["fietsenwinkel","fietswinkel","fietsverkoop"], ["fietsenwinkel","fietswinkel"]),
+)
+
+
+def extend_verifier_taxonomy(categories, branch_proof):
+    """Add unambiguous allowed Overture categories without relaxing site proof.
+
+    Existing verified classifications are never reassigned. Overlapping new
+    aliases are rejected, not silently classified by insertion order.
+    """
+    proposals = {}
+    for leaf, cluster, proof, requested_keywords in VERIFICATION_EXPANSION_GROUPS:
+        if not proof:
+            raise ValueError("empty_branch_proof")
+        branch_proof.setdefault(leaf, tuple(proof))
+        for keyword in requested_keywords:
+            if keyword not in REQUEST_CATEGORY_ALIASES:
+                raise ValueError("unknown_requested_keyword: " + keyword)
+            for alias in REQUEST_CATEGORY_ALIASES[keyword]:
+                alias_key = normalize(alias)
+                proposals.setdefault(alias_key, set()).add((cluster, leaf))
+    for alias, possible in proposals.items():
+        if alias in categories:
+            continue
+        if len(possible) == 1:
+            categories[alias] = next(iter(possible))
+    return categories, branch_proof

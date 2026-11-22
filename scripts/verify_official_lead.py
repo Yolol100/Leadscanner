@@ -79,6 +79,11 @@ BRANCH_PROOF = {
     "reparatiebedrijven": ("reparatie", "fietsherstel", "witgoed", "elektronica"),
     "wasserijen": ("wasserij", "stomerij"),
 }
+# One deterministic crosswalk; still requires company, activity, location and
+# exact published general email on the official website before acceptance.
+from target_scope import extend_verifier_taxonomy
+CATEGORIES, BRANCH_PROOF = extend_verifier_taxonomy(CATEGORIES, BRANCH_PROOF)
+
 MAIL_RE = re.compile(r"^[a-z0-9._%+\-]{1,64}@[a-z0-9.-]+\.[a-z]{2,63}$", re.I)
 NAME_TERMS = {"bedrijf", "bedrijven", "bv", "b.v.", "vof", "van", "de", "het", "en", "the", "groep"}
 # An industry word or city in a business hint is not distinctive identity proof.
