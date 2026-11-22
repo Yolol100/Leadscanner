@@ -14,7 +14,7 @@ Verplicht: `workflow_id`, numerieke `run_id`, `mode` (`CHECK`, `SYNTHETIC`, `LIV
 
 ## Veiligheidsvelden
 
-`ZERO_CHECKS`: `unverified_counted`, `duplicate_new_leads`, `unauthorized_messages`, `unauthorized_forms`, `unauthorized_bookings`, `paid_ahrefs_units`, `public_pii_incidents`. Allemaal exact integer `0`, plus boolean `suppression_checked=true` voor live. Bij onbekend bewijs: geen nul verzinnen maar run blokkeren.
+`ZERO_CHECKS`: `unverified_counted`, `duplicate_new_leads`, `unauthorized_messages`, `unauthorized_forms`, `unauthorized_bookings`, `paid_ahrefs_units`, `paid_provider_requests`, `public_pii_incidents`. Allemaal exact integer `0`, plus boolean `suppression_checked=true` voor live. Bij onbekend bewijs: geen nul verzinnen maar run blokkeren.
 
 Vastgepinde SEO Checker en Designchecker leveren uitsluitend technische/UX-bewijzen. Project Leads beheert de bronidentiteit en historische suppressies. Privéresultaten blijven in bestaande `Approved`, `WebsiteEvidence`, `LeadHistory`, `NoWebsiteHints` en `OpportunityAudits`. Gebruik alleen **opaque** bewijsreferenties in release-receipts, geen namen, URL's of e-mails.
 
