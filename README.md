@@ -2,7 +2,7 @@
 
 De Leadscanner zoekt nieuwe Nederlandse lokale bedrijven via **PDOK en Overture Maps**, controleert het exacte algemene zakelijke e-mailadres op de officiële bedrijfswebsite en slaat alleen unieke, bewezen leads veilig op in privéregisters.
 
-**Alle zoekregels, uitsluitingen, controlevoorwaarden en snelheidsregels staan op één plek:** [docs/lead-only-scope.md](docs/lead-only-scope.md).
+**Alle zoekregels, uitsluitingen, vier prospectonderzoeksthema's en grenzen voor vervolgchecks staan op één plek:** [docs/lead-only-scope.md](docs/lead-only-scope.md).
 
 ## Uitvoering
 - `LEADS_CHAT_V1:CHECK`: controleer de bestaande historische uitsluitingen.
@@ -11,7 +11,7 @@ De Leadscanner zoekt nieuwe Nederlandse lokale bedrijven via **PDOK en Overture 
 
 Na een volledig geverifieerde eigenaar-opdracht zoekt de aparte `no-website-hints`-stap maximaal 25 aanvullende Overture-vermeldingen zonder opgegeven website. Deze krijgen **onderzoeksvoorrang** in de privé `NoWebsiteHints`-tab, met status `WEBSITE_NOT_LISTED_UNVERIFIED`. Een ontbrekend bronveld bewijst niet dat een bedrijf geen website heeft. Deze hints worden **niet** meegeteld als Approved/verified lead, en er worden geen e-mails of telefoonnummers verzonnen of opgehaald. Onafhankelijke commerciële/UX-beoordeling blijft bij de controller en de specialisten.
 
-De bestaande bronproviders, verificatie, atomair opslaan en readback blijven intact. De verwerking vermijdt dubbele brancheclassificatie; bestaande verificatie en privéopslag blijven behouden. Geen e-mailverzending, drafts, video, website-audits of abonnementen. Historische uitsluitingen blijven bewaard.
+De bestaande bronproviders, verificatie, atomair opslaan en readback blijven intact. Leadscanner verricht zelf geen SEO/UX-audit of commerciële selectie. Na een afgeronde eigenaar-opdracht kunnen de **aparte, vastgepinde** SEO- en Designchecker-workflows technische en read-only UX-/boekingsbevindingen in het privéregister vastleggen. Reviews, GBP en daadwerkelijke verkoopkansen zijn daarmee **niet automatisch geverifieerd**. Geen dagelijkse scan, betaalde Ahrefs-requests, e-mails, drafts, video of abonnementen. Historische uitsluitingen blijven bewaard.
 
 ## Team: wie doet wat?
 
