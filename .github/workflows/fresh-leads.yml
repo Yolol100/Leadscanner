@@ -135,7 +135,7 @@ jobs:
           RADIUS: ${{ github.event_name == 'schedule' && '25' || inputs.radius_km }}
           LIMIT: ${{ github.event_name == 'schedule' && '100' || inputs.limit }}
           LEAD_CAMPAIGN_SINCE_UTC: ${{ vars.LEAD_CAMPAIGN_SINCE_UTC }}
-          LEAD_CAMPAIGN_GOAL: ${{ vars.LEAD_CAMPAIGN_GOAL }}
+          LEAD_CAMPAIGN_GOAL: ${{ github.event_name == 'schedule' && '200' || vars.LEAD_CAMPAIGN_GOAL }}
         run: |
           if [ "$EXECUTION_MODE" = "fill_100" ]; then
             python3 scripts/verified_fill.py
