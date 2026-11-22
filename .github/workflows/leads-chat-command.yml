@@ -63,3 +63,20 @@ jobs:
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
         run: python3 scripts/lead_audit_handoff.py
+
+  technical-seo:
+    needs: execute
+    if: >-
+      needs.execute.outputs.verified_batch_ready == 'true' &&
+      github.event_name == 'issue_comment' &&
+      github.event.issue.number == 1720 &&
+      !github.event.issue.pull_request &&
+      github.event.comment.user.login == 'Yolol100' &&
+      startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_')
+    uses: Yolol100/seochecker/.github/workflows/lead-batch-technical.yml@bd4fd2606eac5adf8fda529f2e8b855cd1cf1338
+    with:
+      lead_goal: ${{ needs.execute.outputs.verified_batch_goal }}
+      source_ref: bd4fd2606eac5adf8fda529f2e8b855cd1cf1338
+    secrets:
+      GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+      LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
