@@ -64,9 +64,41 @@ jobs:
           LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
         run: python3 scripts/lead_audit_handoff.py
 
-  technical-seo:
+
+  no-website-hints:
     needs: execute
     if: >-
+      needs.execute.outputs.verified_batch_ready == 'true' &&
+      github.event_name == 'issue_comment' &&
+      github.event.issue.number == 1720 &&
+      !github.event.issue.pull_request &&
+      github.event.comment.user.login == 'Yolol100' &&
+      startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install existing free discovery dependencies
+        run: python3 -m pip install -r requirements.txt
+      - name: Prioritize only unverified website-not-listed research hints privately
+        env:
+          PYTHONPATH: scripts
+          EXPECTED_LEAD_GOAL: ${{ needs.execute.outputs.verified_batch_goal }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
+        run: python3 scripts/no_website_priority.py
+
+  technical-seo:
+    needs: [execute, no-website-hints]
+    if: >-
+      always() && needs.execute.result == 'success' &&
       needs.execute.outputs.verified_batch_ready == 'true' &&
       github.event_name == 'issue_comment' &&
       github.event.issue.number == 1720 &&
