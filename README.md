@@ -9,6 +9,8 @@ De Leadscanner zoekt nieuwe Nederlandse lokale bedrijven via **PDOK en Overture 
 - `LEADS_CHAT_V2:HINTS_10/30/50/100:r-<32hex>`: verzamel bronhints in privé.
 - `LEADS_CHAT_V2:VERIFIED_100:r-<32hex>` en `VERIFIED_GOAL_<1..1000>`: verifieer en sla begrensde aantallen op.
 
+Na een volledig geverifieerde eigenaar-opdracht zoekt de aparte `no-website-hints`-stap maximaal 25 aanvullende Overture-vermeldingen zonder opgegeven website. Deze krijgen **onderzoeksvoorrang** in de privé `NoWebsiteHints`-tab, met status `WEBSITE_NOT_LISTED_UNVERIFIED`. Een ontbrekend bronveld bewijst niet dat een bedrijf geen website heeft. Deze hints worden **niet** meegeteld als Approved/verified lead, en er worden geen e-mails of telefoonnummers verzonnen of opgehaald. Onafhankelijke commerciële/UX-beoordeling blijft bij de controller en de specialisten.
+
 De bestaande bronproviders, verificatie, atomair opslaan en readback blijven intact. De verwerking vermijdt dubbele brancheclassificatie; bestaande verificatie en privéopslag blijven behouden. Geen e-mailverzending, drafts, video, website-audits of abonnementen. Historische uitsluitingen blijven bewaard.
 
 ## Team: wie doet wat?

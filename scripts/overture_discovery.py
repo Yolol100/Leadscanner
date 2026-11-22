@@ -386,6 +386,7 @@ def read_candidates(
     max_results: int,
     require_website: bool,
     diagnostics: dict | None = None,
+    no_website_first: bool = False,
 ) -> list[dict]:
     if not 1 <= max_results <= MAX_RESULTS:
         raise ValueError(f"max_results must be 1-{MAX_RESULTS}")
@@ -475,7 +476,8 @@ def read_candidates(
 
     candidates.sort(
         key=lambda item: (
-            item["website_hint"] is None,
+            (item["website_hint"] is not None if no_website_first
+             else item["website_hint"] is None),
             -(item["confidence"] if item["confidence"] is not None else -1.0),
             _normalize(item["name_hint"]),
             item["overture_id"],
@@ -640,6 +642,7 @@ def discover(
     max_results: int,
     require_website: bool,
     probe_websites: bool,
+    no_website_first: bool = False,
 ) -> dict:
     clean_keywords = [str(value).strip() for value in keywords if str(value).strip()]
 
@@ -666,6 +669,7 @@ def discover(
             max_results=max_results,
             require_website=require_website,
             diagnostics=download_diagnostics,
+            no_website_first=no_website_first,
         )
         print(
             "OVERTURE_DOWNLOAD_DIAGNOSTICS "
