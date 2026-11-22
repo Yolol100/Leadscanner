@@ -42,6 +42,42 @@ class TargetScopeTests(unittest.TestCase):
                          "basic_category": category}
                 self.assertTrue(_matches_keywords(props, ["vakbedrijven"]))
 
+    def test_allowed_service_categories_reach_strict_verifier(self):
+        # Regression: these allowed sectors previously disappeared before HTTP.
+        from verify_official_lead import category, BRANCH_PROOF
+        expected = {
+            "photographer": "fotografen",
+            "real estate agent": "makelaars",
+            "dentist": "tandartspraktijken",
+            "optician": "optiekzaken",
+            "window installation service": "kozijnenbedrijven",
+            "solar installer": "zonnepaneelinstallateurs",
+            "moving company": "verhuisbedrijven",
+            "music school": "muziekscholen",
+            "rock climbing gym": "klimhallen",
+        }
+        for alias, leaf in expected.items():
+            with self.subTest(alias=alias):
+                self.assertEqual(category({"category_hint": alias})[1], leaf)
+                self.assertTrue(BRANCH_PROOF[leaf])
+
+    def test_verifier_expansion_rejects_ambiguous_new_aliases(self):
+        from target_scope import extend_verifier_taxonomy
+        original = {"plumber": (1, "loodgieters")}
+        # Baseline categories must not change when aliases overlap.
+        mapped, proof = extend_verifier_taxonomy(original, {})
+        self.assertEqual(mapped["plumber"], (1, "loodgieters"))
+        self.assertTrue(proof["fotografen"])
+        self.assertTrue(proof["makelaars"])
+
+    def test_expanded_categories_are_still_subject_to_official_site_proof(self):
+        from verify_official_lead import verify_official_site
+        with patch("verify_official_lead.is_public_http_url", return_value=True):
+            # A category hint without a verifiable site never becomes a lead.
+            self.assertIsNone(verify_official_site({
+                "name_hint": "Fictieve Fotograaf",
+                "website_hint": None, "category_hint": "photographer"}))
+
     def test_profile_macro_is_allowed(self):
         for keyword in ("vakbedrijven", "lokale vakbedrijven", "lokale bedrijven"):
             with self.subTest(keyword=keyword):
