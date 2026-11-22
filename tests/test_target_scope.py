@@ -70,6 +70,31 @@ class TargetScopeTests(unittest.TestCase):
         self.assertTrue(proof["fotografen"])
         self.assertTrue(proof["makelaars"])
 
+    def test_every_requested_trade_has_a_verifiable_category(self):
+        # All 241 allowed keyword searches must have at least one route into
+        # the strict official-site verifier, without guessing a contact.
+        from target_scope import REQUEST_CATEGORY_ALIASES
+        from verify_official_lead import category, BRANCH_PROOF
+        for keyword, aliases in REQUEST_CATEGORY_ALIASES.items():
+            with self.subTest(keyword=keyword):
+                routes = [category({"category_hint": alias}) for alias in aliases]
+                mapped = [route for route in routes if route is not None]
+                self.assertTrue(mapped, "no verifier route: " + keyword)
+                for _, leaf in mapped:
+                    self.assertTrue(BRANCH_PROOF.get(leaf))
+
+    def test_reviewed_shared_aliases_require_real_trade_proof(self):
+        from verify_official_lead import category, BRANCH_PROOF
+        from target_scope import VERIFICATION_SHARED_ALIASES
+        self.assertEqual({
+            alias: category({"category_hint": alias})
+            for alias in VERIFICATION_SHARED_ALIASES
+        }, VERIFICATION_SHARED_ALIASES)
+        self.assertIn("warmtepomp", BRANCH_PROOF["cv-installateurs"])
+        self.assertIn("warmtepomp", BRANCH_PROOF["klimaatinstallateurs"])
+        self.assertIn("gazon", BRANCH_PROOF["groenonderhoudsbedrijven"])
+        self.assertEqual(category({"category_hint": "unknown-collision"}), None)
+
     def test_expanded_categories_are_still_subject_to_official_site_proof(self):
         from verify_official_lead import verify_official_site
         with patch("verify_official_lead.is_public_http_url", return_value=True):

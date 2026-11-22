@@ -337,7 +337,8 @@ def is_blocked_place(*values: object) -> bool:
 
 
 # Explicit verifier crosswalk. Discovery aliases are hints, not proof of activity.
-# Ambiguous new aliases remain excluded rather than being assigned arbitrarily.
+# Shared aliases are mapped only by the explicit, reviewed fallback table below.
+# Any new unsupported overlap remains unverified, never guessed.
 # Keep existing verifier categories/proof unchanged for backwards compatibility.
 VERIFICATION_EXPANSION_GROUPS = (
     ("aannemers", 1, ["aannemer","bouwbedrijf","verbouw","renovat"], ["aannemer","bouwbedrijf","verbouwbedrijf","renovatiebedrijf"]),
@@ -354,8 +355,8 @@ VERIFICATION_EXPANSION_GROUPS = (
     ("elektriciens", 1, ["elektricien","elektrawerk"], ["elektricien"]),
     ("zonnepaneelinstallateurs", 1, ["zonnepan","zonne","energie"], ["zonnepaneleninstallateur","zonnepanelen"]),
     ("warmtepompinstallateurs", 1, ["warmtepomp"], ["warmtepompinstallateur","warmtepomp"]),
-    ("cv-installateurs", 1, ["cv","ketel","verwarm"], ["cv-installateur","verwarming"]),
-    ("klimaatinstallateurs", 1, ["airco","klimaatinstall"], ["airco-installateur","airco","klimaatinstallatie"]),
+    ("cv-installateurs", 1, ["cv-installat","cv-ketel","ketel","verwarm","warmtepomp"], ["cv-installateur","verwarming"]),
+    ("klimaatinstallateurs", 1, ["airco","klimaatinstall","warmtepomp","verwarm"], ["airco-installateur","airco","klimaatinstallatie"]),
     ("isolatiebedrijven", 1, ["isolatie","isoleer"], ["isolatiebedrijf","isolatie"]),
     ("slotenmakers", 4, ["slotenmaker","slotenservice"], ["slotenmaker"]),
     ("beveiligingsinstallateurs", 1, ["beveiliging","brandbeveilig"], ["beveiligingsinstallateur","brandbeveiliging"]),
@@ -375,7 +376,7 @@ VERIFICATION_EXPANSION_GROUPS = (
     ("hoveniers", 1, ["hovenier","tuinaanleg","tuinonderhoud"], ["hovenier","tuinman","tuinonderhoud","tuinaanleg"]),
     ("boomverzorgers", 1, ["boomverzorg","boomkap","arborist"], ["boomverzorging","boomverzorger","arborist","boomkap"]),
     ("zwembadbedrijven", 1, ["zwembad","poolservice"], ["zwembadbouwer","zwembadonderhoud"]),
-    ("groenonderhoudsbedrijven", 1, ["gazononderhoud","maaien"], ["gazononderhoud"]),
+    ("groenonderhoudsbedrijven", 1, ["gazononderhoud","gazon","groenonderhoud","maaien"], ["gazononderhoud"]),
     ("vijverbouwers", 1, ["vijverbouw","vijveraanleg"], ["vijverbouw"]),
     ("beregeningsbedrijven", 1, ["beregening","irrigatie"], ["beregening"]),
     ("schoonmaakbedrijven", 1, ["schoonmaak","reiniging"], ["schoonmaakbedrijf","schoonmaker","tapijtreiniging","meubelreiniging","dakgootreiniging","gevelreiniging","industriële reiniging"]),
@@ -447,11 +448,22 @@ VERIFICATION_EXPANSION_GROUPS = (
 )
 
 
+# Overture uses umbrella categories shared by multiple allowed Dutch niches.
+# These explicitly map to a defensible broad leaf; official-site activity must
+# independently prove that leaf. Unlisted collisions remain blocked.
+VERIFICATION_SHARED_ALIASES = {
+    "masonry contractor": (1, "metselbedrijven"),
+    "hvac contractor": (1, "klimaatinstallateurs"),
+    "heating contractor": (1, "cv-installateurs"),
+    "lawn care service": (1, "groenonderhoudsbedrijven"),
+}
+
+
 def extend_verifier_taxonomy(categories, branch_proof):
     """Add unambiguous allowed Overture categories without relaxing site proof.
 
     Existing verified classifications are never reassigned. Overlapping new
-    aliases are rejected, not silently classified by insertion order.
+    aliases are rejected except for reviewed umbrella-category fallbacks.
     """
     proposals = {}
     for leaf, cluster, proof, requested_keywords in VERIFICATION_EXPANSION_GROUPS:
@@ -469,4 +481,10 @@ def extend_verifier_taxonomy(categories, branch_proof):
             continue
         if len(possible) == 1:
             categories[alias] = next(iter(possible))
+        elif alias in VERIFICATION_SHARED_ALIASES:
+            broad_leaf = VERIFICATION_SHARED_ALIASES[alias]
+            if broad_leaf not in possible:
+                raise ValueError("invalid_shared_alias: " + alias)
+            categories[alias] = broad_leaf
+        # All other ambiguous aliases remain blocked.
     return categories, branch_proof
