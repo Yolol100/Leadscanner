@@ -38,7 +38,7 @@ permissions:
   contents: read
 jobs:
   test:
-    # Push/PR validate code; scheduled and manual jobs perform bounded research.
+    # Push/PR validate code; only explicit manual jobs perform bounded research.
     if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
