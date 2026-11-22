@@ -26,7 +26,7 @@ Vastgepinde SEO Checker en Designchecker leveren uitsluitend technische/UX-bewij
 4. **SEO/UX:** alleen na geverifieerde batch; SEO op vastgepinde SHA, UX uitsluitend bij doel `100/200/300`. Robots-, HTTP- en browserfouten krijgen status in plaats van verzonnen claims; 0 betaalde Ahrefs-units, geen formulier/boeking.
 5. **Privé-readback:** match `run_id`, identiteit, `record_key`, `source_sha256` en aantallen in alle vijf tabbladen. Geen nieuwe historische duplicaten. Afwijking: `BLOCKED`, niet met volgende run overschrijven.
 6. **Noodstop/herstel:** annuleer nieuwe workers, preserveer historische registers en back-ups, detecteer gedeeltelijke Sheets-writes, reconcilieer dezelfde `run_id`; geen blinde retry. Git revert na review. Test timeout, dubbele trigger, stale hash, quota/403 en authenticatiefouten met gecontroleerde fault-injection vóór echte productieclaims.
-7. **Onafhankelijke QA:** specialistische output teruglezen uit canonieke bronnen; controller keurt vrijgave pas na echte, onafhankelijke bewijsinspectie goed. Validator geeft maximaal `REVIEW_REQUIRED`, **nooit automatisch `PASS` of 10/10**.
+7. **Onafhankelijke QA:** specialistische output teruglezen uit canonieke bronnen; controller keurt vrijgave pas na echte, onafhankelijke bewijsinspectie goed. Validator geeft maximaal `REVIEW_REQUIRED`, **nooit automatisch `PASS` of 10/10**. CLI sluit bewust met statuscode `3` bij `REVIEW_REQUIRED`, `1` bij incomplete evidence en `2` bij ongeldige invoer. Er bestaat geen automatische exitcode `0` voor productie-GO.
 
 ## Rode tests (verplicht)
 
