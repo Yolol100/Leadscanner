@@ -112,3 +112,25 @@ jobs:
     secrets:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
+
+  ux-booking:
+    needs: [execute, technical-seo]
+    if: >-
+      always() &&
+      needs.execute.result == 'success' &&
+      needs.technical-seo.result == 'success' &&
+      needs.execute.outputs.verified_batch_ready == 'true' &&
+      contains(fromJSON('["100","200","300"]'), needs.execute.outputs.verified_batch_goal) &&
+      github.event_name == 'issue_comment' &&
+      github.event.issue.number == 1720 &&
+      !github.event.issue.pull_request &&
+      github.event.comment.user.login == 'Yolol100' &&
+      startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_')
+    uses: Yolol100/Designchecker/.github/workflows/lead-batch-design.yml@9a7255a5b9af3a7c0d9d4db9eda7b45907a79a2d
+    with:
+      lead_goal: ${{ needs.execute.outputs.verified_batch_goal }}
+      designchecker_ref: 9a7255a5b9af3a7c0d9d4db9eda7b45907a79a2d
+      seochecker_ref: bd4fd2606eac5adf8fda529f2e8b855cd1cf1338
+    secrets:
+      GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+      LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
