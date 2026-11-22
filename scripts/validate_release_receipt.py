@@ -141,7 +141,7 @@ def main():
                           "error_class": "receipt_invalid"}))
         return 2
     print(json.dumps(result, sort_keys=True))
-    return 0 if result["candidate_for_independent_live_qa"] else 1
+    return 3 if result["candidate_for_independent_live_qa"] else 1
 
 
 if __name__ == "__main__":
