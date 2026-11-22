@@ -45,7 +45,7 @@ class NoWebsitePriorityTests(unittest.TestCase):
                row("C's schilders", "c1", locality=""),
                row("D's schilders", "d1", locality="Venlo"),
                row("E's schilders", "e1", locality="Venlo")]
-        registry=[{"identity":{"company":"a s schilders","domains":set(),"emails":set(),"lead_ids":set()},"row_number":2,"status":"verified_lead"}]
+        registry=[{"identity":{"company":"asschilders","domains":set(),"emails":set(),"lead_ids":set()},"row_number":2,"status":"verified_lead"}]
         result=select_no_website(items, registry,existing_ids={"d1"},limit=25)
         self.assertEqual(len(result),1)
         self.assertEqual(result[0][0],"e1")
