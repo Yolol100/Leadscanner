@@ -26,7 +26,8 @@ MAX_HISTORY = 10000
 RUN_ID = re.compile(r"[0-9]{1,20}\Z")
 
 
-def select_no_website(rows, registry, existing_ids=(), *, limit=MAX_HINTS):
+def select_no_website(rows, registry, existing_ids=(), *,
+                      existing_names=(), limit=MAX_HINTS):
     """Source-only shortlist; full historical suppression required by caller."""
     from dedupe_preflight import match_candidate, normalize_company
     from target_scope import is_foreign_country_hint
@@ -37,7 +38,7 @@ def select_no_website(rows, registry, existing_ids=(), *, limit=MAX_HINTS):
     if not isinstance(limit, int) or not 1 <= limit <= MAX_HINTS:
         raise ValueError("no_site_limit_invalid")
     seen_ids = set(existing_ids)
-    seen_companies = set()
+    seen_companies = set(existing_names)
     selected = []
     for row in rows[:5000]:
         if not isinstance(row, dict):
@@ -220,8 +221,11 @@ def run(*, session=None, discoverer=None, read_registry=None):
             continue
         if not isinstance(result, dict) or not isinstance(result.get("candidates"), list):
             raise RuntimeError("private_no_site_discovery_invalid")
+        from dedupe_preflight import normalize_company
         candidates = select_no_website(result["candidates"], registry,
                                       existing_ids=existing_ids | {c[0] for c in collect},
+                                      existing_names={(normalize_company(c[1]), c[2].casefold())
+                                                      for c in collect},
                                       limit=MAX_HINTS - len(collect))
         collect.extend(candidates)
         if len(collect) == MAX_HINTS:
