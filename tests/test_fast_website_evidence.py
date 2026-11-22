@@ -671,7 +671,7 @@ class FastOfficialEvidenceTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         new = (root / ".github/workflows/fresh-leads.yml").read_text()
         self.assertFalse((root / ".github/workflows/fast-website-evidence.yml").exists())
-        self.assertIn("  schedule:", new)
+        self.assertNotIn("  schedule:", new)
         self.assertIn("LEAD_CAMPAIGN_GOAL:", new)
         self.assertIn("LEAD_CAMPAIGN_SINCE_UTC:", new)
         self.assertNotIn("OUTREACH_MAIL_PASSWORD", new)

@@ -12,8 +12,8 @@ class ResearchOnlyBoundary(unittest.TestCase):
                 with self.subTest(path=path.name, needle=needle):
                     self.assertNotIn(needle, body)
             if path.name == "fresh-leads.yml":
-                # Scheduled research is allowed only with a bounded private goal.
-                self.assertIn("  schedule:", body)
+                # No unattended discovery; explicit requests remain bounded.
+                self.assertNotIn("  schedule:", body)
                 self.assertIn("LEAD_CAMPAIGN_GOAL:", body)
                 self.assertIn("LEAD_CAMPAIGN_SINCE_UTC:", body)
                 self.assertIn("python3 scripts/verified_fill.py", body)

@@ -91,8 +91,8 @@ class FastRefillTests(unittest.TestCase):
         self.assertEqual(doc.count("python3 -m compileall -q scripts"), 3)
         self.assertIn("  push:", doc)
         self.assertIn("github.event_name == 'workflow_dispatch'", doc)
-        self.assertIn("github.event_name == 'schedule'", doc)
-        self.assertIn("  schedule:", doc)
+        self.assertNotIn("github.event_name == 'schedule'", doc)
+        self.assertNotIn("  schedule:", doc)
         self.assertIn("pull_request:", doc)
 
     def test_parallel_simulation_reports_timing_without_external_requests(self):

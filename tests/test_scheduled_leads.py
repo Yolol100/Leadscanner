@@ -88,15 +88,15 @@ class ScheduledLeadTests(unittest.TestCase):
         self.assertEqual(fetch.call_args.kwargs["target"], 73)
         self.assertEqual(fetch.call_args.kwargs["max_site_checks"], 240)
 
-    def test_workflow_retains_manual_mode_and_adds_schedule(self):
+    def test_workflow_runs_only_on_explicit_manual_request(self):
         config = (Path(__file__).resolve().parents[1] /
                   ".github/workflows/fresh-leads.yml").read_text(encoding="utf-8")
-        self.assertIn("  schedule:\n    - cron: '17 4 * * *'", config)
+        self.assertNotIn("  schedule:", config)
         self.assertIn("  workflow_dispatch:", config)
         self.assertIn("LEAD_CAMPAIGN_SINCE_UTC: ${{ vars.LEAD_CAMPAIGN_SINCE_UTC }}", config)
-        self.assertIn("LEAD_CAMPAIGN_GOAL: ${{ github.event_name == 'schedule' && '200' || vars.LEAD_CAMPAIGN_GOAL }}", config)
-        self.assertIn("github.event_name == 'schedule'", config)
-        self.assertIn("'auto' || inputs.region", config)
+        self.assertIn("LEAD_CAMPAIGN_GOAL: ${{ vars.LEAD_CAMPAIGN_GOAL }}", config)
+        self.assertIn("github.event_name == 'workflow_dispatch'", config)
+        self.assertIn("REGION: ${{ inputs.region }}", config)
 
 
 if __name__ == "__main__":
