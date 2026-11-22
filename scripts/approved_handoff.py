@@ -104,7 +104,7 @@ def values(approved, run_id):
         greeting = str(row.get("greeting") or "")
         if (not name or len(name) > 160 or any(ord(c) < 32 for c in name)
                 or safe_hint(website) != website or safe_hint(source) != source
-                or not valid_general_email(email) or cluster not in "123456"
+                or not valid_general_email(email) or cluster not in {"1", "2", "3", "4", "5", "6"}
                 or not plural or len(plural) > 80 or
                 not (greeting == ("Hoi," if int(cluster) >= 5 else "Goedendag,")
                      or re.fullmatch(r"Hoi [A-ZÀ-ÿ][A-Za-zÀ-ÿ-]{1,40},", greeting))
