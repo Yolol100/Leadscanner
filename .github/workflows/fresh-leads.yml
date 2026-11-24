@@ -80,10 +80,13 @@ jobs:
           PYTHONPATH: scripts
         run: |
           timeout 180s python3 - <<'PY'
+          from collections import defaultdict
           from contextlib import redirect_stderr, redirect_stdout
           from io import StringIO
           from re import fullmatch
 
+          from dedupe_preflight import normalize_company, normalize_domain
+          from new_leads import safe_hint
           from overturemaps.core import get_latest_release
           from overture_discovery import bbox_from_center, discover, resolve_region_center
 
@@ -104,16 +107,29 @@ jobs:
               bbox = bbox_from_center(location['lon'], location['lat'], 1)
               with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
                   result = discover(region=None, bbox=','.join(map(str, bbox)), radius_km=1,
-                                    keywords=['vakbedrijven'], max_results=50,
+                                    keywords=['vakbedrijven'], max_results=250,
                                     require_website=True, probe_websites=False)
               counts = result['download_diagnostics']
               features = counts['feature_count']
               with_website = counts['website_feature_count']
-              hints = result['candidate_count']
-              if not (0 < hints <= min(50, with_website) and with_website <= features):
+              candidates = result['candidates']
+              if not (0 < len(candidates) <= min(250, with_website)
+                      and with_website <= features):
                   raise ValueError('unexpected aggregate discovery counts')
               print(f'OVERTURE_PLACES_SMOKE=green features={features} '
-                    f'with_website={with_website} eligible_hints={hints} cap=50')
+                    f'with_website={with_website}')
+              for cap in (50, 250):
+                  hints = candidates[:cap]
+                  names_by_domain = defaultdict(set)
+                  for row in hints:
+                      domain = normalize_domain(safe_hint(row.get('website_hint')))
+                      name = normalize_company(row.get('name_hint'))
+                      if domain and name:
+                          names_by_domain[domain].add(name)
+                  alternative_domains = sum(len(names) > 1 for names in names_by_domain.values())
+                  print(f'OVERTURE_HINT_WINDOW cap={cap} hints={len(hints)} '
+                        f'unique_hint_domains={len(names_by_domain)} '
+                        f'domains_with_alternative_names={alternative_domains}')
           except Exception:
               print(f'LEAD_SOURCE_SMOKE=red stage={stage}')
               raise SystemExit(1) from None
