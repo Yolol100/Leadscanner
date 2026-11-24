@@ -66,6 +66,23 @@ class OvertureDiscoveryTests(unittest.TestCase):
         tmp.close()
         return Path(tmp.name)
 
+    def test_unmapped_basic_recovers_only_exact_supported_primary(self):
+        from overture_discovery import _category_hint
+        from verify_official_lead import category
+        for basic, primary, expected in (
+            ("personal_or_beauty_service", "hair_salon", "hair_salon"),
+            ("physical_medicine_and_rehabilitation", "physical_therapy", "physical_therapy"),
+            ("restaurant", "hair_salon", "restaurant"),
+            ("shipping_or_delivery_service", "unknown_category", "shipping_or_delivery_service"),
+        ):
+            with self.subTest(basic=basic, primary=primary):
+                props = {"basic_category": basic, "taxonomy": {"primary": primary,
+                         "hierarchy": ["hair_salon"], "alternates": ["hair_salon"]}}
+                self.assertEqual(_category_hint(props), expected)
+        self.assertIsNone(_category_hint({"taxonomy": {"hierarchy": ["hair_salon"],
+                                                       "alternates": ["hair_salon"]}}))
+        self.assertIsNone(category({"category_hint": "personal_or_beauty_service"}))
+
     def test_pdok_region_resolution_needs_no_authentication(self):
         result = resolve_region_center("Rotterdam", session=FakePDOK())
         self.assertEqual(result["resolved_name"], "Rotterdam")

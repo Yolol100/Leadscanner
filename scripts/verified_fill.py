@@ -71,6 +71,12 @@ def fill_verified(region, keywords, radius_km, *, target=100,
               "regions_with_hints": 0, "site_check_budget": max_site_checks,
               "identity_mismatches": 0, "alternate_hints_eligible": 0,
               "alternate_hints_checked": 0, "alternate_hints_approved": 0}
+    # Fixed aggregate buckets only; never publish arbitrary callback text.
+    counts.update(dict.fromkeys(("prefilter_invalid", "prefilter_foreign",
+                                "prefilter_unmapped_category", "site_rejected_access",
+                                "site_rejected_activity", "site_rejected_identity",
+                                "site_rejected_email", "site_rejected_closed_or_blocked",
+                                "site_rejected_other"), 0))
     official_verifier = _verify_with_one_pass_evidence if collect_evidence else verify_official_site
 
     # One worker pool across regions, not a new six-thread pool per 24 websites.
@@ -78,12 +84,33 @@ def fill_verified(region, keywords, radius_km, *, target=100,
         reasons = []
         try:
             if verifier is not None:
-                return verifier(row), False
+                return verifier(row), "site_rejected_other"
             candidate = official_verifier(row, diagnostic=reasons.append)
-            return candidate, reasons == ["homepage_identity_unverified"]
+            reason = reasons[0] if len(reasons) == 1 else ""
+            if reason == "homepage_identity_unverified":
+                bucket = "site_rejected_identity"
+            elif reason == "homepage_activity_unverified":
+                bucket = "site_rejected_activity"
+            elif reason in ("general_address_not_published", "selected_address_not_published",
+                            "selected_address_invalid"):
+                bucket = "site_rejected_email"
+            elif reason in ("official_closure_notice", "place_blocked"):
+                bucket = "site_rejected_closed_or_blocked"
+            elif reason in ("robots_unavailable", "robots_disallowed", "site_url_not_public",
+                            "homepage_url_not_public", "homepage_redirect_rejected",
+                            "homepage_http_access_denied", "homepage_http_rate_limited",
+                            "homepage_http_server_error", "homepage_http_not_found",
+                            "homepage_http_unavailable", "homepage_non_html",
+                            "homepage_size_limit", "homepage_request_timeout",
+                            "homepage_network_unavailable", "homepage_redirect_limit",
+                            "homepage_unavailable"):
+                bucket = "site_rejected_access"
+            else:
+                bucket = "site_rejected_other"
+            return candidate, bucket
         except (RequestException, ValueError, UnicodeError):
             # Malformed/unreachable individual websites are NOT system failures.
-            return None, False
+            return None, "site_rejected_other"
 
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
         for centre in regions:
@@ -113,18 +140,25 @@ def fill_verified(region, keywords, radius_km, *, target=100,
             for row in hints:
                 if not isinstance(row, dict):
                     counts["unverified"] += 1
+                    counts["prefilter_invalid"] += 1
                     continue
                 # Independent fail-closed guard for non-Dutch Overture hints.
                 # Do not contact websites for explicitly foreign businesses.
                 if is_foreign_country_hint(row.get("country_hint")):
                     counts["unverified"] += 1
+                    counts["prefilter_foreign"] += 1
                     continue
                 website = safe_hint(row.get("website_hint"))
                 name = str(row.get("name_hint") or "").strip()
                 domain = normalize_domain(website) if website else ""
-                group = category(row) if website and name and len(name) <= 160 and domain else None
+                if not (website and name and len(name) <= 160 and domain):
+                    counts["unverified"] += 1
+                    counts["prefilter_invalid"] += 1
+                    continue
+                group = category(row)
                 if not group:
                     counts["unverified"] += 1
+                    counts["prefilter_unmapped_category"] += 1
                     continue
                 if match_candidate({"name_hint": name, "website_hint": website,
                                     "lead_id": row.get("overture_id"),
@@ -177,10 +211,11 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                 verification_seconds += time.monotonic() - verify_start
                 counts["sites_checked"] += len(block)
                 counts["alternate_hints_checked"] += sum(check[3] for check in block)
-                for (_, _, site_domain, is_alternate), (candidate, mismatch) in zip(block, verified):
+                for (_, _, site_domain, is_alternate), (candidate, bucket) in zip(block, verified):
                     if candidate is None:
                         counts["unverified"] += 1
-                        if mismatch:
+                        counts[bucket] += 1
+                        if bucket == "site_rejected_identity":
                             counts["identity_mismatches"] += 1
                             if not is_alternate:
                                 alternate = alternates.pop(site_domain, None)

@@ -104,6 +104,30 @@ class FastRefillTests(unittest.TestCase):
                 self.assertEqual(result["counts"]["alternate_hints_checked"], 0)
                 self.assertEqual(inspect.call_count, 1)
 
+    def test_rejection_buckets_are_fixed_and_reconcile_unverified(self):
+        rows = [None, dict(hint(0), country_hint="BE"),
+                dict(hint(1), category_hint="unknown_category"),
+                hint(2), hint(3), hint(4), hint(5), hint(6)]
+        reasons = iter(["robots_unavailable", "homepage_activity_unverified",
+                        "general_address_not_published", "official_closure_notice",
+                        "private-text-must-not-leak"])
+        # Use a single deterministic mapping rather than order-dependent workers.
+        reasons_by_id = dict(zip([r["overture_id"] for r in rows[3:]], reasons))
+        def reject(row, *, diagnostic):
+            diagnostic(reasons_by_id[row["overture_id"]])
+        with patch("verified_fill.verify_official_site", side_effect=reject):
+            result = fill_verified("Delft", ["vakbedrijven"], 8, target=5,
+                discoverer=lambda **_: {"candidates": rows}, load_registry=lambda: [],
+                max_site_checks=5)
+        counts = result["counts"]
+        for key in ("prefilter_invalid", "prefilter_foreign", "prefilter_unmapped_category",
+                    "site_rejected_access", "site_rejected_activity", "site_rejected_email",
+                    "site_rejected_closed_or_blocked", "site_rejected_other"):
+            self.assertEqual(counts[key], 1, key)
+        self.assertEqual(counts["unverified"], 8)
+        self.assertEqual(counts["sites_checked"], 5)
+        self.assertNotIn("private-text-must-not-leak", str(counts))
+
     def test_two_identity_mismatches_never_try_a_third_hint(self):
         rows = [dict(hint(i), website_hint=hint(0)["website_hint"]) for i in range(1, 4)]
 

@@ -131,12 +131,23 @@ def _primary_name(properties: dict) -> str | None:
 
 
 def _category_hint(properties: dict) -> str | None:
-    for key in ("basic_category", "taxonomy", "categories"):
-        value = properties.get(key)
-        text = _first_text(value)
-        if text:
-            return text
-    return None
+    # Preserve existing mapped basic categories; an unmapped umbrella may
+    # conceal a specific, already supported primary category. Never infer
+    # a leaf from an alternate or arbitrary hierarchy item.
+    from verify_official_lead import category
+    basic = _first_text(properties.get("basic_category"))
+    taxonomy = properties.get("taxonomy")
+    primary = taxonomy.get("primary") if isinstance(taxonomy, dict) else None
+    primary = primary.strip() if isinstance(primary, str) else None
+    if basic:
+        if not category({"category_hint": basic}) and primary and category({"category_hint": primary}):
+            return primary
+        return basic
+    if primary:
+        return primary
+    legacy = properties.get("categories")
+    value = legacy.get("primary") if isinstance(legacy, dict) else None
+    return value.strip() if isinstance(value, str) and value.strip() else None
 
 
 def _parse_point_wkt(value: str) -> tuple[float, float]:
