@@ -84,11 +84,14 @@ jobs:
           from contextlib import redirect_stderr, redirect_stdout
           from io import StringIO
           from re import fullmatch
+          from unittest.mock import patch
 
           from dedupe_preflight import normalize_company, normalize_domain
           from new_leads import safe_hint
           from overturemaps.core import get_latest_release
           from overture_discovery import bbox_from_center, discover, resolve_region_center
+          from overture_discovery import read_candidates, _first_text
+          from verify_official_lead import category
 
           stage = 'pdok'
           try:
@@ -105,7 +108,21 @@ jobs:
               print(f'OVERTURE_CATALOG_RELEASE={release}')
               stage = 'places'
               bbox = bbox_from_center(location['lon'], location['lat'], 1)
-              with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+              baseline = []
+              def old_hint(properties):
+                  for key in ('basic_category', 'taxonomy', 'categories'):
+                      text = _first_text(properties.get(key))
+                      if text:
+                          return text
+                  return None
+
+              def paired_read(path, **kwargs):
+                  with patch('overture_discovery._category_hint', side_effect=old_hint):
+                      baseline.extend(read_candidates(path, **{**kwargs, 'diagnostics': None}))
+                  return read_candidates(path, **kwargs)
+
+              with redirect_stdout(StringIO()), redirect_stderr(StringIO()), patch(
+                      'overture_discovery.read_candidates', side_effect=paired_read):
                   result = discover(region=None, bbox=','.join(map(str, bbox)), radius_km=1,
                                     keywords=['vakbedrijven'], max_results=250,
                                     require_website=True, probe_websites=False)
@@ -113,6 +130,17 @@ jobs:
               features = counts['feature_count']
               with_website = counts['website_feature_count']
               candidates = result['candidates']
+              if [r['overture_id'] for r in baseline] != [r['overture_id'] for r in candidates]:
+                  raise ValueError('unpaired source rows')
+              before = [bool(category(r)) for r in baseline]
+              after = [bool(category(r)) for r in candidates]
+              recovered = sum(not a and b for a, b in zip(before, after))
+              lost = sum(a and not b for a, b in zip(before, after))
+              if lost:
+                  raise ValueError('existing mapped hint lost')
+              print(f'OVERTURE_CATEGORY_PAIR rows={len(before)} mapped_before={sum(before)} '
+                    f'mapped_after={sum(after)} recovered={recovered} lost={lost} '
+                    'website_checks=0 register_writes=0')
               if not (0 < len(candidates) <= min(250, with_website)
                       and with_website <= features):
                   raise ValueError('unexpected aggregate discovery counts')
