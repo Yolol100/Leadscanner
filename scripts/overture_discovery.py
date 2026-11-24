@@ -130,11 +130,25 @@ def _primary_name(properties: dict) -> str | None:
     return _first_text(names)
 
 
+def _category_conflict(properties: dict) -> bool:
+    """Two explicitly mapped but different canonical branches are ambiguous."""
+    from verify_official_lead import category
+    basic = properties.get("basic_category")
+    taxonomy = properties.get("taxonomy")
+    primary = taxonomy.get("primary") if isinstance(taxonomy, dict) else None
+    if not isinstance(basic, str) or not isinstance(primary, str):
+        return False
+    a, b = category({"category_hint": basic}), category({"category_hint": primary})
+    return bool(a and b and a[1] != b[1])
+
+
 def _category_hint(properties: dict) -> str | None:
     # Preserve existing mapped basic categories; an unmapped umbrella may
     # conceal a specific, already supported primary category. Never infer
     # a leaf from an alternate or arbitrary hierarchy item.
     from verify_official_lead import category
+    if _category_conflict(properties):
+        return None
     basic = _first_text(properties.get("basic_category"))
     taxonomy = properties.get("taxonomy")
     primary = taxonomy.get("primary") if isinstance(taxonomy, dict) else None
@@ -465,6 +479,7 @@ def read_candidates(
                     "postcode_hint": str(primary_address.get("postcode") or "").strip(),
                     "name_hint": _primary_name(properties),
                     "category_hint": _category_hint(properties),
+                    "category_conflict": _category_conflict(properties),
                     "website_hint": website,
                     "longitude": lon,
                     "latitude": lat,

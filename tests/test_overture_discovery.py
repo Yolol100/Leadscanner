@@ -72,7 +72,8 @@ class OvertureDiscoveryTests(unittest.TestCase):
         for basic, primary, expected in (
             ("personal_or_beauty_service", "hair_salon", "hair_salon"),
             ("physical_medicine_and_rehabilitation", "physical_therapy", "physical_therapy"),
-            ("restaurant", "hair_salon", "restaurant"),
+            ("restaurant", "hair_salon", None),
+            ("hair_salon", "hairdresser", "hair_salon"),
             ("shipping_or_delivery_service", "unknown_category", "shipping_or_delivery_service"),
         ):
             with self.subTest(basic=basic, primary=primary):
@@ -82,6 +83,29 @@ class OvertureDiscoveryTests(unittest.TestCase):
         self.assertIsNone(_category_hint({"taxonomy": {"hierarchy": ["hair_salon"],
                                                        "alternates": ["hair_salon"]}}))
         self.assertIsNone(category({"category_hint": "personal_or_beauty_service"}))
+
+    def test_conflicting_mapped_branches_never_reach_website_verifier(self):
+        from verified_fill import fill_verified
+        item = self.feature(fid="conflict", name="Fictief Kapsalon",
+                            category="restaurant", website="https://fictief.nl/")
+        item["properties"]["taxonomy"] = {"primary": "hair_salon"}
+        path = self.write_geojsonseq([item])
+        try:
+            rows = read_candidates(path, keywords=["vakbedrijven"],
+                                   max_results=10, require_website=True)
+        finally:
+            path.unlink(missing_ok=True)
+        self.assertEqual(len(rows), 1)
+        self.assertTrue(rows[0]["category_conflict"])
+        self.assertIsNone(rows[0]["category_hint"])
+        verifier = Mock(side_effect=AssertionError("must not visit"))
+        result = fill_verified("Delft", ["vakbedrijven"], 1, target=1,
+            discoverer=lambda **_: {"candidates": rows},
+            load_registry=lambda: [], verifier=verifier)
+        self.assertEqual(result["counts"]["sites_checked"], 0)
+        self.assertEqual(result["counts"]["prefilter_unmapped_category"], 1)
+        self.assertEqual(result["counts"]["approved"], 0)
+        verifier.assert_not_called()
 
     def test_recovered_primary_runs_full_mocked_proof_and_suppression_chain(self):
         # Real source parser, refill, official verifier and one-pass evidence.

@@ -136,10 +136,15 @@ jobs:
               after = [bool(category(r)) for r in candidates]
               recovered = sum(not a and b for a, b in zip(before, after))
               lost = sum(a and not b for a, b in zip(before, after))
-              if lost:
-                  raise ValueError('existing mapped hint lost')
+              conflicts = sum(bool(r.get('category_conflict')) for r in candidates)
+              conflict_losses = sum(a and not b and bool(r.get('category_conflict'))
+                                    for a, b, r in zip(before, after, candidates))
+              if lost != conflict_losses or any(
+                      b and r.get('category_conflict') for b, r in zip(after, candidates)):
+                  raise ValueError('unexpected mapping loss or admitted conflict')
               print(f'OVERTURE_CATEGORY_PAIR rows={len(before)} mapped_before={sum(before)} '
                     f'mapped_after={sum(after)} recovered={recovered} lost={lost} '
+                    f'conflicts={conflicts} conflict_losses={conflict_losses} '
                     'website_checks=0 register_writes=0')
               if not (0 < len(candidates) <= min(250, with_website)
                       and with_website <= features):
