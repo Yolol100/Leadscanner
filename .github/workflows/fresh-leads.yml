@@ -58,6 +58,66 @@ jobs:
         run: |
           python3 -m compileall -q scripts
           python3 -m unittest discover -s tests -p 'test_*.py' -q
+  source-smoke:
+    # Exercise public providers on the same runner image as production.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: requirements.txt
+      - run: python3 -m pip install -r requirements.txt
+      - name: Check PDOK and Overture Places without registry access
+        env:
+          PYTHONPATH: scripts
+        run: |
+          timeout 180s python3 - <<'PY'
+          from contextlib import redirect_stderr, redirect_stdout
+          from io import StringIO
+          from re import fullmatch
+
+          from overturemaps.core import get_latest_release
+          from overture_discovery import bbox_from_center, discover, resolve_region_center
+
+          stage = 'pdok'
+          try:
+              location = resolve_region_center('Delft', timeout=30)
+              if (location['resolved_type'] != 'woonplaats'
+                      or not 4.2 < location['lon'] < 4.5
+                      or not 51.9 < location['lat'] < 52.1):
+                  raise ValueError('unexpected Delft geocode')
+              print('PDOK_SOURCE_SMOKE=green')
+              stage = 'catalog'
+              release = get_latest_release()
+              if not fullmatch(r'\d{4}-\d{2}-\d{2}\.\d+', release or ''):
+                  raise ValueError('unexpected catalog release')
+              print(f'OVERTURE_CATALOG_RELEASE={release}')
+              stage = 'places'
+              bbox = bbox_from_center(location['lon'], location['lat'], 1)
+              with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                  result = discover(region=None, bbox=','.join(map(str, bbox)), radius_km=1,
+                                    keywords=['vakbedrijven'], max_results=50,
+                                    require_website=True, probe_websites=False)
+              counts = result['download_diagnostics']
+              features = counts['feature_count']
+              with_website = counts['website_feature_count']
+              hints = result['candidate_count']
+              if not (0 < hints <= min(50, with_website) and with_website <= features):
+                  raise ValueError('unexpected aggregate discovery counts')
+              print(f'OVERTURE_PLACES_SMOKE=green features={features} '
+                    f'with_website={with_website} eligible_hints={hints} cap=50')
+          except Exception:
+              print(f'LEAD_SOURCE_SMOKE=red stage={stage}')
+              raise SystemExit(1) from None
+          PY
   preflight:
     needs: test
     if: >-
