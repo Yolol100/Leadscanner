@@ -83,6 +83,76 @@ class OvertureDiscoveryTests(unittest.TestCase):
                                                        "alternates": ["hair_salon"]}}))
         self.assertIsNone(category({"category_hint": "personal_or_beauty_service"}))
 
+    def test_recovered_primary_runs_full_mocked_proof_and_suppression_chain(self):
+        # Real source parser, refill, official verifier and one-pass evidence.
+        # Fake websites and historical exclusions only: no network or writes.
+        from dedupe_preflight import candidate_identity
+        from verified_fill import fill_verified
+        from test_verified_fill_100 import FakeResponse
+        from urllib.parse import urlsplit
+
+        names = ("Alphafictief", "Betafictief", "Gammafictief",
+                 "Deltafictief", "Epsilonfictief")
+        features = []
+        for i, name in enumerate(names):
+            feature = self.feature(fid=str(i), name=name + " Kapsalon",
+                                   category="personal_or_beauty_service" if i else "hair_salon",
+                                   website="https://" + name.lower() + ".nl/")
+            feature["properties"]["taxonomy"] = {"primary": "hair_salon"}
+            feature["properties"]["addresses"] = [{"country": "NL"}]
+            features.append(feature)
+        path = self.write_geojsonseq(features)
+        try:
+            with patch("overture_discovery._category_hint",
+                       side_effect=lambda p: p["basic_category"]):
+                before = read_candidates(path, keywords=["vakbedrijven"],
+                                         max_results=10, require_website=True)
+            after = read_candidates(path, keywords=["vakbedrijven"],
+                                    max_results=10, require_website=True)
+        finally:
+            path.unlink(missing_ok=True)
+        self.assertEqual([r["overture_id"] for r in before],
+                         [r["overture_id"] for r in after])
+
+        registry = [{"identity": candidate_identity({"name_hint": "Gammafictief Kapsalon"}),
+                     "row_number": 2, "status": "opt_out"}]
+        def run(rows):
+            calls = []
+            def get(url, **kwargs):
+                host = urlsplit(url).hostname
+                calls.append(host)
+                if url.endswith("/robots.txt"):
+                    return FakeResponse(status=404)
+                name = next(n for n in names if host == n.lower() + ".nl")
+                locality = "" if name == "Epsilonfictief" else " 2611 AB Delft."
+                email = "" if name == "Deltafictief" else " info@" + host
+                return FakeResponse("<p>" + name + " Kapsalon. Kapper." + locality + email + "</p>")
+            session = Mock()
+            session.get.side_effect = get
+            context = Mock()
+            context.__enter__ = Mock(return_value=session)
+            context.__exit__ = Mock(return_value=False)
+            with patch("verify_official_lead.is_public_http_url", return_value=True), patch(
+                    "requests.Session", return_value=context):
+                result = fill_verified("Delft", ["vakbedrijven"], 1,
+                    target=5, max_site_checks=5, collect_evidence=True,
+                    discoverer=lambda **_: {"candidates": rows},
+                    load_registry=lambda: registry)
+            self.assertNotIn("gammafictief.nl", calls)
+            self.assertEqual(result["emails_sent"], 0)
+            self.assertEqual(result["mailbox_writes"], 0)
+            return result
+        old, new = run(before), run(after)
+        self.assertEqual(old["counts"]["approved"], 1)
+        self.assertEqual(new["counts"]["approved"], 2)
+        self.assertEqual(new["counts"]["previously_used"], 1)
+        self.assertEqual(new["counts"]["site_rejected_email"], 1)
+        self.assertEqual(new["counts"]["site_rejected_other"], 1)
+        self.assertEqual(new["counts"]["sites_checked"], 4)
+        self.assertFalse(new["complete"])
+        self.assertEqual({r["company"] for r in new["approved"]},
+                         {"Alphafictief Kapsalon", "Betafictief Kapsalon"})
+
     def test_pdok_region_resolution_needs_no_authentication(self):
         result = resolve_region_center("Rotterdam", session=FakePDOK())
         self.assertEqual(result["resolved_name"], "Rotterdam")
