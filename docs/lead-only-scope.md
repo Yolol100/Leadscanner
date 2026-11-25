@@ -10,6 +10,14 @@ Dit is de enige actuele werkwijze voor de repository. README en de Leads-skill v
 5. Sla alleen nieuwe, bewezen leads **atomair** in privé `Approved`, `WebsiteEvidence` en `LeadHistory` op. Lees terug en tel uitsluitend `verified_with_detail` of `verified_activity_only`. Geen publieke bedrijfsidentiteiten in GitHub.
 6. Geef `complete` alleen bij het gevraagde aantal én succesvolle privé-readback; anders `partial` of `blocked` met reden. Geen e-mails, drafts, video, website-audits of abonnementen.
 
+## Hergebruik van bewijs door een afgebakende aanroeper
+
+De actieve scanner, bronproviders en privéregisters blijven bij Project Leads. Deze sectie voegt geen runtime-invoer, opslagroute of tweede eigenaar toe. Een afzonderlijke werkstroom gebruikt niet stilzwijgend de Project Leads-bronnen, uitsluitingen, toegangsrechten of registraties.
+
+- Gebruik uitsluitend bestaande bewijsverwijzingen uit de **eigen geautoriseerde scope**. Controleer read-only de eigenaar en werkstroom, de exacte bedrijfsidentiteit, officiële bron en datum, verificatiestatus en de eerdere succesvolle privé-readback. Een oude of onbewezen verwijzing is hooguit een hint. Ontbrekende scopebepaling, toegang of bewijs blokkeert het hergebruik; raadpleeg niet het register van een andere werkstroom als terugval.
+- Hergebruik van een verwijzing is geen nieuwe goedkeuring, geen nieuw resultaat en geen wijziging van `Approved`, `WebsiteEvidence`, `LeadHistory`, historische uitsluitingen, bronconfiguratie of registratie-eigenaarschap. Inhoud en identiteiten blijven privé; deel geen ruwe bewijsrijen, referenties naar privédossiers of persoonsgegevens via GitHub of Actions.
+- Geef geen kwalificatie als warme relatie, koopintentie of contacttoestemming af. Dienstkeuze, video, prijs, concept en verzending blijven buiten deze repository. Bij onvoldoende actueel bewijs blijft alleen expliciete nieuwe verificatie mogelijk volgens de eigen bron- en toegangsregels; geen automatische hercontrole.
+
 ## Vier onderzoeksthema's: alleen controlepunten, geen overgenomen cursusinhoud
 
 De aangeleverde screenshots tonen alleen les**titels**: *Cherry Picking Prospecting*, *Be Prepared*, *Liquidation Method* en *AI Trust Audit*. Dit is geen bewijs van de lesinhoud, een formule voor omzet of contacttoestemming. Gebruik de titels uitsluitend als een begrijpelijke route naar bestaande bewijsregels:
