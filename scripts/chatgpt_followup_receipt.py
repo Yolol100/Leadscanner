@@ -1,0 +1,79 @@
+"""Anonymous continuation receipt for the existing owner-requested lead run.
+
+No provider, credentials, prospect data, Sheets writes or new lead trigger.
+A receipt is a routing hint, not independent private readback or release proof.
+"""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import re
+
+from leads_chat_command import requested_goal, validate
+
+STAGES = ("execute", "no_website_hints", "technical_seo", "ux_booking")
+RESULTS = frozenset({"success", "failure", "cancelled", "skipped"})
+UX_GOALS = frozenset({100, 200, 300})
+
+
+def build_receipt(event, env):
+    goal = requested_goal(validate(event, event_name=env.get("GITHUB_EVENT_NAME", "")))
+    run_id, sha = env.get("GITHUB_RUN_ID", ""), env.get("GITHUB_SHA", "")
+    attempt = env.get("GITHUB_RUN_ATTEMPT", "")
+    if (goal is None or not re.fullmatch(r"[1-9][0-9]{0,19}", run_id)
+            or not re.fullmatch(r"[0-9a-f]{40}", sha)
+            or not re.fullmatch(r"[1-9][0-9]{0,8}", attempt)):
+        raise ValueError("handoff_identity_invalid")
+    results = {k: env.get("RESULT_" + k.upper(), "") for k in STAGES}
+    if any(v not in RESULTS for v in results.values()):
+        raise ValueError("handoff_stage_invalid")
+    ready = (attempt == "1" and results["execute"] == "success"
+             and env.get("VERIFIED_BATCH_READY") == "true"
+             and env.get("VERIFIED_BATCH_GOAL") == str(goal))
+    eligible = goal in UX_GOALS
+    complete_audits = (
+        results["no_website_hints"] == "success"
+        and results["technical_seo"] == "success"
+        and (results["ux_booking"] == "success" if eligible
+             else results["ux_booking"] == "skipped"))
+    return {
+        "schema": "chatgpt-continuation-v1",
+        "workflow_id": "lead-run-" + run_id,
+        "run_id": run_id,
+        "repository_sha": sha,
+        "run_attempt": int(attempt),
+        "requested_goal": goal,
+        "job_results": results,
+        "ux_applicable": eligible,
+        "handoff_state": ("READY" if complete_audits else "PARTIAL") if ready else "BLOCKED",
+        "next_action": "READBACK_AND_CONTINUE" if ready else "RECONCILE_EXISTING_RUN",
+        "return_to": "webactueel-workflow",
+        "private_readback_required": True,
+        "fresh_suppression_required": True,
+        "website_search": "NOT_RUN",
+        "google_profile": "NOT_RUN",
+        "chatgpt_profile": "NOT_RUN",
+        "service_review": "NOT_RUN",
+        "external_provider_calls": 0,
+        "automatic_chatgpt_wakeup": False,
+        "production_acceptance": False,
+    }
+
+
+def main():
+    try:
+        event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text("utf-8"))
+        receipt = build_receipt(event, os.environ)
+        print("CHATGPT_CONTINUATION=" + json.dumps(receipt, sort_keys=True,
+                                                    separators=(",", ":")))
+        # A blocked/partial receipt is useful metadata, not a successful
+        # specialist check. Existing job failures remain visible in GitHub.
+        return 0
+    except Exception:
+        print("CHATGPT_CONTINUATION=BLOCKED invalid_receipt")
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
