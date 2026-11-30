@@ -8,5 +8,7 @@ Alleen repository-eigenaar, via [issue #1720](https://github.com/Yolol100/Leadsc
 - `LEADS_CHAT_V2:VERIFIED_100:r-<32hex>` / `VERIFIED_GOAL_<1..1000>`: begrensde verificatie. Volg actieve parser.
 - [Fresh Leads](.github/workflows/fresh-leads.yml): handmatig; geen dagelijkse planning.
 
+Lokale vervolgcontrole van bestaande websitehints (geen nieuwe account/provider): `python scripts/no_website_review.py --run-id <run> --goal <exact-doel>`. Optioneel `--private-review` voor afgeschermde handmatige/ChatGPT-zoekhulp; zie bewijscontract hieronder. Geen zoekopdracht of write vanuit het script.
+
 [Zoekcontract](docs/lead-only-scope.md) | [Releasebewijs](docs/release-receipt-contract.md).
 Actief Project Leads en privéregisters zijn bronwaarheid. Leads verifieert; controller coördineert; SEO/Design/QA beoordelen afzonderlijk. PREFLIGHT=green bewijst alleen suppressielezen; GitHub success alleen technische uitvoering. Exact doel + overeenkomende privé-readback = complete; anders partial/blocked. Geen blinde retries of openbare prospectdata.
