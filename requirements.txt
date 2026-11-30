@@ -1,3 +1,4 @@
-requests>=2,<3
+-c requirements-constraints.txt
+requests==2.34.2
 overturemaps==1.0.2
-google-auth>=2,<3
+google-auth==2.63.1

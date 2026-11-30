@@ -1,0 +1,24 @@
+# Shared dependency constraints for the full and evidence-only installers.
+# Candidate resolution: CPython 3.12 / manylinux x86_64 wheels, 2026-11-26.
+# Constraints pin only dependencies requested by the selected mode; they do not install extras.
+# Native CI and pip check remain the acceptance gate. This is not a hash-locked wheelhouse.
+certifi==2026.11.20
+cffi==2.1.1
+charset-normalizer==3.5.3
+click==8.5.1
+colorama==0.4.6
+cryptography==50.0.2
+google-auth==2.63.1
+idna==3.20
+numpy==2.4.6
+orjson==3.13.0
+overturemaps==1.0.2
+pyarrow==26.0.1
+pyasn1==0.6.5
+pyasn1-modules==0.4.2
+pycparser==3.12
+pyfiglet==1.0.4
+requests==2.34.2
+shapely==2.2.0
+tqdm==4.70.1
+urllib3==2.8.0
