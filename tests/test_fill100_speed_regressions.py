@@ -5,7 +5,8 @@ from concurrent.futures import ThreadPoolExecutor as RealThreadPool
 from unittest.mock import Mock, patch
 from pathlib import Path
 
-from verified_fill import fill_verified, MAX_SITE_CHECKS
+from dedupe_preflight import candidate_identity
+from verified_fill import fill_verified, MAX_SITE_CHECKS, NATIONAL_HUBS
 from verify_official_lead import verify_official_site
 from test_verified_fill_100 import hint, approved, FakeResponse
 
@@ -49,6 +50,120 @@ class FastRefillTests(unittest.TestCase):
         self.assertGreaterEqual(result["counts"]["sites_checked"], 100)
         self.assertLess(result["counts"]["sites_checked"], 110)
         self.assertEqual(len(count), result["counts"]["sites_checked"])
+
+    def test_alternate_hint_recovers_identity_mismatch_in_same_or_later_region(self):
+        incorrect = hint(1)
+        correct = dict(hint(2), website_hint=incorrect["website_hint"])
+        extra = dict(hint(3), website_hint=incorrect["website_hint"])
+
+        def verify(row, *, diagnostic):
+            if row == incorrect:
+                diagnostic("homepage_identity_unverified")
+                return None
+            return approved(row)
+
+        for regions in ([[incorrect, correct, extra]], [[incorrect], [correct, extra]]):
+            with self.subTest(regions=len(regions)), patch(
+                "verified_fill._verify_with_one_pass_evidence", side_effect=verify
+            ) as inspect:
+                result = fill_verified(
+                    "Nederland", ["vakbedrijven"], 25, target=1, collect_evidence=True,
+                    discoverer=Mock(side_effect=[{"candidates": rows} for rows in regions]),
+                    load_registry=lambda: [], max_site_checks=2,
+                )
+                self.assertTrue(result["complete"])
+                self.assertEqual(result["approved"], [approved(correct)])
+                self.assertEqual([call.args[0] for call in inspect.call_args_list], [incorrect, correct])
+                self.assertEqual(result["counts"]["sites_checked"], 2)
+                self.assertEqual(result["counts"]["identity_mismatches"], 1)
+                self.assertEqual(result["counts"]["alternate_hints_checked"], 1)
+                self.assertEqual(result["counts"]["alternate_hints_approved"], 1)
+                self.assertEqual(result["counts"]["regions_planned"], len(NATIONAL_HUBS))
+                self.assertEqual(result["counts"]["regions_with_hints"], len(regions))
+
+    def test_alternate_remains_subject_to_suppression_and_the_site_budget(self):
+        incorrect = hint(1)
+        alternate = dict(hint(2), website_hint=incorrect["website_hint"])
+        registry = [{"identity": candidate_identity({"name_hint": alternate["name_hint"]}),
+                     "row_number": 2, "status": "opt_out"}]
+
+        def mismatch(_row, *, diagnostic):
+            diagnostic("homepage_identity_unverified")
+
+        for suppressed, budget in [(True, 2), (False, 1)]:
+            with self.subTest(suppressed=suppressed, budget=budget), patch(
+                "verified_fill.verify_official_site", side_effect=mismatch
+            ) as inspect:
+                result = fill_verified(
+                    "Delft", ["vakbedrijven"], 8, target=1, max_site_checks=budget,
+                    discoverer=lambda **_: {"candidates": [incorrect, alternate]},
+                    load_registry=lambda: registry if suppressed else [],
+                )
+                self.assertFalse(result["complete"])
+                self.assertEqual(result["counts"]["previously_used"], int(suppressed))
+                self.assertEqual(result["counts"]["alternate_hints_checked"], 0)
+                self.assertEqual(inspect.call_count, 1)
+
+    def test_rejection_buckets_are_fixed_and_reconcile_unverified(self):
+        rows = [None, dict(hint(0), country_hint="BE"),
+                dict(hint(1), category_hint="unknown_category"),
+                hint(2), hint(3), hint(4), hint(5), hint(6)]
+        reasons = iter(["robots_unavailable", "homepage_activity_unverified",
+                        "general_address_not_published", "official_closure_notice",
+                        "private-text-must-not-leak"])
+        # Use a single deterministic mapping rather than order-dependent workers.
+        reasons_by_id = dict(zip([r["overture_id"] for r in rows[3:]], reasons))
+        def reject(row, *, diagnostic):
+            diagnostic(reasons_by_id[row["overture_id"]])
+        with patch("verified_fill.verify_official_site", side_effect=reject):
+            result = fill_verified("Delft", ["vakbedrijven"], 8, target=5,
+                discoverer=lambda **_: {"candidates": rows}, load_registry=lambda: [],
+                max_site_checks=5)
+        counts = result["counts"]
+        for key in ("prefilter_invalid", "prefilter_foreign", "prefilter_unmapped_category",
+                    "site_rejected_access", "site_rejected_activity", "site_rejected_email",
+                    "site_rejected_closed_or_blocked", "site_rejected_other"):
+            self.assertEqual(counts[key], 1, key)
+        self.assertEqual(counts["unverified"], 8)
+        self.assertEqual(counts["sites_checked"], 5)
+        self.assertNotIn("private-text-must-not-leak", str(counts))
+
+    def test_two_identity_mismatches_never_try_a_third_hint(self):
+        rows = [dict(hint(i), website_hint=hint(0)["website_hint"]) for i in range(1, 4)]
+
+        def mismatch(_row, *, diagnostic):
+            diagnostic("homepage_identity_unverified")
+
+        with patch("verified_fill.verify_official_site", side_effect=mismatch) as inspect:
+            result = fill_verified(
+                "Delft", ["vakbedrijven"], 8, target=1, max_site_checks=3,
+                discoverer=lambda **_: {"candidates": rows}, load_registry=lambda: [],
+            )
+        self.assertFalse(result["complete"])
+        self.assertEqual([call.args[0] for call in inspect.call_args_list], rows[:2])
+        self.assertEqual(result["counts"]["alternate_hints_eligible"], 1)
+        self.assertEqual(result["counts"]["alternate_hints_checked"], 1)
+        self.assertEqual(result["counts"]["site_check_budget"], 3)
+
+    def test_approval_network_failure_and_missing_email_never_trigger_alternate(self):
+        first = hint(1)
+        alternate = dict(hint(2), website_hint=first["website_hint"])
+        for reason in (None, "robots_unavailable", "homepage_http_rate_limited", "general_address_not_published"):
+            def verify(row, *, diagnostic):
+                if reason is None:
+                    return approved(row)
+                diagnostic(reason)
+
+            with self.subTest(reason=reason), patch(
+                "verified_fill.verify_official_site", side_effect=verify
+            ) as inspect:
+                result = fill_verified(
+                    "Delft", ["vakbedrijven"], 8, target=2, max_site_checks=2,
+                    discoverer=lambda **_: {"candidates": [first, alternate]},
+                    load_registry=lambda: [],
+                )
+                self.assertEqual(result["counts"]["alternate_hints_checked"], 0)
+                self.assertEqual(inspect.call_count, 1)
 
     def test_generic_industry_and_city_words_do_not_prove_identity(self):
         row = hint(2)

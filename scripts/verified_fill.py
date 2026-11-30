@@ -40,7 +40,7 @@ EXTRA_REGION_SETS = {
 
 
 def fill_verified(region, keywords, radius_km, *, target=100,
-                  discoverer=discover, verifier=verify_official_site,
+                  discoverer=discover, verifier=None, collect_evidence=False,
                   load_registry=load_discovery_suppressions,
                   max_site_checks=MAX_SITE_CHECKS):
     if (not isinstance(region, str) or not 2 <= len(region.strip()) <= 100
@@ -63,18 +63,54 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                    else NATIONAL_HUBS if region_key in NATIONAL_NAMES else (region,))
     approved = []
     seen_names, seen_domains, seen_emails = set(), set(), set()
-    seen_sites = set()
-    # Cache normalized category once per hint; avoid repeated taxonomy parsing.
+    first_name_by_domain = {}
+    retryable_domains = set()
     counts = {"source_hints": 0, "sites_checked": 0, "previously_used": 0,
               "duplicates": 0, "unverified": 0, "source_errors": 0,
-              "regions_scanned": 0}
+              "regions_planned": len(regions), "regions_scanned": 0,
+              "regions_with_hints": 0, "site_check_budget": max_site_checks,
+              "identity_mismatches": 0, "alternate_hints_eligible": 0,
+              "alternate_hints_checked": 0, "alternate_hints_approved": 0}
+    # Fixed aggregate buckets only; never publish arbitrary callback text.
+    counts.update(dict.fromkeys(("prefilter_invalid", "prefilter_foreign",
+                                "prefilter_unmapped_category", "site_rejected_access",
+                                "site_rejected_activity", "site_rejected_identity",
+                                "site_rejected_email", "site_rejected_closed_or_blocked",
+                                "site_rejected_other"), 0))
+    official_verifier = _verify_with_one_pass_evidence if collect_evidence else verify_official_site
+
     # One worker pool across regions, not a new six-thread pool per 24 websites.
     def inspect_one(row):
+        reasons = []
         try:
-            return verifier(row)
+            if verifier is not None:
+                return verifier(row), "site_rejected_other"
+            candidate = official_verifier(row, diagnostic=reasons.append)
+            reason = reasons[0] if len(reasons) == 1 else ""
+            if reason == "homepage_identity_unverified":
+                bucket = "site_rejected_identity"
+            elif reason == "homepage_activity_unverified":
+                bucket = "site_rejected_activity"
+            elif reason in ("general_address_not_published", "selected_address_not_published",
+                            "selected_address_invalid"):
+                bucket = "site_rejected_email"
+            elif reason in ("official_closure_notice", "place_blocked"):
+                bucket = "site_rejected_closed_or_blocked"
+            elif reason in ("robots_unavailable", "robots_disallowed", "site_url_not_public",
+                            "homepage_url_not_public", "homepage_redirect_rejected",
+                            "homepage_http_access_denied", "homepage_http_rate_limited",
+                            "homepage_http_server_error", "homepage_http_not_found",
+                            "homepage_http_unavailable", "homepage_non_html",
+                            "homepage_size_limit", "homepage_request_timeout",
+                            "homepage_network_unavailable", "homepage_redirect_limit",
+                            "homepage_unavailable"):
+                bucket = "site_rejected_access"
+            else:
+                bucket = "site_rejected_other"
+            return candidate, bucket
         except (RequestException, ValueError, UnicodeError):
             # Malformed/unreachable individual websites are NOT system failures.
-            return None
+            return None, "site_rejected_other"
 
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
         for centre in regions:
@@ -97,28 +133,33 @@ def fill_verified(region, keywords, radius_km, *, target=100,
             counts["regions_scanned"] += 1
             hints = result["candidates"][:MAX_PER_REGION]
             counts["source_hints"] += len(hints)
+            counts["regions_with_hints"] += bool(hints)
             possible = []
+            primary_domains = set()
+            alternates = {}
             for row in hints:
                 if not isinstance(row, dict):
                     counts["unverified"] += 1
+                    counts["prefilter_invalid"] += 1
                     continue
                 # Independent fail-closed guard for non-Dutch Overture hints.
                 # Do not contact websites for explicitly foreign businesses.
                 if is_foreign_country_hint(row.get("country_hint")):
                     counts["unverified"] += 1
+                    counts["prefilter_foreign"] += 1
                     continue
                 website = safe_hint(row.get("website_hint"))
                 name = str(row.get("name_hint") or "").strip()
                 domain = normalize_domain(website) if website else ""
-                group = category(row) if website and name and len(name) <= 160 and domain else None
+                if not (website and name and len(name) <= 160 and domain):
+                    counts["unverified"] += 1
+                    counts["prefilter_invalid"] += 1
+                    continue
+                group = category(row)
                 if not group:
                     counts["unverified"] += 1
+                    counts["prefilter_unmapped_category"] += 1
                     continue
-                # Never query the same site repeatedly, even across Overture regions.
-                if domain in seen_sites:
-                    counts["duplicates"] += 1
-                    continue
-                seen_sites.add(domain)
                 if match_candidate({"name_hint": name, "website_hint": website,
                                     "lead_id": row.get("overture_id"),
                                     "emails": [c.get("email", "") for c in
@@ -126,13 +167,28 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                                                if isinstance(c, dict)]}, registry):
                     counts["previously_used"] += 1
                     continue
-                possible.append((row, group[1]))
+
+                normalized_name = normalize_company(name)
+                if domain not in first_name_by_domain:
+                    first_name_by_domain[domain] = normalized_name
+                    primary_domains.add(domain)
+                    possible.append((row, group[1], domain, False))
+                elif normalized_name == first_name_by_domain[domain]:
+                    counts["duplicates"] += 1
+                elif domain in retryable_domains:
+                    retryable_domains.remove(domain)
+                    possible.append((row, group[1], domain, True))
+                    counts["alternate_hints_eligible"] += 1
+                elif domain in primary_domains and domain not in alternates:
+                    alternates[domain] = (row, group[1], domain, True)
+                else:
+                    counts["duplicates"] += 1
 
             # Rotate industries before network checks. This avoids taking the
             # first hundred hints from one dominant sector.
             buckets = defaultdict(deque)
-            for item, group in possible:
-                buckets[group].append(item)
+            for check in possible:
+                buckets[check[1]].append(check)
             possible = []
             while any(buckets.values()):
                 for group in buckets.values():
@@ -151,14 +207,25 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                 block = possible[index:index + batch_size]
                 index += len(block)
                 verify_start = time.monotonic()
-                verified = list(executor.map(inspect_one, block))
+                verified = list(executor.map(inspect_one, (check[0] for check in block)))
                 verification_seconds += time.monotonic() - verify_start
                 counts["sites_checked"] += len(block)
-                for candidate in verified:
-                    if len(approved) >= target:
-                        break
+                counts["alternate_hints_checked"] += sum(check[3] for check in block)
+                for (_, _, site_domain, is_alternate), (candidate, bucket) in zip(block, verified):
                     if candidate is None:
                         counts["unverified"] += 1
+                        counts[bucket] += 1
+                        if bucket == "site_rejected_identity":
+                            counts["identity_mismatches"] += 1
+                            if not is_alternate:
+                                alternate = alternates.pop(site_domain, None)
+                                if alternate is None:
+                                    retryable_domains.add(site_domain)
+                                else:
+                                    possible.append(alternate)
+                                    counts["alternate_hints_eligible"] += 1
+                        continue
+                    if len(approved) >= target:
                         continue
                     name = normalize_company(candidate["company"])
                     domain = normalize_domain(candidate["website"])
@@ -178,6 +245,7 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                     seen_domains.add(domain)
                     seen_emails.add(email)
                     approved.append(candidate)
+                    counts["alternate_hints_approved"] += is_alternate
 
     # Exhausted is a factual PARTIAL, never a false claim of 100 verified.
     if counts["regions_scanned"] == 0:
@@ -191,13 +259,14 @@ def fill_verified(region, keywords, radius_km, *, target=100,
             "emails_sent": 0, "mailbox_writes": 0}
 
 
-def _verify_with_one_pass_evidence(row):
+def _verify_with_one_pass_evidence(row, *, diagnostic=None):
     """Only count a verified general inbox with complete first-party evidence."""
     import requests
     from fast_website_evidence import inspect_verified
 
     with requests.Session() as session:
-        actual = verify_official_site(row, session=session, collect_evidence=True)
+        actual = verify_official_site(row, session=session, collect_evidence=True,
+                                      diagnostic=diagnostic)
     if actual is None:
         return None
     record = {"company": actual["company"], "website": actual["website"],
@@ -240,7 +309,7 @@ def _single():
             # Scheduled automation is deliberately bounded; it may end PARTIAL.
             limit = 240 if os.getenv("GITHUB_EVENT_NAME") == "schedule" else MAX_SITE_CHECKS
             result = fill_verified(region, words, radius, target=target,
-                                   verifier=_verify_with_one_pass_evidence,
+                                   collect_evidence=True,
                                    max_site_checks=limit)
             saved = 0
             extra = {"source_rows": 0, "captured_without_refetch": 0,

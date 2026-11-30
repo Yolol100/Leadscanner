@@ -7,6 +7,12 @@
 4. Candidates = hints. Alleen nieuwe bewezen leads atomair privé in Approved, WebsiteEvidence, LeadHistory; overeenkomende readback per batch. Tel uitsluitend verified_with_detail/verified_activity_only; exact doel + readback = complete, anders partial/blocked.
 5. Hergebruik alleen bestaande geverifieerde bewijsverwijzing uit eigen geautoriseerde werkstroom (identiteit, eigenaar, bron, datum, status, readback). Geen nieuwe lead of write door hergebruik; geen tweede register of fallback naar andere scope. Oude/onbewezen verwijzing is hint. Geen koopintentie/contacttoestemming afleiden.
 
+## Kandidaatwijzigingen — pas actief na vrijgave
+- Overture: behoud een ondersteunde `basic_category`; gebruik alleen bij onbekende basiscategorie een exact ondersteunde `taxonomy.primary`. Geen alternates of willekeurige hierarchy-items. Verschillende expliciet gekoppelde branches blokkeren automatische verificatie van die hint.
+- Eén primaire hint per domein. Alleen na onbewezen homepage-identiteit maximaal één anders genaamde hint op hetzelfde domein, met dezelfde historische uitsluiting en binnen het bestaande totale sitecheckbudget. Geen alternatief na robots-, HTTP-, sluitings- of e-mailproblemen. Geen extra crawl of geplande hercontrole.
+- Rapporteer anoniem brondekking, prefilter- en site-rejectiontellers, historische uitsluitingen, dubbelen, alternatieve hints en sitecheckbudget. Vergelijk alleen gelijke regio's, branches, bronrelease en budget. Bronclassificatie is geen goedgekeurde lead; alleen echte private readback telt als productieopbrengst.
+- De paired-trial-validator is offline en geeft maximaal REVIEW_REQUIRED voor geldige live evidence. De releasevoorwaarden blijven ongewijzigd.
+
 ## Gescheiden vervolgstappen
 Na exacte geverifieerde owner VERIFIED_GOAL-batch:
 - no-website-hints: max 25 aparte privé NoWebsiteHints, WEBSITE_NOT_LISTED_UNVERIFIED; ontbrekend Overture-veld bewijst geen afwezigheid en telt nooit als Approved.
