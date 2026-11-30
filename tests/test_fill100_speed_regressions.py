@@ -175,7 +175,10 @@ class FastRefillTests(unittest.TestCase):
                     rows = [[first], [second]] if split_regions else [[first, second]]
                     def deny(row, *, diagnostic):
                         diagnostic("robots_disallowed")
-                    with patch("verified_fill.verify_official_site", side_effect=deny) as inspect:
+                    # Reserved .invalid fixtures stay offline; isolate the domain gate.
+                    with patch("verified_fill.safe_hint", side_effect=lambda value: value), patch(
+                        "verified_fill.verify_official_site", side_effect=deny
+                    ) as inspect:
                         result = fill_verified(
                             "Nederland", ["vakbedrijven"], 8, target=2, max_site_checks=2,
                             discoverer=Mock(side_effect=[{"candidates": items} for items in rows]),
