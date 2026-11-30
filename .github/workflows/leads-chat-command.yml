@@ -105,10 +105,10 @@ jobs:
       !github.event.issue.pull_request &&
       github.event.comment.user.login == 'Yolol100' &&
       startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_')
-    uses: Yolol100/seochecker/.github/workflows/lead-batch-technical.yml@bd4fd2606eac5adf8fda529f2e8b855cd1cf1338
+    uses: Yolol100/seochecker/.github/workflows/lead-batch-technical.yml@f59990185b1b3932721ec587865522e634889d77
     with:
       lead_goal: ${{ needs.execute.outputs.verified_batch_goal }}
-      source_ref: bd4fd2606eac5adf8fda529f2e8b855cd1cf1338
+      source_ref: f59990185b1b3932721ec587865522e634889d77
     secrets:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
@@ -130,7 +130,7 @@ jobs:
     with:
       lead_goal: ${{ needs.execute.outputs.verified_batch_goal }}
       designchecker_ref: 9a7255a5b9af3a7c0d9d4db9eda7b45907a79a2d
-      seochecker_ref: bd4fd2606eac5adf8fda529f2e8b855cd1cf1338
+      seochecker_ref: f59990185b1b3932721ec587865522e634889d77
     secrets:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
