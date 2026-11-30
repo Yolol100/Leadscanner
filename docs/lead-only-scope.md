@@ -1,17 +1,17 @@
 # Zoek- en controlecontract
 
 ## Kern
-1. Zoek Nederlandse lokale vakbedrijven via bestaande PDOK/Overture; wissel regio's/branches. Filter ongeschikte of ontbrekende naam, site, branche/regio vóór HTTP. Eén workerpool, korte batches, in-memory domeindeduplicatie, één officieel websitebezoek; stop bij doel.
+1. Zoek Nederlandse lokale vakbedrijven via bestaande PDOK/Overture; wissel regio's/branches. Filter ongeschikte of ontbrekende naam, site, branche/regio vóór HTTP. Eén workerpool, korte batches, domeindeduplicatie in geheugen; stop bij doel.
 2. Vóór elk bezoek volledige historische HMAC/V2, DedupeRegistry, LeadHistory, Approved, bounces, opt-outs, DraftQueue read-only. Onvolledig = blocked; naam/domein/e-mail/ID-match = overslaan.
 3. Alleen officiële bereikbare bedrijfswebsite bewijst identiteit, actieve lokale activiteit, regio en exact gepubliceerd algemeen zakelijk e-mailadres. Geen gegokt/persoonlijk/directory-adres. Tijdelijke fout is geen sluitingsbewijs; respecteer robots/403/CAPTCHA.
 4. Candidates = hints. Alleen nieuwe bewezen leads atomair privé in Approved, WebsiteEvidence, LeadHistory; overeenkomende readback per batch. Tel uitsluitend verified_with_detail/verified_activity_only; exact doel + readback = complete, anders partial/blocked.
 5. Hergebruik alleen bestaande geverifieerde bewijsverwijzing uit eigen geautoriseerde werkstroom (identiteit, eigenaar, bron, datum, status, readback). Geen nieuwe lead of write door hergebruik; geen tweede register of fallback naar andere scope. Oude/onbewezen verwijzing is hint. Geen koopintentie/contacttoestemming afleiden.
 
-## Kandidaatwijzigingen — pas actief na vrijgave
-- Overture: behoud een ondersteunde `basic_category`; gebruik alleen bij onbekende basiscategorie een exact ondersteunde `taxonomy.primary`. Geen alternates of willekeurige hierarchy-items. Verschillende expliciet gekoppelde branches blokkeren automatische verificatie van die hint.
-- Eén primaire hint per domein. Alleen na onbewezen homepage-identiteit maximaal één anders genaamde hint op hetzelfde domein, met dezelfde historische uitsluiting en binnen het bestaande totale sitecheckbudget. Geen alternatief na robots-, HTTP-, sluitings- of e-mailproblemen. Geen extra crawl of geplande hercontrole.
-- Rapporteer anoniem brondekking, prefilter- en site-rejectiontellers, historische uitsluitingen, dubbelen, alternatieve hints en sitecheckbudget. Vergelijk alleen gelijke regio's, branches, bronrelease en budget. Bronclassificatie is geen goedgekeurde lead; alleen echte private readback telt als productieopbrengst.
-- De paired-trial-validator is offline en geeft maximaal REVIEW_REQUIRED voor geldige live evidence. De releasevoorwaarden blijven ongewijzigd.
+## Zoekregels en meting
+- Behoud een ondersteunde Overture `basic_category`; gebruik alleen een exact ondersteunde `taxonomy.primary` als de basiscategorie onbekend is. Geen taxonomy-alternates of willekeurige hierarchy-items; brancheconflict = overslaan.
+- Eén primaire hint per domein; parent/subdomein telt als duplicaat. Alleen bij onbewezen homepage-identiteit maximaal één anders genaamde hint op exact hetzelfde domein, binnen hetzelfde budget en met volledige historische uitsluiting. Geen alternatief na robots-, HTTP-, sluitings- of e-mailproblemen.
+- Rapporteer anoniem dekking, hints, sitechecks/budget, historische matches, dubbelen, vaste afwijzingen, alternatieve hints en privé-readback. Vergelijk uitsluitend gelijke regio's, branches, bronrelease en budget. Classificatie is geen lead.
+- Code op main; onafhankelijke live acceptatie nog open. Zie [releasecontract](release-receipt-contract.md).
 
 ## Gescheiden vervolgstappen
 Na exacte geverifieerde owner VERIFIED_GOAL-batch:
@@ -20,7 +20,7 @@ Na exacte geverifieerde owner VERIFIED_GOAL-batch:
 - ux-booking: vastgepinde Yolol100/Designchecker na geslaagde SEO, alleen doelen 100/200/300; mobiel/desktop/CTA/boekingslink, geen reservering of formulier.
 - Controller/SEO/Design/QA beoordelen afzonderlijk profielen, reviews, AI-leesbaarheid en commerciële fit. Geen rangorde-, omzet- of verkoopclaim. Geen audit of score in scanner.
 Cherry Picking, Be Prepared, Liquidation Method en AI Trust Audit zijn uitsluitend labels voor deze bestaande controles, geen geverifieerde cursusinhoud.
-Rapporteer anoniem hints, sitechecks, dubbelen, historische matches, afwijzingen en readback; vergelijk alleen gelijke budgetten/bronnen. Geen extra netwerkaanvragen, velden of geplande hercontrole zonder bewezen noodzaak.
+Geen extra netwerkaanvragen, velden of geplande hercontrole zonder bewezen noodzaak.
 
 ## Google en ChatGPT Bedrijfsprofiel (releasekandidaat)
 `scripts/profile_evidence.py` classificeert uitsluitend offline aangeleverd bewijs; geen live provider, private schemawijziging of geactiveerde caller. SEO controleert per platform actuele officiële toelating (land/type/branche), exact bedrijf/vestiging/domein, toegestane bron, datum en bewijs. Google Search/Maps alleen via geautoriseerde publieke route; geen scraping/paid API. ChatGPT geen Business Hub-extractie; alleen toegestane publieke of eigenaar-geautoriseerde waarneming. Afzonderlijke eligibility: POTENTIALLY_ELIGIBLE / INELIGIBLE / UNKNOWN.
