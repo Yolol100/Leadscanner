@@ -134,3 +134,32 @@ jobs:
     secrets:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
+
+  # Anonymous handoff only. Native ChatGPT, not this runner, researches the
+  # verified private cohort after readback. Never inject lead identities.
+  chatgpt-followup-handoff:
+    needs: [execute, no-website-hints, technical-seo, ux-booking]
+    if: >-
+      always() &&
+      github.event_name == 'issue_comment' &&
+      github.event.issue.number == 1720 &&
+      !github.event.issue.pull_request &&
+      github.event.comment.user.login == 'Yolol100' &&
+      startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Emit anonymous continuation receipt (no searches, no secrets)
+        env:
+          VERIFIED_BATCH_READY: ${{ needs.execute.outputs.verified_batch_ready }}
+          VERIFIED_BATCH_GOAL: ${{ needs.execute.outputs.verified_batch_goal }}
+          RESULT_EXECUTE: ${{ needs.execute.result }}
+          RESULT_NO_WEBSITE_HINTS: ${{ needs.no-website-hints.result }}
+          RESULT_TECHNICAL_SEO: ${{ needs.technical-seo.result }}
+          RESULT_UX_BOOKING: ${{ needs.ux-booking.result }}
+        run: python3 scripts/chatgpt_followup_receipt.py
