@@ -165,6 +165,26 @@ class FastRefillTests(unittest.TestCase):
                 self.assertEqual(result["counts"]["alternate_hints_checked"], 0)
                 self.assertEqual(inspect.call_count, 1)
 
+    def test_parent_and_subdomain_aliases_do_not_retry_refused_sites(self):
+        for domains in (("fictief.invalid", "sub.fictief.invalid"),
+                        ("sub.fictief.invalid", "fictief.invalid")):
+            for split_regions in (False, True):
+                with self.subTest(domains=domains, split_regions=split_regions):
+                    first, second = [dict(hint(i), website_hint="https://" + domain + "/")
+                                     for i, domain in enumerate(domains, 1)]
+                    rows = [[first], [second]] if split_regions else [[first, second]]
+                    def deny(row, *, diagnostic):
+                        diagnostic("robots_disallowed")
+                    with patch("verified_fill.verify_official_site", side_effect=deny) as inspect:
+                        result = fill_verified(
+                            "Nederland", ["vakbedrijven"], 8, target=2, max_site_checks=2,
+                            discoverer=Mock(side_effect=[{"candidates": items} for items in rows]),
+                            load_registry=lambda: [],
+                        )
+                    self.assertEqual(inspect.call_count, 1)
+                    self.assertEqual(result["counts"]["duplicates"], 1)
+                    self.assertEqual(result["counts"]["alternate_hints_checked"], 0)
+
     def test_generic_industry_and_city_words_do_not_prove_identity(self):
         row = hint(2)
         row["name_hint"] = "Schildersbedrijf Rotterdam"

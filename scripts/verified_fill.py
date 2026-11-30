@@ -64,6 +64,7 @@ def fill_verified(region, keywords, radius_km, *, target=100,
     approved = []
     seen_names, seen_domains, seen_emails = set(), set(), set()
     first_name_by_domain = {}
+    domain_parents = set()
     retryable_domains = set()
     counts = {"source_hints": 0, "sites_checked": 0, "previously_used": 0,
               "duplicates": 0, "unverified": 0, "source_errors": 0,
@@ -170,7 +171,15 @@ def fill_verified(region, keywords, radius_km, *, target=100,
 
                 normalized_name = normalize_company(name)
                 if domain not in first_name_by_domain:
+                    # Treat parent/subdomain aliases like the historical dedupe gate.
+                    # Only an exact-domain identity mismatch permits an alternate.
+                    labels = domain.split(".")
+                    parents = {".".join(labels[i:]) for i in range(1, len(labels))}
+                    if domain in domain_parents or parents.intersection(first_name_by_domain):
+                        counts["duplicates"] += 1
+                        continue
                     first_name_by_domain[domain] = normalized_name
+                    domain_parents.update(parents)
                     primary_domains.add(domain)
                     possible.append((row, group[1], domain, False))
                 elif normalized_name == first_name_by_domain[domain]:
