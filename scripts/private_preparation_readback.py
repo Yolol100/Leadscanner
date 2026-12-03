@@ -16,7 +16,7 @@ import re
 from lead_audit_handoff import _digest, verify_private_batch
 from dedupe_preflight import normalize_domain
 from leads_chat_command import requested_goal, validate
-from chatgpt_followup_receipt import UX_GOALS
+from chatgpt_followup_receipt import SPECIALIST_GOALS
 
 AUDIT_COLUMNS = ("run_id", "record_key", "source_sha256", "checker",
                  "checked_at", "status", "findings_json")
@@ -87,6 +87,20 @@ def coverage(history, evidence, audits, run_id, goal):
     """Verify exact evidence association and count only actual observations."""
     if verify_private_batch(history, evidence, run_id, goal) != goal:
         raise RuntimeError("readback_batch_incomplete")
+    if goal not in SPECIALIST_GOALS:
+        # An exact research batch is valid at every supported goal. No
+        # technical/UX observation is implied by a skipped specialist job.
+        return {"state": "PARTIAL", "verified": goal,
+                "review_counts": {},
+                "review_workload": {"evidence_gap": goal, "technical_review": 0,
+                                    "context_review": 0, "no_technical_need_proven": 0},
+                "audit_coverage": {checker: {"applicable": False,
+                    "confirmed": 0, "uncertain": 0, "not_run": goal, "missing": 0}
+                    for checker in CHECKERS},
+                "website_search": "NOT_RUN", "google_profile": "NOT_RUN",
+                "chatgpt_profile": "NOT_RUN", "service_review": "CONTROLLER_REQUIRED",
+                "website_requests": 0, "sheet_writes": 0, "paid_calls": 0,
+                "production_acceptance": False}
     proofs = {r[0]: r for r in evidence[1:] if r[1] == "Approved"}
     expected = {}
     for row in history[1:]:
@@ -121,7 +135,7 @@ def coverage(history, evidence, audits, run_id, goal):
             tags[key].update(_review_tags(checker, details, expected[key][2]))
     result = {}
     for checker in CHECKERS:
-        applicable = checker == CHECKERS[0] or goal in UX_GOALS
+        applicable = goal in SPECIALIST_GOALS
         counts = Counter(relevant.get((key, checker), "MISSING") for key in expected)
         result[checker] = {
             "applicable": applicable,
@@ -141,8 +155,7 @@ def coverage(history, evidence, audits, run_id, goal):
     work = Counter()
     for key, labels in tags.items():
         missing_evidence = (
-            any((checker == CHECKERS[0] or goal in UX_GOALS)
-                and relevant.get((key, checker)) != "BEVESTIGD" for checker in CHECKERS)
+            any(relevant.get((key, checker)) != "BEVESTIGD" for checker in CHECKERS)
             or bool(labels & {"NEEDS_EVIDENCE", "TECHNICAL_REVIEW_NOT_PREPARED"}))
         if missing_evidence:
             work["evidence_gap"] += 1
@@ -193,10 +206,20 @@ def main():
         base = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID
         history = _read_history(conn, base)
         evidence = _read(conn, "WebsiteEvidence!A1:N2200")
-        response = conn.get(base + "/values/" + quote("OpportunityAudits!A1:G10000", safe=""), timeout=35)
-        if response.status_code != 200:
-            raise RuntimeError("readback_audit_unavailable")
-        audits = response.json().get("values", [])
+        audits = []
+        specialist_results = (os.environ.get("RESULT_TECHNICAL_SEO"),
+                              os.environ.get("RESULT_UX_BOOKING"))
+        if any(result not in ("success", "failure", "cancelled", "skipped")
+               for result in specialist_results):
+            raise RuntimeError("readback_specialist_result_invalid")
+        if goal not in SPECIALIST_GOALS and specialist_results != ("skipped", "skipped"):
+            raise RuntimeError("readback_specialist_scope_invalid")
+        # No audit table request on a research-only run.
+        if goal in SPECIALIST_GOALS and specialist_results != ("skipped", "skipped"):
+            response = conn.get(base + "/values/" + quote("OpportunityAudits!A1:G10000", safe=""), timeout=35)
+            if response.status_code != 200:
+                raise RuntimeError("readback_audit_unavailable")
+            audits = response.json().get("values", [])
         receipt = coverage(history, evidence, audits, run_id, goal)
         # Same existing register, same read-only credential, no new provider.
         # The optional hint step is explicitly partial if its append was uncertain.
