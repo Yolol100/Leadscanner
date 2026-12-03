@@ -27,6 +27,24 @@ jobs:
         run: |
           python3 -m compileall -q scripts
           python3 -m unittest discover -s tests -p 'test_*.py' -q
+      - name: Checkout the exact released SEO implementation for synthetic chain tests
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Yolol100/seochecker
+          ref: 0adb3504cd6a891fc2407941820d72c90aac38ed
+          path: .test-seochecker
+          persist-credentials: false
+      - name: Checkout the exact released UX implementation for synthetic chain tests
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Yolol100/Designchecker
+          ref: 134e5d7aca1f5e0ed71cd5663be3fa130ac9b40d
+          path: .test-designchecker
+          persist-credentials: false
+      - name: Verify the pinned specialist chain using synthetic fixtures only
+        env:
+          PYTHONPATH: scripts:.test-seochecker/scripts:.test-designchecker/scripts
+        run: python3 tests/integration_specialist_chain.py
   source-smoke:
     # Exercise public providers on the same runner image as production.
     if: >-
