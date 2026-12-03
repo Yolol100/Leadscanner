@@ -53,7 +53,7 @@ REQUIRES_ID = frozenset({"EVIDENCE", "HINTS_10", "HINTS_30", "HINTS_50", "HINTS_
 REQUEST_RE = re.compile(r"r-[0-9a-f]{32}\Z")
 MAX_COMMENT_PAGES = 20
 MODES = frozenset({
-    "CHECK", "EVIDENCE", "HINTS_10", "HINTS_30",
+    "CHECK", "CHECK_SPECIALISTS", "EVIDENCE", "HINTS_10", "HINTS_30",
     "HINTS_50", "HINTS_100", "VERIFIED_100",
 }) | REVIEW_MODES | REGIONAL_VERIFIED.keys() | EXTRA_VERIFIED.keys()
 
@@ -177,6 +177,10 @@ def execute(mode: str, *, event=None) -> None:
     goal = requested_goal(mode)
     if mode not in MODES and goal is None:
         raise ValueError("mode_not_allowlisted")
+    if mode == "CHECK_SPECIALISTS":
+        from specialist_canary import run_for_owner
+        run_for_owner(event)
+        return
     if mode == "CHECK":
         from registry_readonly import load_discovery_suppressions
         # CHECK must cover exactly the same historical, HMAC, LeadHistory
