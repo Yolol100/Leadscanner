@@ -135,6 +135,7 @@ class HintPool:
     def __init__(self, rows):
         self.ids, self.names = _hint_keys(rows)
         self.items = []
+        self.identities = {}
         self.failed = False
 
     @classmethod
@@ -157,6 +158,15 @@ class HintPool:
         selected = select_no_website(rows, registry, self.ids,
                                      existing_names=self.names,
                                      limit=MAX_HINTS - len(self.items))
+        selected_ids = {item[0] for item in selected}
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            place = str(row.get("overture_id") or "").strip()
+            if place in selected_ids:
+                identity = self.identities.setdefault(place, {"lead_id": place, "emails": []})
+                identity["emails"].extend(c.get("email", "") for c in
+                    (row.get("discovery_email_candidates") or []) if isinstance(c, dict))
         self.items.extend(selected)
         self.ids.update(item[0] for item in selected)
         self.names.update((normalize_company(item[1]), item[2].casefold())
@@ -170,7 +180,7 @@ class HintPool:
         if not isinstance(fresh_registry, list) or len(fresh_registry) < 2:
             raise RuntimeError("private_no_site_suppression_unavailable")
         hints = [item for item in self.items if not match_candidate(
-            {"name_hint": item[1], "lead_id": item[0]}, fresh_registry)]
+            {**self.identities[item[0]], "name_hint": item[1]}, fresh_registry)]
         base = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID
         return store_hints(authorized_writer(), base, run_id, hints)
 
