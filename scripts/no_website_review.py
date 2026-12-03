@@ -85,7 +85,7 @@ def _stamp(value):
     return dt.astimezone(timezone.utc)
 
 
-def prepare_review(rows, registry, run_id):
+def prepare_review(rows, registry, run_id, *, allow_empty=False):
     """Bounded handoff; full current suppression must be loaded by caller."""
     if not RUN_ID.fullmatch(str(run_id)) or not isinstance(registry, list) or len(registry) < 2:
         raise ValueError("review_preflight_invalid")
@@ -119,7 +119,7 @@ def prepare_review(rows, registry, run_id):
         else:
             selected.append(task)
     count = len(selected) + skipped
-    if not 0 < count <= MAX_HINTS:
+    if not (0 if allow_empty else 1) <= count <= MAX_HINTS:
         raise ValueError("review_hint_count_invalid")
     return selected, {"hints": count, "suppressed": skipped, "ready": len(selected)}
 
