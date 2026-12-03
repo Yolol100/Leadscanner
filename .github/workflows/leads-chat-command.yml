@@ -38,10 +38,15 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        if: github.event.comment.body != 'LEADS_CHAT_V1:CHECK_SPECIALISTS'
         with:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: requirements.txt
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS'
+        with:
+          python-version: '3.14.7'
       - name: Install only needed dependencies (exact CHECK uses light preflight set)
         env:
           CHECK_ONLY: ${{ github.event.comment.body == 'LEADS_CHAT_V1:CHECK' }}
@@ -52,10 +57,40 @@ jobs:
             python3 -m pip install -r requirements.txt
           fi
       - run: python3 -m compileall -q scripts
+      # Explicit one-record rehearsal only. No new lead, profile, or private write.
+      - name: Checkout pinned SEO canary code
+        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Yolol100/seochecker
+          ref: 5a17eb3a623e3d183aca59bd9981b97a5f5cc9be
+          path: seochecker
+          persist-credentials: false
+      - name: Checkout pinned UX canary code
+        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Yolol100/Designchecker
+          ref: d1730c62b2280ab36a1ee012447960bfd6eb9bc1
+          path: designchecker
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS'
+        with:
+          node-version: '22.23.2'
+          package-manager-cache: false
+      - name: Prepare existing locked browser runtime for one rehearsal
+        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS'
+        working-directory: designchecker
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx playwright install --with-deps chromium
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - name: Execute one owner-authorized, fixed, safe on-demand Leadscanner operation
         id: command
         env:
-          PYTHONPATH: scripts
+          PYTHONPATH: scripts:${{ github.workspace }}/seochecker/scripts:${{ github.workspace }}/designchecker/scripts
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
           GITHUB_TOKEN: ${{ github.token }}
