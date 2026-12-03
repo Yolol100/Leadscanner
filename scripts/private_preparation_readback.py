@@ -163,10 +163,14 @@ def coverage(history, evidence, audits, run_id, goal):
             "sheet_writes": 0, "paid_calls": 0, "production_acceptance": False}
 
 
-def prepare_hint_summary(rows, registry, run_id):
+def prepare_hint_summary(rows, registry, run_id, expected_added):
     """Re-use the existing private review selector; no search or private output."""
     from no_website_review import prepare_review
+    if type(expected_added) is not int or not 0 <= expected_added <= 25:
+        raise ValueError("readback_hint_count_invalid")
     _, summary = prepare_review(rows, registry, run_id, allow_empty=True)
+    if summary["hints"] != expected_added:
+        raise RuntimeError("readback_hint_count_mismatch")
     return summary
 
 
@@ -202,7 +206,8 @@ def main():
             try:
                 receipt["website_hint_review"] = prepare_hint_summary(
                     read_tab(conn, base, "NoWebsiteHints!A1:H10000"),
-                    load_discovery_suppressions(session=conn), run_id)
+                    load_discovery_suppressions(session=conn), run_id,
+                    int(os.environ.get("EXPECTED_NO_WEBSITE_ADDED", "")))
                 receipt["website_hint_review"]["state"] = "READY"
             except Exception:
                 receipt["website_hint_review"] = {"state": "BLOCKED"}
