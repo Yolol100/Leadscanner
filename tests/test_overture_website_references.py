@@ -43,8 +43,11 @@ class WebsiteReferenceTests(unittest.TestCase):
         return current, missing, stats
 
     def test_same_name_address_and_phone_conflicts_before_category_filter(self):
-        rows = [feature("a"),
-                feature("b", website=["https://fixture.invalid"], category="unmapped"),
+        # The existing keyword filter also searches names, so neither
+        # matching name contains 'bakery'; only a's category selects it.
+        rows = [feature("a", name="Fixture Alpha"),
+                feature("b", name="Fixture Alpha", website=["https://fixture.invalid"],
+                        category="unmapped"),
                 feature("c", name="Other bakery", street="Other 2", phone="0152222222"),
                 feature("d", name="Other bakery", street="Other 3", phone="+31 15 2222222",
                         website=["https://other.invalid"]),
