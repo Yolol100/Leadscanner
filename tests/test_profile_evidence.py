@@ -7,19 +7,13 @@ class ProfileEvidenceTests(unittest.TestCase):
     def test_status_cases(self):
         cases = [
             ("google", "listed", {}, "NOT_RUN"),
-            ("google", "claim_available", {"checked": True}, "UNKNOWN"),
-            ("google", "claim_available", {"exact_match": False}, "UNKNOWN"),
-            ("google", "claim_available", {}, "CLAIM_AVAILABLE"),
-            ("google", "explicit_unclaimed", {}, "UNCLAIMED"),
-            ("google", "explicit_claimed", {}, "CLAIMED"),
-            ("google", "listed", {}, "FOUND_CLAIM_UNKNOWN"),
-            ("google", "blue_badge", {}, "FOUND_CLAIM_UNKNOWN"),
-            ("chatgpt", "blue_badge", {}, "CLAIMED"),
-            ("chatgpt", "explicit_claimed", {}, "CLAIMED"),
-            ("chatgpt", "explicit_unclaimed", {}, "UNCLAIMED"),
-            ("chatgpt", "no_badge", {}, "FOUND_CLAIM_UNKNOWN"),
+            ("google", "listed", {"source_authorized": False}, "UNKNOWN"),
+            ("google", "listed", {"exact_match": False}, "UNKNOWN"),
+            ("google", "listed", {}, "FOUND"),
+            ("chatgpt", "listed", {}, "FOUND"),
+            ("chatgpt", "listed", {"checked": False}, "NOT_RUN"),
             ("chatgpt", "ai_mention", {}, "UNKNOWN"),
-            ("chatgpt", "claim_available", {"exact_match": False}, "UNKNOWN"),
+            ("chatgpt", "listed", {"exact_match": False}, "UNKNOWN"),
             ("chatgpt", "listed", {"source_authorized": False}, "UNKNOWN"),
             ("google", "error", {}, "UNKNOWN"),
             ("chatgpt", "conflict", {}, "UNKNOWN"),
@@ -29,11 +23,10 @@ class ProfileEvidenceTests(unittest.TestCase):
             ("google", "not_found", {"search_complete": True}, "UNKNOWN"),
         ]
         for platform, observation, overrides, expected in cases:
-            flags = dict(checked=True, source_authorized=True, exact_match=True)
+            flags = dict(checked=True, source_authorized=True, exact_match=True,
+                         identity_verified=True, suppression_checked=True, page_checked=True)
             if expected == "NOT_RUN":
                 flags["checked"] = False
-            if expected == "UNKNOWN" and observation == "claim_available" and overrides == {"checked": True}:
-                flags["source_authorized"] = False
             flags.update(overrides)
             with self.subTest(platform=platform, observation=observation, flags=flags):
                 self.assertEqual(classify_profile(platform, observation, **flags), expected)
@@ -79,12 +72,35 @@ class ProfileEvidenceTests(unittest.TestCase):
         self.assertEqual(opportunity_signals(**flags, website="FOUND",
             ads="OBSERVED", landing="DEFECT_CONFIRMED"), ("ADS_LANDING_PAGE_REVIEW",))
 
-    def test_unclaimed_and_inaccurate_profiles_remain_separate(self):
+    def test_presence_does_not_imply_setup_and_data_issues_remain_separate(self):
         self.assertEqual(opportunity_signals(identity_verified=True,
-            suppression_checked=True, google="UNCLAIMED", chatgpt="CLAIMED",
+            suppression_checked=True, google="FOUND", chatgpt="FOUND",
             google_eligibility="POTENTIALLY_ELIGIBLE",
             chatgpt_eligibility="POTENTIALLY_ELIGIBLE", chatgpt_data_issue=True),
-            ("GOOGLE_SETUP_REVIEW", "CHATGPT_DATA_CORRECTION_REVIEW"))
+            ("CHATGPT_DATA_CORRECTION_REVIEW",))
+
+    def test_ownership_observations_and_statuses_are_not_accepted(self):
+        flags = dict(checked=True, source_authorized=True, exact_match=True,
+                         identity_verified=True, suppression_checked=True, page_checked=True)
+        for platform in ("google", "chatgpt"):
+            for observation in ("claim_available", "explicit_unclaimed",
+                                "explicit_claimed", "blue_badge", "no_badge"):
+                with self.subTest(platform=platform, observation=observation):
+                    with self.assertRaises(ValueError):
+                        classify_profile(platform, observation, **flags)
+            for status in ("CLAIM_AVAILABLE", "UNCLAIMED", "CLAIMED",
+                           "FOUND_CLAIM_UNKNOWN"):
+                with self.subTest(platform=platform, status=status):
+                    with self.assertRaises(ValueError):
+                        opportunity_signals(**{platform: status})
+
+    def test_data_issues_without_found_profile_are_not_opportunities(self):
+        for status in ("NOT_RUN", "UNKNOWN", "NOT_FOUND"):
+            with self.subTest(status=status):
+                signals = opportunity_signals(identity_verified=True,
+                    suppression_checked=True, google=status, chatgpt=status,
+                    google_data_issue=True, chatgpt_data_issue=True)
+                self.assertEqual(signals, ())
 
     def test_missing_identity_or_suppression_fails_closed(self):
         for flags in ({}, {"identity_verified": True}, {"suppression_checked": True}):
