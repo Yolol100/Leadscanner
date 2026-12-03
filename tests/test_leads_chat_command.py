@@ -54,24 +54,15 @@ class ChatCommandTests(unittest.TestCase):
         self.assertIn("else\n            python3 -m pip install -r requirements.txt", workflow)
         self.assertNotIn("contains(github.event.comment.body", workflow)
 
-    def test_standalone_no_website_owner_dispatch_once(self):
-        import tempfile
-        from pathlib import Path
-        with tempfile.TemporaryDirectory() as tmp:
-            output = Path(tmp) / "output"
-            e = versioned_event(command.NO_WEBSITE_MODE)
-            with patch.dict("os.environ", {"GITHUB_OUTPUT": str(output)}), \
-                 patch.object(command.subprocess, "run") as run:
-                command.execute(command.NO_WEBSITE_MODE, event=e)
-                self.assertEqual(output.read_text(), "no_website_ready=true\n")
-                run.assert_not_called()
-            self.assertTrue(command.authorize_once(e, [history_row(e)]))
-            earlier = versioned_event(command.NO_WEBSITE_MODE, comment_id=499)
-            self.assertFalse(command.authorize_once(e, [history_row(earlier), history_row(e)]))
-            self.assertFalse(command.authorize_once(e, [history_row(e)], attempt=2))
-            e["comment"]["user"]["login"] = "other"
+    def test_retired_standalone_mode_cannot_execute(self):
+        for payload in (event("NO_WEBSITE_HINTS_25"),
+                        versioned_event("NO_WEBSITE_HINTS_25")):
             with self.assertRaises(ValueError):
-                command.validate(e)
+                command.validate(payload)
+        with patch.object(command.subprocess, "run") as run:
+            with self.assertRaises(ValueError):
+                command.execute("NO_WEBSITE_HINTS_25")
+            run.assert_not_called()
 
     def test_read_only_legacy_modes_accepted(self):
         for mode in sorted(command.MODES - command.REQUIRES_ID):
