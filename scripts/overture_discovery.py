@@ -453,8 +453,12 @@ def read_candidates(
 
             website = (website_for_diagnostics if diagnostics is not None
                        else _website_hint(properties))
-            if require_website and not website and website_not_listed is None:
-                continue
+            if require_website and not website:
+                # A malformed nonempty website field is not a missing website.
+                # Do not turn parser/schema problems into commercial hints.
+                if (website_not_listed is None or
+                        properties.get("websites") not in (None, [])):
+                    continue
 
             geometry = feature.get("geometry") or {}
             coords = geometry.get("coordinates") or []
