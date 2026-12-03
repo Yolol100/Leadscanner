@@ -16,8 +16,8 @@
 ## Vervolg binnen dezelfde leadopdracht
 Na exacte geverifieerde owner VERIFIED_GOAL-batch:
 - NoWebsiteHints: max 25 aparte onbewezen hints uit dezelfde brondecode als de geverifieerde websitekandidaten; opslaan pas na exacte private readback. Geen tweede zoekjob. Niet-vermelde website is geen afwezigheidsbewijs; niet-lege onleesbare websitevelden zijn geen ontbrekende website. NO_WEBSITE_HINTS_25 vervalt als afzonderlijke opdracht. Hints tellen nooit als Approved.
-- technical-seo: vastgepinde Yolol100/seochecker als uitgeschakelde releasekandidaat, uitsluitend na aparte bron- en releasevrijgave voor 100/200/300; begrensd read-only bewijs in OpportunityAudits.
-- ux-booking: vastgepinde Yolol100/Designchecker als uitgeschakelde releasekandidaat na afzonderlijke vrijgave en geslaagde SEO, alleen doelen 100/200/300; mobiel/desktop/CTA/boekingslink, geen reservering of formulier.
+- technical-seo: afzonderlijke vastgepinde SEO-vakjob, uitsluitend na expliciete eigenaar-opdracht voor 100/200/300 volledig geverifieerde leads en passende bestaande auditkolommen. Alleen publieke read-only websiteobservaties; bewijs privé in OpportunityAudits.
+- ux-booking: afzonderlijke vastgepinde Design-vakjob na dezelfde poorten en geslaagde SEO; mobiel/desktop/CTA/boekingslink, geen reservering of formulier. Beide vervolgjobs stoppen bij onvolledige verificatie, ontbrekende auditkolommen of heruitvoering. Leadscanner zelf blijft uitsluitend verificatie. Volledige batchacceptatie vereist daadwerkelijk runbewijs en private readback; de kleine read-only proef bewijst geen auditwrites.
 - Controller/SEO/Design/QA beoordelen afzonderlijk profielen, reviews, AI-leesbaarheid en commerciële fit. Geen rangorde-, omzet- of verkoopclaim. Geen audit of score in scanner.
 Cherry Picking, Be Prepared, Liquidation Method en AI Trust Audit zijn uitsluitend labels voor deze bestaande controles, geen geverifieerde cursusinhoud.
 Geen extra netwerkaanvragen, velden of geplande hercontrole zonder bewezen noodzaak.

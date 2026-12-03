@@ -11,7 +11,7 @@ import os
 from pathlib import Path
 import re
 from datetime import datetime
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from dedupe_preflight import normalize_company, normalize_domain, normalize_email, domains_match, match_candidate
 
@@ -21,6 +21,9 @@ EVIDENCE_COLUMNS = ("record_key", "source_tab", "source_row", "source_sha256",
                     "company", "website", "email", "branch", "email_source_url",
                     "facts_json", "feature_mentions_json", "checked_at", "status", "reason")
 CONFIRMED = frozenset({"verified_with_detail", "verified_activity_only"})
+SPECIALIST_GOALS = frozenset({100, 200, 300})
+AUDIT_COLUMNS = ("run_id", "record_key", "source_sha256", "checker",
+                 "checked_at", "status", "findings_json")
 RUN_ID = re.compile(r"[0-9]{1,20}\Z")
 
 
@@ -111,6 +114,19 @@ def verify_private_batch(history, evidence, run_id, goal):
     return count
 
 
+def specialist_schema_ready(conn, base, *, ready, goal):
+    """Read the existing audit header only; never create a sheet or modify leads."""
+    if not ready or goal not in SPECIALIST_GOALS:
+        return False
+    try:
+        response = conn.get(base + "/values/" +
+                            quote("OpportunityAudits!A1:G1", safe=""), timeout=20)
+        return (response.status_code == 200 and
+                response.json().get("values") == [list(AUDIT_COLUMNS)])
+    except Exception:
+        return False
+
+
 def owner_goal():
     from leads_chat_command import requested_goal, validate
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text("utf-8"))
@@ -149,6 +165,7 @@ def main(hint_pool=None):
         count = verify_private_batch(history, evidence,
                                      os.environ["GITHUB_RUN_ID"], goal)
         ready = count == goal
+        audit_ready = specialist_schema_ready(conn, base, ready=ready, goal=goal)
         hint_result = "skipped"
         added = 0
         if ready:
@@ -168,6 +185,7 @@ def main(hint_pool=None):
             with open(output, "a", encoding="utf-8") as stream:
                 stream.write("ready=" + ("true" if ready else "false") + "\n")
                 stream.write("goal=" + str(goal) + "\n")
+                stream.write("specialist_schema_ready=" + ("true" if audit_ready else "false") + "\n")
                 stream.write("no_website_result=" + hint_result + "\n")
                 stream.write("no_website_added=" + str(added) + "\n")
         print("LEAD_AUDIT_HANDOFF=" + ("ready" if ready else "partial") +
