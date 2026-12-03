@@ -73,7 +73,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Yolol100/Designchecker
-          ref: d1730c62b2280ab36a1ee012447960bfd6eb9bc1
+          ref: 134e5d7aca1f5e0ed71cd5663be3fa130ac9b40d
           path: designchecker
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
@@ -86,7 +86,7 @@ jobs:
         working-directory: designchecker
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
-          npx playwright install --with-deps chromium
+          bash scripts/prepare-lead-browser.sh
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - name: Execute one owner-authorized, fixed, safe on-demand Leadscanner operation
@@ -136,10 +136,10 @@ jobs:
       !github.event.issue.pull_request &&
       github.event.comment.user.login == 'Yolol100' &&
       startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_')
-    uses: Yolol100/Designchecker/.github/workflows/lead-batch-design.yml@d1730c62b2280ab36a1ee012447960bfd6eb9bc1
+    uses: Yolol100/Designchecker/.github/workflows/lead-batch-design.yml@134e5d7aca1f5e0ed71cd5663be3fa130ac9b40d
     with:
       lead_goal: ${{ needs.execute.outputs.verified_batch_goal }}
-      designchecker_ref: d1730c62b2280ab36a1ee012447960bfd6eb9bc1
+      designchecker_ref: 134e5d7aca1f5e0ed71cd5663be3fa130ac9b40d
       seochecker_ref: 0adb3504cd6a891fc2407941820d72c90aac38ed
     secrets:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
