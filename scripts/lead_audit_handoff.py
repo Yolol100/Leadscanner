@@ -117,7 +117,8 @@ def main():
         from approved_handoff import _read_history
         from fast_website_evidence import _read
         from leads_chat_command import requested_goal, validate
-        from private_candidate_handoff import SHEET_ID, authorized_writer
+        from private_candidate_handoff import SHEET_ID
+        from registry_readonly import authorized_session, load_discovery_suppressions
 
         event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text("utf-8"))
         mode = validate(event, event_name=os.environ.get("GITHUB_EVENT_NAME"))
@@ -125,21 +126,21 @@ def main():
         if (goal is None or not RUN_ID.fullmatch(os.environ.get("GITHUB_RUN_ID", ""))
                 or os.environ.get("GITHUB_RUN_ATTEMPT", "") != "1"):
             raise RuntimeError("handoff_not_owner_goal_run")
-        conn = authorized_writer()
+        conn = authorized_session()
         base = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID
         history = _read_history(conn, base)
         evidence = _read(conn, "WebsiteEvidence!A1:N2200")
         # Re-read suppression sources; do not match this run against itself.
-        from registry_readonly import load_suppressions, load_discovery_suppressions
-        baseline = load_suppressions()
-        all_suppressions = load_discovery_suppressions()
-        drafts = [r for r in all_suppressions if r.get("status") in
-                  {"draft_queued", "draft_saved"}]
+        all_suppressions = load_discovery_suppressions(session=conn)
+        previous = [r for r in all_suppressions if not (
+            r.get("source") == "LeadHistory" and
+            r.get("first_seen_run") == os.environ["GITHUB_RUN_ID"] and
+            r.get("status") == "verified_lead")]
         for row in history[1:]:
             if len(row) == len(HISTORY_COLUMNS) and row[0] == os.environ["GITHUB_RUN_ID"]:
                 if match_candidate({"company": row[1], "website": row[2],
                                     "email": row[3], "official_url": row[4]},
-                                   baseline + drafts):
+                                   previous):
                     raise RuntimeError("handoff_historical_conflict")
         count = verify_private_batch(history, evidence,
                                      os.environ["GITHUB_RUN_ID"], goal)
