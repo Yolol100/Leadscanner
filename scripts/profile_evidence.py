@@ -1,15 +1,14 @@
 """Offline classification of authorized, externally observed profile evidence.
 
-No network, provider access, persistence, eligibility inference or sales scoring.
+No network, provider access, persistence, ownership checks, eligibility inference
+or sales scoring.
 Callers must validate the current platform policy, source/date, authorization
 and the exact business/branch identity before setting the evidence flags.
 """
 
 PLATFORMS = frozenset({"google", "chatgpt"})
 OBSERVATIONS = frozenset({
-    "not_found", "listed", "claim_available", "explicit_unclaimed",
-    "explicit_claimed", "blue_badge", "no_badge", "ai_mention",
-    "error", "conflict",
+    "not_found", "listed", "ai_mention", "error", "conflict",
 })
 
 
@@ -31,20 +30,11 @@ def classify_profile(platform, observation, *, checked=False,
         return "NOT_FOUND" if search_complete and not exact_match else "UNKNOWN"
     if not exact_match:
         return "UNKNOWN"
-    if observation == "blue_badge":
-        return "CLAIMED" if platform == "chatgpt" else "FOUND_CLAIM_UNKNOWN"
-    return {
-        "claim_available": "CLAIM_AVAILABLE",
-        "explicit_unclaimed": "UNCLAIMED",
-        "explicit_claimed": "CLAIMED",
-        "listed": "FOUND_CLAIM_UNKNOWN",
-        "no_badge": "FOUND_CLAIM_UNKNOWN",
-    }[observation]
+    return "FOUND"
 
 
 PROFILE_STATUSES = frozenset({
-    "NOT_RUN", "UNKNOWN", "NOT_FOUND", "FOUND_CLAIM_UNKNOWN",
-    "CLAIM_AVAILABLE", "UNCLAIMED", "CLAIMED",
+    "NOT_RUN", "UNKNOWN", "NOT_FOUND", "FOUND",
 })
 ELIGIBILITY = frozenset({"POTENTIALLY_ELIGIBLE", "INELIGIBLE", "UNKNOWN"})
 WEBSITE_STATUSES = frozenset({"NOT_RUN", "UNKNOWN", "NOT_FOUND", "FOUND", "CONFIRMED_ABSENT"})
@@ -76,8 +66,8 @@ def opportunity_signals(*, google="NOT_RUN", chatgpt="NOT_RUN",
     if not identity_verified or not suppression_checked:
         return ()
     signals = []
-    setup = {"NOT_FOUND", "UNCLAIMED", "CLAIM_AVAILABLE"}
-    listed = {"FOUND_CLAIM_UNKNOWN", "CLAIM_AVAILABLE", "UNCLAIMED", "CLAIMED"}
+    setup = {"NOT_FOUND"}
+    listed = {"FOUND"}
     eligible_g = google_eligibility == "POTENTIALLY_ELIGIBLE"
     eligible_c = chatgpt_eligibility == "POTENTIALLY_ELIGIBLE"
     if eligible_g and google in setup:
