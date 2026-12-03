@@ -101,6 +101,54 @@ class CanarySelectionTests(unittest.TestCase):
         self.assertEqual(self.match.call_args.args[1], [self.other_entry])
         self.select.assert_called_once_with(self.history, [], "123", 1)
 
+    def older_cohort(self, *, confirmed=True):
+        self.row[1] = "Fixture current shop"
+        self.history[1][1] = self.row[1]
+        old = ["122", "Fixture older B.V.", "https://older.invalid/", "info@older.invalid",
+               "https://older.invalid/contact/", "verified_lead", "", "2026-11-01T00:00:00Z"]
+        self.history.insert(1, old)
+        self.self_entry["row_number"] = 3
+        self.older_entry = {"source": "LeadHistory", "row_number": 2,
+                            "first_seen_run": "122", "status": "verified_lead"}
+        self.suppressions.append(self.older_entry)
+        self.older_proof = {**self.proof, "url": old[2]}
+        self.select.side_effect = lambda h, e, rid, n: [
+            self.older_proof if rid == "122" else self.proof]
+        evidence = ["opaque", "Approved", "2", "a" * 64, *old[1:4],
+                    "bakery", old[4], "{}", "[]", old[7],
+                    "verified_with_detail" if confirmed else "unknown", ""]
+        return [["header"], evidence]
+
+    def test_complete_older_cohort_preserves_corporate_gate(self):
+        evidence = self.older_cohort()
+        self.assertEqual(self.choose(self.approved, self.history, evidence, self.suppressions),
+                         self.older_proof)
+        self.assertEqual([x.args[2] for x in self.select.call_args_list], ["123", "122"])
+        self.assertIn(self.self_entry, self.match.call_args.args[1])
+        self.assertNotIn(self.older_entry, self.match.call_args.args[1])
+
+    def test_unconfirmed_older_evidence_never_becomes_canary(self):
+        evidence = self.older_cohort(confirmed=False)
+        with self.assertRaisesRegex(RuntimeError, "canary_no_eligible_record"):
+            self.choose(self.approved, self.history, evidence, self.suppressions)
+        self.select.assert_called_once()
+        self.match.assert_not_called()
+
+    def test_other_suppression_blocks_historical_fallback(self):
+        evidence = self.older_cohort()
+        self.match.return_value = {"matched_by": ["domain"]}
+        with self.assertRaisesRegex(RuntimeError, "canary_no_eligible_record"):
+            self.choose(self.approved, self.history, evidence, self.suppressions)
+        self.assertEqual(self.select.call_count, 2)
+
+    def test_corrupt_current_proof_never_falls_back(self):
+        evidence = self.older_cohort()
+        self.select.side_effect = RuntimeError("source_batch_incomplete")
+        with self.assertRaisesRegex(RuntimeError, "source_batch_incomplete"):
+            self.choose(self.approved, self.history, evidence, self.suppressions)
+        self.select.assert_called_once()
+        self.match.assert_not_called()
+
     def test_other_suppression_blocks(self):
         self.match.return_value = {"matched_by": ["domain"]}
         with self.assertRaisesRegex(RuntimeError, "canary_no_eligible_record"):

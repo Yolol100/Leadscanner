@@ -118,6 +118,13 @@ jobs:
                                     include_website_hints=True)
               missing_site = result['website_not_listed']
               counts = result['download_diagnostics']
+              if counts.get('website_reference_status') != 'COMPLETE':
+                  raise RuntimeError('website_reference_crosscheck_incomplete')
+              print('OVERTURE_WEBSITE_REFERENCE_CROSSCHECK=green '
+                    f"current_excluded={counts['website_reference_current_excluded']} "
+                    f"previous_excluded={counts['website_reference_previous_excluded']} "
+                    f"previous_download_attempts={counts['website_reference_download_attempts']} "
+                    'confirmed_absence=0 website_checks=0 register_writes=0')
               features = counts['feature_count']
               with_website = counts['website_feature_count']
               candidates = result['candidates']

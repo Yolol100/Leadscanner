@@ -17,6 +17,7 @@ import requests
 
 from target_scope import is_blocked_place, is_foreign_country_hint, is_profile_keyword, profile_category_terms, requested_category_terms
 from url_safety import is_public_http_url
+from overture_website_references import CurrentReferences, release_pair, older_conflicts, HISTORY_TIMEOUT
 
 PDOK_FREE_URL = "https://api.pdok.nl/bzk/locatieserver/search/v3_1/free"
 DEFAULT_RADIUS_KM = 8.0
@@ -250,7 +251,12 @@ def download_overture_places(
     output_path: Path,
     *,
     runner=subprocess.run,
+    release: str | None = None,
+    timeout_seconds: int = 300,
+    allow_empty_fallback: bool = True,
 ) -> None:
+    if release is not None and not re.fullmatch(r"\d{4}-\d{2}-\d{2}\.\d+", release):
+        raise ValueError("invalid_overture_release")
     executable = shutil.which("overturemaps")
     if not executable:
         raise RuntimeError("overturemaps CLI is not installed; install requirements-cold.txt")
@@ -259,6 +265,8 @@ def download_overture_places(
 
     def run_download(*, no_stac: bool):
         args = [executable, "download"]
+        if release is not None:
+            args.extend(["--release", release])
         if no_stac:
             args.append("--no-stac")
         args.extend(
@@ -278,7 +286,7 @@ def download_overture_places(
             check=False,
             capture_output=True,
             text=True,
-            timeout=300,
+            timeout=timeout_seconds,
         )
 
     result = run_download(no_stac=False)
@@ -288,7 +296,7 @@ def download_overture_places(
     if not output_path.exists():
         output_path.touch()
 
-    if output_path.stat().st_size == 0:
+    if output_path.stat().st_size == 0 and allow_empty_fallback:
         fallback = run_download(no_stac=True)
         if fallback.returncode != 0:
             detail = (fallback.stderr or fallback.stdout or "unknown overturemaps no-stac failure").strip()
@@ -422,6 +430,7 @@ def read_candidates(
     candidates: list[dict] = []
     missing_sites = []
     listed_ids = set()
+    references = CurrentReferences() if website_not_listed is not None else None
     # Collect download diagnostics during the same JSON decode pass as the
     # candidate filter. This avoids parsing every Overture feature twice.
     feature_count = website_feature_count = 0
@@ -449,6 +458,13 @@ def read_candidates(
                     sample_legacy_primary = legacy.get("primary") if isinstance(legacy, dict) else None
                     taxonomy = properties.get("taxonomy")
                     sample_taxonomy_primary = taxonomy.get("primary") if isinstance(taxonomy, dict) else None
+            if references is not None:
+                references.observe(
+                    feature, _primary_name(properties),
+                    missing=properties.get("websites") in (None, []),
+                    listed=bool(_website_hint(properties))
+                    and "closed" not in _normalize(properties.get("operating_status")))
+
             if not _matches_keywords(properties, keywords):
                 continue
 
@@ -517,9 +533,15 @@ def read_candidates(
     if website_not_listed is not None:
         # A conflicting listed or malformed field for the same source ID
         # cannot be treated as missing. Keep the normal stream unchanged.
-        website_not_listed.extend(_bounded_candidates(
-            [row for row in missing_sites if row['overture_id'] not in listed_ids],
-            max_results, True))
+        eligible = [] if references.blocked else [
+            row for row in missing_sites if row['overture_id'] not in listed_ids
+            and not references.conflicts(row)]
+        if diagnostics is not None:
+            diagnostics.update({
+                "website_reference_current_status": "BLOCKED" if references.blocked else "COMPLETE",
+                "website_reference_current_excluded": len(missing_sites) - len(eligible),
+            })
+        website_not_listed.extend(_bounded_candidates(eligible, max_results, True))
     return _bounded_candidates(candidates, max_results, no_website_first)
 
 
@@ -715,7 +737,17 @@ def discover(
 
     with tempfile.TemporaryDirectory(prefix="leadscanner-overture-") as tmpdir:
         data_path = Path(tmpdir) / "places.geojsonseq"
-        download_overture_places(resolved_bbox, data_path)
+        current_release = previous_release = None
+        if include_website_hints:
+            try:
+                from overturemaps.core import get_available_releases
+                current_release, previous_release = release_pair(*get_available_releases())
+            except Exception:
+                # Optional hints must not break verified discovery. No old-source
+                # assumption, and no unreviewed hint collection on catalog failure.
+                current_release = previous_release = None
+        download_overture_places(resolved_bbox, data_path,
+                                 **({"release": current_release} if current_release else {}))
         download_diagnostics = {}
         candidates = read_candidates(
             data_path,
@@ -726,6 +758,36 @@ def discover(
             no_website_first=no_website_first,
             **({"website_not_listed": missing_sites} if include_website_hints else {}),
         )
+        if include_website_hints:
+            crosscheck = "COMPLETE"
+            historical_attempts = historical_excluded = 0
+            if (not previous_release or
+                    download_diagnostics.get("website_reference_current_status") != "COMPLETE"):
+                crosscheck = "BLOCKED"
+            elif missing_sites:
+                try:
+                    old_path = Path(tmpdir) / "previous.geojsonseq"
+                    historical_attempts = 1
+                    download_overture_places(resolved_bbox, old_path,
+                                             release=previous_release,
+                                             timeout_seconds=HISTORY_TIMEOUT,
+                                             allow_empty_fallback=False)
+                    retained = older_conflicts(old_path, missing_sites,
+                                               primary_name=_primary_name,
+                                               website_hint=_website_hint)
+                    historical_excluded = len(missing_sites) - len(retained)
+                    missing_sites[:] = retained
+                except Exception:
+                    crosscheck = "BLOCKED"
+            if crosscheck == "BLOCKED":
+                missing_sites.clear()
+            download_diagnostics.update({
+                "website_reference_status": crosscheck,
+                "website_reference_release": current_release,
+                "website_reference_previous_release": previous_release,
+                "website_reference_download_attempts": historical_attempts,
+                "website_reference_previous_excluded": historical_excluded,
+            })
         print(
             "OVERTURE_DOWNLOAD_DIAGNOSTICS "
             f"features={download_diagnostics['feature_count']} "

@@ -27,31 +27,65 @@ def choose_record(approved, history, evidence, suppressions):
     if len(runs) != 1:
         raise RuntimeError("canary_mixed_snapshot")
     run_id = next(iter(runs))
-    cohort = [(i, r) for i, r in enumerate(history[1:], 2) if r[0] == run_id]
-    proofs = {r["record_key"]: r for r in
-              select_verified(history, evidence, run_id, len(cohort))}
-    for row in approved[1:]:
-        # Narrow the rehearsal to a corporate website, not named contacts.
-        if not re.search(r"\bB\.?\s?V\.?(?:\s|$)", row[1], re.I):
+    cohorts = {}
+    for number, row in enumerate(history[1:], 2):
+        cohorts.setdefault(row[0], []).append((number, row))
+
+    def corporate(row):
+        # Preserve the original narrow B.V. name gate for this rehearsal.
+        return bool(re.search(r"\bB\.?\s?V\.?(?:\s|$)", row[1], re.I))
+
+    def choose_from(cohort_id, source_rows):
+        cohort = cohorts.get(cohort_id, [])
+        proofs = {r["record_key"]: r for r in
+                  select_verified(history, evidence, cohort_id, len(cohort))}
+        for row in source_rows:
+            if not corporate(row):
+                continue
+            matches = [(i, r) for i, r in cohort if r[:5] == row[:5]]
+            if len(matches) != 1:
+                raise RuntimeError("canary_identity_mismatch")
+            own_row, _ = matches[0]
+            own = [s for s in suppressions if s.get("source") == "LeadHistory"
+                   and s.get("row_number") == own_row
+                   and s.get("first_seen_run") == cohort_id
+                   and s.get("status") == "verified_lead"]
+            if len(own) != 1:
+                raise RuntimeError("canary_history_missing")
+            other = [s for s in suppressions if s is not own[0]]
+            if match_candidate(dict(company=row[1], website=row[2], email=row[3],
+                                    official_url=row[4]), other):
+                continue
+            key = "Approved:" + _digest(row[1:4])[:24]
+            if key not in proofs or proofs[key]["url"] != row[2]:
+                raise RuntimeError("canary_proof_mismatch")
+            return proofs[key]
+        return None
+
+    # Validate the current Approved cohort even when it has no eligible B.V.
+    record = choose_from(run_id, approved[1:])
+    if record is not None:
+        return record
+
+    # Approved is a rolling view, not the only durable verified source.
+    # Historical cohorts are eligible only with complete existing exact
+    # website proof and the same corporate and suppression gates. No new
+    # leads, no fabricated Approved rows, no exception-based bypass.
+    confirmed = {tuple(r[4:7]) + (r[8],) for r in evidence[1:]
+                 if len(r) == 14 and r[1] == "Approved"
+                 and r[12] in {"verified_with_detail", "verified_activity_only"}}
+    for cohort_id, cohort in reversed(list(cohorts.items())):
+        if (cohort_id == run_id or not re.fullmatch(r"[0-9]{1,20}", cohort_id)
+                or not 1 <= len(cohort) <= 1000):
             continue
-        matches = [(i, r) for i, r in cohort if r[:5] == row[:5]]
-        if len(matches) != 1:
-            raise RuntimeError("canary_identity_mismatch")
-        own_row, _ = matches[0]
-        own = [s for s in suppressions if s.get("source") == "LeadHistory"
-               and s.get("row_number") == own_row
-               and s.get("first_seen_run") == run_id
-               and s.get("status") == "verified_lead"]
-        if len(own) != 1:
-            raise RuntimeError("canary_history_missing")
-        other = [s for s in suppressions if s is not own[0]]
-        if match_candidate(dict(company=row[1], website=row[2], email=row[3],
-                                official_url=row[4]), other):
+        rows = [r for _, r in cohort]
+        if not any(corporate(r) for r in rows):
             continue
-        key = "Approved:" + _digest(row[1:4])[:24]
-        if key not in proofs or proofs[key]["url"] != row[2]:
-            raise RuntimeError("canary_proof_mismatch")
-        return proofs[key]
+        if any(r[5] != "verified_lead" or tuple(r[1:5]) not in confirmed for r in rows):
+            continue
+        record = choose_from(cohort_id, rows)
+        if record is not None:
+            return record
     raise RuntimeError("canary_no_eligible_record")
 
 
@@ -112,7 +146,18 @@ def run_for_owner(event):
             raise RuntimeError("canary_browser_failed")
         return json.loads(result.stdout)["results"]
 
-    seo, ux = rehearse(load, inspect_site, robots_gate, browser, merge_reports, technical_review)
+    try:
+        seo, ux = rehearse(load, inspect_site, robots_gate, browser, merge_reports, technical_review)
+    except RuntimeError as exc:
+        allowed_reasons = {"canary_no_eligible_record", "canary_source_empty",
+                           "canary_mixed_snapshot", "canary_identity_mismatch",
+                           "canary_history_missing", "canary_proof_mismatch",
+                           "canary_source_changed", "canary_browser_failed",
+                           "canary_browser_binding", "canary_status_invalid"}
+        reason = str(exc) if str(exc) in allowed_reasons else "private_gate_failed"
+        print("SPECIALIST_CANARY=BLOCKED reason=" + reason +
+              " private_writes=0 profile_checks=NOT_RUN paid_calls=0")
+        raise
     # Fixed values only: never print a site, record key, private payload or exception.
     print("SPECIALIST_CANARY source_readback=PASS sample=1 seo=" + seo + " ux=" + ux +
           " private_writes=0 profile_checks=NOT_RUN paid_calls=0")
