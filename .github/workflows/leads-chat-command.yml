@@ -39,20 +39,22 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
-        if: github.event.comment.body != 'LEADS_CHAT_V1:CHECK_SPECIALISTS'
+        if: github.event.comment.body != 'LEADS_CHAT_V1:CHECK_SPECIALISTS' && !startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:')
         with:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: requirements.txt
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
-        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS'
+        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:')
         with:
           python-version: '3.14.7'
       - name: Install only needed dependencies (read-only checks use light evidence set)
         env:
           CHECK_ONLY: ${{ github.event.comment.body == 'LEADS_CHAT_V1:CHECK' }}
           CANARY_ONLY: ${{ github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' }}
+          RETEST_ONLY: ${{ startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:') }}
         run: |
+          if [ "$RETEST_ONLY" = "true" ]; then CANARY_ONLY=true; fi
           if [ "$CHECK_ONLY" = "true" ] || [ "$CANARY_ONLY" = "true" ]; then
             python3 -m pip install -r requirements-evidence.txt
           else
@@ -61,7 +63,7 @@ jobs:
       - run: python3 -m compileall -q scripts
       # Explicit one-record rehearsal only. No new lead, profile, or private write.
       - name: Checkout pinned SEO canary code
-        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS'
+        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:')
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Yolol100/seochecker
@@ -69,7 +71,7 @@ jobs:
           path: seochecker
           persist-credentials: false
       - name: Checkout pinned UX canary code
-        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS'
+        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:')
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Yolol100/Designchecker
@@ -77,12 +79,12 @@ jobs:
           path: designchecker
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS'
+        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:')
         with:
           node-version: '22.23.2'
           package-manager-cache: false
       - name: Prepare existing locked browser runtime for one rehearsal
-        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS'
+        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:')
         working-directory: designchecker
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
