@@ -22,7 +22,7 @@ from overture_discovery import discover
 from registry_readonly import load_discovery_suppressions
 from scheduled_region_rotation import scheduled_regions
 from target_scope import is_foreign_country_hint, validate_requested_keywords
-from verify_official_lead import category, verify_official_site
+from verify_official_lead import category, verify_official_site, official_postcode_matches_hint
 
 MAX_PER_REGION = 700
 MAX_SITE_CHECKS = 800
@@ -75,6 +75,7 @@ def fill_verified(region, keywords, radius_km, *, target=100,
     # Fixed aggregate buckets only; never publish arbitrary callback text.
     counts.update(dict.fromkeys(("prefilter_invalid", "prefilter_foreign",
                                 "prefilter_unmapped_category", "site_rejected_access",
+                                "site_rejected_location",
                                 "site_rejected_activity", "site_rejected_identity",
                                 "site_rejected_email", "site_rejected_closed_or_blocked",
                                 "site_rejected_other"), 0))
@@ -90,6 +91,8 @@ def fill_verified(region, keywords, radius_km, *, target=100,
             reason = reasons[0] if len(reasons) == 1 else ""
             if reason == "homepage_identity_unverified":
                 bucket = "site_rejected_identity"
+            elif reason == "official_postcode_mismatch":
+                bucket = "site_rejected_location"
             elif reason == "homepage_activity_unverified":
                 bucket = "site_rejected_activity"
             elif reason in ("general_address_not_published", "selected_address_not_published",
@@ -277,6 +280,10 @@ def _verify_with_one_pass_evidence(row, *, diagnostic=None):
         actual = verify_official_site(row, session=session, collect_evidence=True,
                                       diagnostic=diagnostic)
     if actual is None:
+        return None
+    if not official_postcode_matches_hint(row, actual.get("_captured_pages", [])):
+        if diagnostic is not None:
+            diagnostic("official_postcode_mismatch")
         return None
     record = {"company": actual["company"], "website": actual["website"],
               "email": actual["email"], "branch": actual["branche_meervoud"]}
