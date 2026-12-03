@@ -65,7 +65,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Yolol100/seochecker
-          ref: 0adb3504cd6a891fc2407941820d72c90aac38ed
+          ref: 686df3122f3399eff0638e6b3b41c27603f0abe7
           path: seochecker
           persist-credentials: false
       - name: Checkout pinned UX canary code
@@ -113,10 +113,10 @@ jobs:
       !github.event.issue.pull_request &&
       github.event.comment.user.login == 'Yolol100' &&
       startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_')
-    uses: Yolol100/seochecker/.github/workflows/lead-batch-technical.yml@0adb3504cd6a891fc2407941820d72c90aac38ed
+    uses: Yolol100/seochecker/.github/workflows/lead-batch-technical.yml@686df3122f3399eff0638e6b3b41c27603f0abe7
     with:
       lead_goal: ${{ needs.execute.outputs.verified_batch_goal }}
-      source_ref: 0adb3504cd6a891fc2407941820d72c90aac38ed
+      source_ref: 686df3122f3399eff0638e6b3b41c27603f0abe7
     secrets:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
@@ -140,7 +140,7 @@ jobs:
     with:
       lead_goal: ${{ needs.execute.outputs.verified_batch_goal }}
       designchecker_ref: 134e5d7aca1f5e0ed71cd5663be3fa130ac9b40d
-      seochecker_ref: 0adb3504cd6a891fc2407941820d72c90aac38ed
+      seochecker_ref: 686df3122f3399eff0638e6b3b41c27603f0abe7
     secrets:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}

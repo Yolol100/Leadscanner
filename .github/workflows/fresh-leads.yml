@@ -31,7 +31,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Yolol100/seochecker
-          ref: 0adb3504cd6a891fc2407941820d72c90aac38ed
+          ref: 686df3122f3399eff0638e6b3b41c27603f0abe7
           path: .test-seochecker
           persist-credentials: false
       - name: Checkout the exact released UX implementation for synthetic chain tests
