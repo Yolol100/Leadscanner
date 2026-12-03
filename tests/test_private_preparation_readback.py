@@ -50,10 +50,48 @@ class PreparationReadbackTests(unittest.TestCase):
 
     def test_candidate_goal_without_authorized_audits_stays_partial(self):
         h, e = rows(100)
-        report = coverage(h, e, [], "1234567", 100)
+        report = coverage(h, e, [], "1234567", 100, specialist_attempted=False)
+        self.assertEqual(report["audit_coverage"][CHECKERS[0]]["not_run"], 100)
+        self.assertFalse(report["audit_coverage"][CHECKERS[0]]["applicable"])
         self.assertEqual(report["verified"], 100)
         self.assertEqual(report["state"], "PARTIAL")
         self.assertEqual(report["review_workload"]["evidence_gap"], 100)
+
+    def test_main_research_only_reads_no_opportunity_audit_table(self):
+        import os
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import Mock, patch
+        from test_chatgpt_followup_receipt import event
+        from private_preparation_readback import main
+
+        for goal in (90, 100):
+            with self.subTest(goal=goal), TemporaryDirectory() as tmp:
+                h, e = rows(goal)
+                conn = Mock()
+                event_path = Path(tmp) / "event.json"
+                output_path = Path(tmp) / "output"
+                event_path.write_text(json.dumps(event(goal)), encoding="utf-8")
+                env = {"GITHUB_EVENT_PATH": str(event_path), "GITHUB_EVENT_NAME": "issue_comment",
+                       "GITHUB_RUN_ID": "1234567", "GITHUB_RUN_ATTEMPT": "1",
+                       "EXPECTED_LEAD_GOAL": str(goal), "GITHUB_OUTPUT": str(output_path),
+                       "RESULT_NO_WEBSITE_HINTS": "success", "EXPECTED_NO_WEBSITE_ADDED": "0",
+                       "RESULT_TECHNICAL_SEO": "skipped", "RESULT_UX_BOOKING": "skipped"}
+                with patch.dict(os.environ, env), \
+                     patch("registry_readonly.authorized_session", return_value=conn), \
+                     patch("approved_handoff._read_history", return_value=h), \
+                     patch("fast_website_evidence._read", return_value=e), \
+                     patch("registry_readonly.load_discovery_suppressions", return_value=[]), \
+                     patch("no_website_priority._read", return_value=[]), \
+                     patch("private_preparation_readback.prepare_hint_summary",
+                           return_value={"hints":0,"suppressed":0,"ready":0}):
+                    self.assertEqual(main(), 0)
+                conn.get.assert_not_called()
+                conn.post.assert_not_called()
+                output = output_path.read_text(encoding="utf-8")
+                self.assertIn("state=PARTIAL", output)
+                self.assertIn('"evidence_gap":' + str(goal), output)
+                self.assertIn('"state":"READY"', output)
 
     def test_missing_or_uncertain_is_partial(self):
         h, e, a = sample(100, include_design=True)
