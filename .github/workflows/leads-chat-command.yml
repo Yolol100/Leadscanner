@@ -122,8 +122,16 @@ jobs:
     timeout-minutes: 5
     outputs:
       state: ${{ steps.readback.outputs.state }}
-      workload: ${{ steps.readback.outputs.workload }}
-      hint_review: ${{ steps.readback.outputs.hint_review }}
+      # Only validated scalar counts/statuses cross the job boundary.
+      # GitHub's normal secret redaction remains enabled.
+      review_evidence_gap: ${{ steps.readback.outputs.review_evidence_gap }}
+      review_technical_review: ${{ steps.readback.outputs.review_technical_review }}
+      review_context_review: ${{ steps.readback.outputs.review_context_review }}
+      review_no_technical_need_proven: ${{ steps.readback.outputs.review_no_technical_need_proven }}
+      hint_state: ${{ steps.readback.outputs.hint_state }}
+      hint_hints: ${{ steps.readback.outputs.hint_hints }}
+      hint_suppressed: ${{ steps.readback.outputs.hint_suppressed }}
+      hint_ready: ${{ steps.readback.outputs.hint_ready }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -174,6 +182,12 @@ jobs:
           RESULT_UX_BOOKING: ${{ needs.ux-booking.result }}
           RESULT_PRIVATE_READBACK: ${{ needs.private-preparation-readback.result }}
           PRIVATE_READBACK_STATE: ${{ needs.private-preparation-readback.outputs.state }}
-          PRIVATE_REVIEW_WORKLOAD: ${{ needs.private-preparation-readback.outputs.workload }}
-          PRIVATE_HINT_REVIEW: ${{ needs.private-preparation-readback.outputs.hint_review }}
+          PRIVATE_REVIEW_EVIDENCE_GAP: ${{ needs.private-preparation-readback.outputs.review_evidence_gap }}
+          PRIVATE_REVIEW_TECHNICAL_REVIEW: ${{ needs.private-preparation-readback.outputs.review_technical_review }}
+          PRIVATE_REVIEW_CONTEXT_REVIEW: ${{ needs.private-preparation-readback.outputs.review_context_review }}
+          PRIVATE_REVIEW_NO_TECHNICAL_NEED_PROVEN: ${{ needs.private-preparation-readback.outputs.review_no_technical_need_proven }}
+          PRIVATE_HINT_STATE: ${{ needs.private-preparation-readback.outputs.hint_state }}
+          PRIVATE_HINT_HINTS: ${{ needs.private-preparation-readback.outputs.hint_hints }}
+          PRIVATE_HINT_SUPPRESSED: ${{ needs.private-preparation-readback.outputs.hint_suppressed }}
+          PRIVATE_HINT_READY: ${{ needs.private-preparation-readback.outputs.hint_ready }}
         run: python3 scripts/chatgpt_followup_receipt.py
