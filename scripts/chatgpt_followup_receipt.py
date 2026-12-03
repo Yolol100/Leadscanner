@@ -12,7 +12,7 @@ import re
 
 from leads_chat_command import requested_goal, validate
 
-STAGES = ("execute", "no_website_hints", "technical_seo", "ux_booking")
+STAGES = ("execute", "no_website_hints", "technical_seo", "ux_booking", "private_readback")
 RESULTS = frozenset({"success", "failure", "cancelled", "skipped"})
 UX_GOALS = frozenset({100, 200, 300})
 
@@ -31,14 +31,19 @@ def build_receipt(event, env):
     ready = (attempt == "1" and results["execute"] == "success"
              and env.get("VERIFIED_BATCH_READY") == "true"
              and env.get("VERIFIED_BATCH_GOAL") == str(goal))
+    readback = env.get("PRIVATE_READBACK_STATE", "")
+    if readback not in {"", "READY", "PARTIAL"}:
+        raise ValueError("handoff_private_readback_invalid")
+    verified_readback = results["private_readback"] == "success" and readback in {"READY", "PARTIAL"}
     eligible = goal in UX_GOALS
     complete_audits = (
-        results["no_website_hints"] == "success"
+        verified_readback and readback == "READY"
+        and results["no_website_hints"] == "success"
         and results["technical_seo"] == "success"
         and (results["ux_booking"] == "success" if eligible
              else results["ux_booking"] == "skipped"))
     return {
-        "schema": "chatgpt-continuation-v1",
+        "schema": "chatgpt-continuation-v2",
         "workflow_id": "lead-run-" + run_id,
         "run_id": run_id,
         "repository_sha": sha,
@@ -46,8 +51,9 @@ def build_receipt(event, env):
         "requested_goal": goal,
         "job_results": results,
         "ux_applicable": eligible,
-        "handoff_state": ("READY" if complete_audits else "PARTIAL") if ready else "BLOCKED",
-        "next_action": "READBACK_AND_CONTINUE" if ready else "RECONCILE_EXISTING_RUN",
+        "private_preparation_readback": readback if verified_readback else "NOT_CONFIRMED",
+        "handoff_state": ("READY" if complete_audits else "PARTIAL") if ready and verified_readback else "BLOCKED",
+        "next_action": "READBACK_AND_CONTINUE" if ready and verified_readback else "RECONCILE_EXISTING_RUN",
         "return_to": "webactueel-workflow",
         "private_readback_required": True,
         "fresh_suppression_required": True,
