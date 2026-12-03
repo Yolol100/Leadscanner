@@ -92,10 +92,10 @@ jobs:
       !github.event.issue.pull_request &&
       github.event.comment.user.login == 'Yolol100' &&
       startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_')
-    uses: Yolol100/Designchecker/.github/workflows/lead-batch-design.yml@9a7255a5b9af3a7c0d9d4db9eda7b45907a79a2d
+    uses: Yolol100/Designchecker/.github/workflows/lead-batch-design.yml@d1730c62b2280ab36a1ee012447960bfd6eb9bc1
     with:
       lead_goal: ${{ needs.execute.outputs.verified_batch_goal }}
-      designchecker_ref: 9a7255a5b9af3a7c0d9d4db9eda7b45907a79a2d
+      designchecker_ref: d1730c62b2280ab36a1ee012447960bfd6eb9bc1
       seochecker_ref: 5a17eb3a623e3d183aca59bd9981b97a5f5cc9be
     secrets:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
