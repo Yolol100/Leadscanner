@@ -1,7 +1,7 @@
 name: Fresh Leads — alleen CI en anonieme bronproef
 on:
   push:
-    branches: [main]
+    branches: [main, 'probe/lead-combined-1846-1847-20261204']
   pull_request:
 permissions:
   contents: read
@@ -48,8 +48,9 @@ jobs:
   source-smoke:
     # Exercise public providers on the same runner image as production.
     if: >-
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      (github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/probe/lead-combined-1846-1847-20261204' && github.run_attempt == 1)
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:
