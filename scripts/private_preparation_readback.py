@@ -22,6 +22,8 @@ AUDIT_COLUMNS = ("run_id", "record_key", "source_sha256", "checker",
                  "checked_at", "status", "findings_json")
 CHECKERS = ("seo-technical-v1", "design-ux-v1")
 STATUSES = {"BEVESTIGD", "NIET_VERIFIEERBAAR", "NOT_RUN"}
+TECHNICAL_ACTIONS = {"SEO_INDEXABILITY_REVIEW", "SEO_METADATA_REVIEW", "SEO_CANONICAL_REVIEW", "WEBSITE_UX_REVIEW"}
+FOLLOWUP_ACTIONS = {"CONTACT_CTA_REVIEW", "BOOKING_ROUTE_REVIEW"}
 SEO_ACTIONS = {"SEO_INDEXABILITY_REVIEW", "SEO_METADATA_REVIEW",
                "SEO_CANONICAL_REVIEW", "NEEDS_EVIDENCE", "NO_TECHNICAL_NEED_PROVEN"}
 UX_ISSUES = {"mobile_horizontal_overflow_observed", "broken_images_on_both_viewports"}
@@ -134,12 +136,38 @@ def coverage(history, evidence, audits, run_id, goal):
     review_counts = dict(Counter(tag for values in tags.values() for tag in values))
     ready = ready and not any(review_counts.get(k) for k in
                               ("NEEDS_EVIDENCE", "TECHNICAL_REVIEW_NOT_PREPARED"))
+    # Mutually exclusive routing buckets. A positive observation remains useful
+    # even if another applicable audit is incomplete; do not hide that gap.
+    work = Counter()
+    for key, labels in tags.items():
+        missing_evidence = (
+            any((checker == CHECKERS[0] or goal in UX_GOALS)
+                and relevant.get((key, checker)) != "BEVESTIGD" for checker in CHECKERS)
+            or bool(labels & {"NEEDS_EVIDENCE", "TECHNICAL_REVIEW_NOT_PREPARED"}))
+        if missing_evidence:
+            work["evidence_gap"] += 1
+        elif labels & TECHNICAL_ACTIONS:
+            work["technical_review"] += 1
+        elif labels & FOLLOWUP_ACTIONS:
+            work["context_review"] += 1
+        else:
+            work["no_technical_need_proven"] += 1
+    workload = {k: work[k] for k in ("evidence_gap", "technical_review",
+                                      "context_review", "no_technical_need_proven")}
     return {"state": "READY" if ready else "PARTIAL", "verified": goal,
             "review_counts": review_counts,
+            "review_workload": workload,
             "audit_coverage": result, "website_search": "NOT_RUN",
             "google_profile": "NOT_RUN", "chatgpt_profile": "NOT_RUN",
             "service_review": "CONTROLLER_REQUIRED", "website_requests": 0,
             "sheet_writes": 0, "paid_calls": 0, "production_acceptance": False}
+
+
+def prepare_hint_summary(rows, registry, run_id):
+    """Re-use the existing private review selector; no search or private output."""
+    from no_website_review import prepare_review
+    _, summary = prepare_review(rows, registry, run_id, allow_empty=True)
+    return summary
 
 
 def main():
@@ -147,7 +175,7 @@ def main():
         from approved_handoff import _read_history
         from fast_website_evidence import _read
         from private_candidate_handoff import SHEET_ID
-        from registry_readonly import authorized_session
+        from registry_readonly import authorized_session, load_discovery_suppressions
         from urllib.parse import quote
 
         event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text("utf-8"))
@@ -166,11 +194,31 @@ def main():
             raise RuntimeError("readback_audit_unavailable")
         audits = response.json().get("values", [])
         receipt = coverage(history, evidence, audits, run_id, goal)
+        # Same existing register, same read-only credential, no new provider.
+        # The optional hint step is explicitly partial if its append was uncertain.
+        hint_result = os.environ.get("RESULT_NO_WEBSITE_HINTS", "")
+        if hint_result == "success":
+            from no_website_priority import _read as read_tab
+            try:
+                receipt["website_hint_review"] = prepare_hint_summary(
+                    read_tab(conn, base, "NoWebsiteHints!A1:H10000"),
+                    load_discovery_suppressions(session=conn), run_id)
+                receipt["website_hint_review"]["state"] = "READY"
+            except Exception:
+                receipt["website_hint_review"] = {"state": "BLOCKED"}
+                receipt["state"] = "PARTIAL"
+        else:
+            receipt["website_hint_review"] = {"state": "NOT_RUN"}
+            receipt["state"] = "PARTIAL"
         # Print aggregate counts only. Never serialize private records or errors.
         output = os.environ.get("GITHUB_OUTPUT")
         if output:
             with open(output, "a", encoding="utf-8") as stream:
                 stream.write("state=" + receipt["state"] + "\n")
+                stream.write("workload=" + json.dumps(receipt["review_workload"],
+                    sort_keys=True, separators=(",", ":")) + "\n")
+                stream.write("hint_review=" + json.dumps(receipt["website_hint_review"],
+                    sort_keys=True, separators=(",", ":")) + "\n")
         print("PRIVATE_PREPARATION_READBACK=" + json.dumps(receipt, sort_keys=True, separators=(",", ":")))
         return 0
     except Exception:
