@@ -113,7 +113,7 @@ def main():
         output = os.environ.get("GITHUB_OUTPUT")
         if output:
             with open(output, "a", encoding="utf-8") as stream:
-                stream.write("state=" + receipt["state"] + "\\n")
+                stream.write("state=" + receipt["state"] + "\n")
         print("PRIVATE_PREPARATION_READBACK=" + json.dumps(receipt, sort_keys=True, separators=(",", ":")))
         return 0
     except Exception:
