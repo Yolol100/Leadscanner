@@ -1,50 +1,43 @@
 """Offline classification of authorized, externally observed profile evidence.
 
-No network, provider access, persistence, eligibility inference or sales scoring.
+No network, provider access, persistence, ownership checks, eligibility inference
+or sales scoring.
 Callers must validate the current platform policy, source/date, authorization
 and the exact business/branch identity before setting the evidence flags.
 """
 
 PLATFORMS = frozenset({"google", "chatgpt"})
 OBSERVATIONS = frozenset({
-    "not_found", "listed", "claim_available", "explicit_unclaimed",
-    "explicit_claimed", "blue_badge", "no_badge", "ai_mention",
-    "error", "conflict",
+    "not_found", "listed", "search_hint", "ai_mention", "error", "conflict",
 })
 
 
 def classify_profile(platform, observation, *, checked=False,
                      source_authorized=False, exact_match=False,
-                     search_complete=False):
+                     search_complete=False, identity_verified=False,
+                     suppression_checked=False, page_checked=False):
     """Return a conservative status, never a lead approval or purchase intent."""
-    if platform not in PLATFORMS or observation not in OBSERVATIONS:
+    if (not isinstance(platform, str) or not isinstance(observation, str)
+            or platform not in PLATFORMS or observation not in OBSERVATIONS):
         raise ValueError("unsupported_profile_evidence")
     if any(type(flag) is not bool for flag in (
-        checked, source_authorized, exact_match, search_complete
+        checked, source_authorized, exact_match, search_complete,
+        identity_verified, suppression_checked, page_checked
     )):
         raise ValueError("invalid_evidence_flags")
-    if not checked:
+    if not checked or not identity_verified or not suppression_checked:
         return "NOT_RUN"
-    if not source_authorized or observation in {"error", "conflict", "ai_mention"}:
+    if not source_authorized or observation in {"error", "conflict", "ai_mention", "search_hint"}:
         return "UNKNOWN"
     if observation == "not_found":
         return "NOT_FOUND" if search_complete and not exact_match else "UNKNOWN"
-    if not exact_match:
+    if not exact_match or not page_checked:
         return "UNKNOWN"
-    if observation == "blue_badge":
-        return "CLAIMED" if platform == "chatgpt" else "FOUND_CLAIM_UNKNOWN"
-    return {
-        "claim_available": "CLAIM_AVAILABLE",
-        "explicit_unclaimed": "UNCLAIMED",
-        "explicit_claimed": "CLAIMED",
-        "listed": "FOUND_CLAIM_UNKNOWN",
-        "no_badge": "FOUND_CLAIM_UNKNOWN",
-    }[observation]
+    return "FOUND"
 
 
 PROFILE_STATUSES = frozenset({
-    "NOT_RUN", "UNKNOWN", "NOT_FOUND", "FOUND_CLAIM_UNKNOWN",
-    "CLAIM_AVAILABLE", "UNCLAIMED", "CLAIMED",
+    "NOT_RUN", "UNKNOWN", "NOT_FOUND", "FOUND",
 })
 ELIGIBILITY = frozenset({"POTENTIALLY_ELIGIBLE", "INELIGIBLE", "UNKNOWN"})
 WEBSITE_STATUSES = frozenset({"NOT_RUN", "UNKNOWN", "NOT_FOUND", "FOUND", "CONFIRMED_ABSENT"})
@@ -76,8 +69,8 @@ def opportunity_signals(*, google="NOT_RUN", chatgpt="NOT_RUN",
     if not identity_verified or not suppression_checked:
         return ()
     signals = []
-    setup = {"NOT_FOUND", "UNCLAIMED", "CLAIM_AVAILABLE"}
-    listed = {"FOUND_CLAIM_UNKNOWN", "CLAIM_AVAILABLE", "UNCLAIMED", "CLAIMED"}
+    setup = {"NOT_FOUND"}
+    listed = {"FOUND"}
     eligible_g = google_eligibility == "POTENTIALLY_ELIGIBLE"
     eligible_c = chatgpt_eligibility == "POTENTIALLY_ELIGIBLE"
     if eligible_g and google in setup:
@@ -100,38 +93,3 @@ def opportunity_signals(*, google="NOT_RUN", chatgpt="NOT_RUN",
         if landing == "DEFECT_CONFIRMED":
             signals.append("ADS_LANDING_PAGE_REVIEW")
     return tuple(signals)
-
-
-def profile_presence(platform, observation, *, checked=False,
-                     source_authorized=False, identity_verified=False,
-                     suppression_checked=False, exact_match=False,
-                     page_checked=False, search_complete=False):
-    """Presence only, with no ownership, eligibility or commercial inference.
-
-    Caller must supply fresh, authorized primary-source evidence bound to the
-    exact business and branch. A search hit, link or AI mention is only a hint.
-    No search, storage, claim, provider activation or lead approval occurs here.
-    """
-    if platform not in PLATFORMS or observation not in {
-        "listed", "not_found", "search_hint", "ai_mention", "error", "conflict"
-    }:
-        raise ValueError("unsupported_presence_evidence")
-    if any(type(flag) is not bool for flag in (
-        checked, source_authorized, identity_verified, suppression_checked,
-        exact_match, page_checked, search_complete
-    )):
-        raise ValueError("invalid_presence_flags")
-    if not checked or not identity_verified or not suppression_checked:
-        return "NOT_RUN"
-    if not source_authorized or observation in {
-        "search_hint", "ai_mention", "error", "conflict"
-    }:
-        return "UNKNOWN"
-    if observation == "listed" and not page_checked:
-        return "UNKNOWN"
-    result = classify_profile(platform, observation, checked=True,
-                              source_authorized=True, exact_match=exact_match,
-                              search_complete=search_complete)
-    if result == "FOUND_CLAIM_UNKNOWN":
-        return "FOUND"
-    return result

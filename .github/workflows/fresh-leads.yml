@@ -1,13 +1,14 @@
-name: Fresh Leads - isolated profile presence and Exa evaluation
+name: Fresh Leads — alleen CI en anonieme bronproef
 on:
   push:
-    branches: [probe/profile-presence-exa-20261204]
+    branches: [main, probe/profile-presence-exa-20261204]
+  pull_request:
 permissions:
   contents: read
 jobs:
   test:
     # CI only: all production requests use the single owner command workflow.
-    if: github.event_name == 'push' && github.run_attempt == 1
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -44,14 +45,140 @@ jobs:
         env:
           PYTHONPATH: scripts:.test-seochecker/scripts:.test-designchecker/scripts
         run: python3 tests/integration_specialist_chain.py
+  source-smoke:
+    # Exercise public providers on the same runner image as production.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: requirements.txt
+      - run: python3 -m pip install -r requirements.txt
+      - name: Check PDOK and Overture Places without registry access
+        env:
+          PYTHONPATH: scripts
+        run: |
+          timeout 180s python3 - <<'PY'
+          from collections import defaultdict
+          from contextlib import redirect_stderr, redirect_stdout
+          from io import StringIO
+          from re import fullmatch
+          from unittest.mock import patch
+
+          from dedupe_preflight import normalize_company, normalize_domain
+          from new_leads import safe_hint
+          from overturemaps.core import get_latest_release
+          from overture_discovery import bbox_from_center, discover, resolve_region_center
+          from overture_discovery import read_candidates, _first_text
+          from verify_official_lead import category
+          from no_website_priority import select_no_website, MAX_HINTS
+
+          stage = 'pdok'
+          try:
+              location = resolve_region_center('Delft', timeout=30)
+              if (location['resolved_type'] != 'woonplaats'
+                      or not 4.2 < location['lon'] < 4.5
+                      or not 51.9 < location['lat'] < 52.1):
+                  raise ValueError('unexpected Delft geocode')
+              print('PDOK_SOURCE_SMOKE=green')
+              stage = 'catalog'
+              release = get_latest_release()
+              if not fullmatch(r'\d{4}-\d{2}-\d{2}\.\d+', release or ''):
+                  raise ValueError('unexpected catalog release')
+              print(f'OVERTURE_CATALOG_RELEASE={release}')
+              stage = 'places'
+              bbox = bbox_from_center(location['lon'], location['lat'], 1)
+              baseline = []
+              def old_hint(properties):
+                  for key in ('basic_category', 'taxonomy', 'categories'):
+                      text = _first_text(properties.get(key))
+                      if text:
+                          return text
+                  return None
+
+              def paired_read(path, **kwargs):
+                  with patch('overture_discovery._category_hint', side_effect=old_hint):
+                      baseline.extend(read_candidates(path, **{**kwargs, 'diagnostics': None,
+                                                               'website_not_listed': None}))
+                  return read_candidates(path, **kwargs)
+
+              with redirect_stdout(StringIO()), redirect_stderr(StringIO()), patch(
+                      'overture_discovery.read_candidates', side_effect=paired_read):
+                  result = discover(region=None, bbox=','.join(map(str, bbox)), radius_km=1,
+                                    keywords=['vakbedrijven'], max_results=250,
+                                    require_website=True, probe_websites=False,
+                                    include_website_hints=True)
+              missing_site = result['website_not_listed']
+              counts = result['download_diagnostics']
+              features = counts['feature_count']
+              with_website = counts['website_feature_count']
+              candidates = result['candidates']
+              if [r['overture_id'] for r in baseline] != [r['overture_id'] for r in candidates]:
+                  raise ValueError('unpaired source rows')
+              before = [bool(category(r)) for r in baseline]
+              after = [bool(category(r)) for r in candidates]
+              recovered = sum(not a and b for a, b in zip(before, after))
+              lost = sum(a and not b for a, b in zip(before, after))
+              conflicts = sum(bool(r.get('category_conflict')) for r in candidates)
+              conflict_losses = sum(a and not b and bool(r.get('category_conflict'))
+                                    for a, b, r in zip(before, after, candidates))
+              if lost != conflict_losses or any(
+                      b and r.get('category_conflict') for b, r in zip(after, candidates)):
+                  raise ValueError('unexpected mapping loss or admitted conflict')
+              print(f'OVERTURE_CATEGORY_PAIR rows={len(before)} mapped_before={sum(before)} '
+                    f'mapped_after={sum(after)} recovered={recovered} lost={lost} '
+                    f'conflicts={conflicts} conflict_losses={conflict_losses} '
+                    'website_checks=0 register_writes=0')
+              if not (0 < len(candidates) <= min(250, with_website)
+                      and with_website <= features):
+                  raise ValueError('unexpected aggregate discovery counts')
+              print(f'OVERTURE_PLACES_SMOKE=green features={features} '
+                    f'with_website={with_website}')
+              # Same downloaded source, separate read-only hint path. No private
+              # register is consulted; these are source observations, not leads.
+              stage = 'no_website_source'
+              hints_only = select_no_website(missing_site, [], limit=MAX_HINTS)
+              if (not 0 < len(hints_only) <= MAX_HINTS
+                      or len({r[0] for r in hints_only}) != len(hints_only)):
+                  raise ValueError('no website source hints unavailable or duplicated')
+              missing_ids = {r['overture_id'] for r in missing_site
+                             if not r.get('website_hint')}
+              if any(r[0] not in missing_ids for r in hints_only):
+                  raise ValueError('source hint contains a listed website')
+              print(f'OVERTURE_NO_WEBSITE_SOURCE_SMOKE=green hints={len(hints_only)} '
+                    'verified=0 website_checks=0 register_writes=0')
+              for cap in (50, 250):
+                  hints = candidates[:cap]
+                  names_by_domain = defaultdict(set)
+                  for row in hints:
+                      domain = normalize_domain(safe_hint(row.get('website_hint')))
+                      name = normalize_company(row.get('name_hint'))
+                      if domain and name:
+                          names_by_domain[domain].add(name)
+                  alternative_domains = sum(len(names) > 1 for names in names_by_domain.values())
+                  print(f'OVERTURE_HINT_WINDOW cap={cap} hints={len(hints)} '
+                        f'unique_hint_domains={len(names_by_domain)} '
+                        f'domains_with_alternative_names={alternative_domains}')
+          except Exception:
+              print(f'LEAD_SOURCE_SMOKE=red stage={stage}')
+              raise SystemExit(1) from None
+          PY
   evaluation:
     needs: test
-    if: github.event_name == 'push' && github.run_attempt == 1
+    if: github.event_name == 'push' && github.ref == 'refs/heads/probe/profile-presence-exa-20261204' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Three fixed non-prospect documentation controls
+      - name: Three fixed public institutional search controls
         run: timeout 150s python3 tests/probe_keyless_exa.py
