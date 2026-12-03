@@ -105,6 +105,32 @@ def norm(value):
     return re.sub(r"[^a-z0-9]+", " ", val.casefold()).strip()
 
 
+def identity_words_match(name, content):
+    """Conservative website identity, not a legal Handelsregister check."""
+    words = [x for x in norm(name).split()
+             if len(x) >= 3 and x not in NAME_TERMS
+             and x not in GENERIC_NAME_WORDS and not x.endswith("bedrijf")]
+    # A single shared token is insufficient for a multi-token brand.
+    # Numeric distinctions are retained when the name has a standalone number.
+    required = set(words) | {x for x in norm(name).split() if x.isdigit()}
+    return bool(words) and required.issubset(set(norm(content).split()))
+
+
+def official_postcode_matches_hint(row, pages):
+    """Corroborate a supplied Dutch postcode against captured first-party text.
+    
+    Missing hint remains unknown, not proof of exact address or occupancy.
+    """
+    hint = re.sub(r"\s+", "", str(row.get("postcode_hint") or "")).upper()
+    if not re.fullmatch(r"[1-9]\d{3}[A-Z]{2}", hint):
+        return True
+    official = {re.sub(r"\s+", "", match).upper()
+                for _, text in pages
+                for match in re.findall(r"\b[1-9]\d{3}\s?[A-Z]{2}\b",
+                                        str(text), re.I)}
+    return hint in official
+
+
 def category(row):
     value = norm(row.get("category_hint"))
     return CATEGORIES.get(value)
@@ -311,11 +337,8 @@ def verify_official_site(row, *, session=requests, expected_email=None,
     content = norm(" ".join(page.texts))
     if CLOSED_NOTICE.search(content):
         return reject("official_closure_notice")
-    name_words = [x for x in norm(name).split()
-                  if len(x) >= 3 and x not in NAME_TERMS
-                  and x not in GENERIC_NAME_WORDS and not x.endswith("bedrijf")]
-    # A category word like "schildersbedrijf" alone cannot prove identity.
-    if not name_words or not any(word in content.split() for word in name_words):
+    # Do not accept one shared word when the hinted brand has several.
+    if not identity_words_match(name, content):
         return reject("homepage_identity_unverified")
     if is_blocked_place(norm(name), norm(row.get("category_hint"))):
         return reject("place_blocked")
