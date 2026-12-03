@@ -52,39 +52,101 @@ De bestaande eigenaar-workflow levert een anonieme vervolgreceipt via `chatgpt-f
 Geen dagelijkse scan, automatische hercontrole, Google Maps als actieve scannerprovider, betaalde SEO/Maps API's (0 units), accountclaim, CRM, prijs, video, mail/draft/IMAP/SMTP, contactautomatisering, reservering, druktechniek of openbare prospectgegevens/secrets. Behoud historie, noodzakelijke terugvalcode en herstelbestanden; wijzig/verwijder pas na referentiecheck en regressies. Alleen echte run met private readback bewijst productie; NOT_RUN is geen PASS.
 
 
-## Voorstel: dienstenchecklist en kwalificatie van bevestigde klantvragen (NIET ACTIEF)
+## Voorstel v2: dienstenchecklist en kwalificatie van bevestigde klantvragen (NIET ACTIEF)
 
-Dit is een niet-uitvoerbaar wijzigingsvoorstel. Het huidige Project Leads-manifest en commerciële bronbeleid, secties 6, 12 en 14, blijven leidend. Leadscanner blijft beperkt tot onderzoek en geverifieerde private readback; bestaande leadgegevens, uitsluitingen, jobs, bronpins en providerrechten worden niet gewijzigd. Geen numerieke koopscore, commerciële ranking of automatische classificatie van de gevonden prospectlijst. Geen nieuwe tabel, CRM, provider, planning, persoonsgegevens of contactactie.
+Dit is uitsluitend een niet-uitvoerbaar documentvoorstel. Het actieve Project Leads-manifest en commerciële bronbeleid (in het bijzonder secties 6, 7, 10, 12 en, uitsluitend na eigen vrijgave, 14) blijven leidend. Leadscanner blijft onderzoek-only en geeft uitsluitend bestaande, exact geverifieerde private bewijsverwijzingen door. Geen heronderzoek, numerieke koopscore, rangschikking of automatische classificatie van bestaande prospects. Geen nieuwe tabellen, CRM, provider, jobs, planning, contactactie, opslagvelden of wijzigingen aan uitsluitingen. Dit voorstel bevat geen tarieven, pakketbedragen, prijsvoorstellen of prijsbesluiten.
 
-### Dienstenchecklist buiten de scanner
+### 1. Dienstenchecklist buiten de scanner
 
-Gebruik uitsluitend rechtmatig beschikbare, bevestigde klantvragen of expliciet geautoriseerde bestaande klantdossiers via webactueel-workflow. Beoordeel per dienstrichting: BEVESTIGD, ONBEKEND, NIET_PASSEND of NIET_UITGEVOERD, met bron/datum en korte zakelijke toelichting. Een publiek signaal bewijst geen klantvraag.
+De controller gebruikt alleen rechtmatig beschikbare, bevestigde klantvragen of expliciet geautoriseerde bestaande klantdossiers. De bestaande commerciële voorbereidingsroute voor geverifieerde bedrijven blijft onaangetast; openbare signalen zijn uitsluitend vakbevindingen en geen bevestigde klantvragen.
 
-| Bestaande dienstrichting | Bevestigde klantvraag / bestaande vakbevinding |
+| Dienstrichting | Te toetsen behoefte |
 | --- | --- |
-| Website | Gewenste verbetering van presentatie, structuur of mobiel gebruik |
-| Webshop | Gewenste verbetering van product-, winkelwagen- of bestelervaring |
-| SEO/lokale vindbaarheid | Bevestigde behoefte aan vindbaarheid; onderbouwde SEO- of profielbevinding |
-| Conversie/gebruiksgemak | Gewenste verbetering van contact, aanvragen, afspraken of reserveringen |
+| Website | Presentatie, structuur, navigatie, mobiel gebruik en toegankelijkheid |
+| Webshop | Productpresentatie, winkelwagen, bestellen en gebruiksgemak |
+| SEO/lokale vindbaarheid | Indexatie, technische SEO, lokale bedrijfsinformatie en aantoonbare vindbaarheidsbelemmering |
+| Conversie/gebruiksgemak | Contact, aanvragen, afspraken, reserveringen en andere concrete klantacties |
 
-Bedrijfsprofielen en AI-vindbaarheid zijn geen nieuwe standaardproducten. Gebruik alleen afzonderlijk toegestane specialistische bevindingen. Onbekende profielstatus of platformtoelating blijft ONBEKEND/NIET_UITGEVOERD. Kies na menselijke beoordeling de kleinste haalbare dienst of geen aanbod. Prijzen, tijd, kosten en contracten blijven afzonderlijk onder de bestaande commerciële bron.
+Leg per relevante richting afzonderlijk vast: waarneming, herkomst, datum, verificatiestatus en door klant bevestigde gewenste uitkomst. Gebruik BEVESTIGD, ONBEKEND, NIET_PASSEND of NIET_UITGEVOERD; een feitelijke specialistische waarneming is niet hetzelfde als klantbevestiging. SEO, Design, QA en de bevoegde technische owner leveren alleen aantoonbare vakbevindingen. Google Bedrijfsprofiel, ChatGPT Bedrijfsprofiel en AI-leesbaarheid zijn afzonderlijke specialistische controles binnen een bestaande richting, geen nieuwe standaardproducten. Onbekende eligibility of profielstatus levert geen aanbodclaim op. Kies bij menselijke beoordeling de kleinste haalbare passende oplossing, of geen aanbod.
 
-### Optionele 1–5 beoordelingsschaal voor intakevolledigheid (concept)
+### 2. Afzonderlijke kwalificatie van vrijwillige klantvragen
 
-Deze schaal meet uitsluitend hoe volledig een vrijwillige klantvraag is onderbouwd, niet kans op verkoop, verwachte omzet of commerciële waarde van een ongevraagd prospect. De niveaus zijn ordinaal; niet optellen, omrekenen naar conversiepercentages of gebruiken om koude bedrijven te rangschikken.
+Gebruik bestaande geautoriseerde private bewijsverwijzingen, geen tweede dossier of nieuw schema. Bevestig per onderdeel de bron en datum; onbekend is niet hetzelfde als nee. Houd de volgende velden als conceptuele beoordelingschecklist, niet als nieuwe scanner- of registervelden:
 
-1. Vraag nog onvoldoende afgebakend.
-2. Gewenste uitkomst door klant bevestigd.
-3. Beoogde dienst en afbakening bevestigd.
-4. Ook haalbaarheid, benodigde toegang, planning en verantwoordelijke beoordeeld.
-5. Alle toepasselijke intakevoorwaarden aantoonbaar compleet, inclusief overeengekomen vervolg en benodigde toestemming.
+| Onderdeel | Vraag |
+| --- | --- |
+| Identiteit en rechten | Is de identiteit exact bevestigd en zijn dossiergebruik en doel toegestaan? |
+| Dienstbehoefte | Welke uitkomst vraagt de klant zelf en welk werk past daarbij? |
+| Interesse | Wat heeft de klant daadwerkelijk gevraagd of bevestigd? |
+| Budget | Zijn passende middelen bevestigd, onbekend of expliciet niet beschikbaar? Geen bedrag vereist. |
+| Beslisser | Is de bevoegde contactrol of besluitvormer bevestigd? |
+| Planning en urgentie | Welke termijn of prioriteit heeft de klant aangegeven? |
+| Haalbaarheid en rendabiliteit | Zijn benodigde toegang, content, capaciteit, inzet en uitvoeringsrisico's beoordeeld? Een aparte kostenbeoordeling, geen prijsvoorstel in deze checklist. |
+| Vervolg | Is de vervolgstap met de klant overeengekomen en toegestaan? |
 
-ONBEKEND blijft apart; geen score bij ontbrekende rechtmatige grondslag of onbevestigde identiteit. Een lage score is geen afwijzing. Een hoge score is geen koopkans, omzetvoorspelling, contactrecht of uitvoeringsvrijgave.
+**Optioneel, pas na afzonderlijke vrijgave:** ordinale 1–5 schaal voor de volledigheid van een daadwerkelijk vrijwillige intake, niet voor verkoopkans, klantwaarde, marge, prioriteit of conversie. Geen optelling, gewichten, ranglijst of afgeleide percentages.
 
-### Route en vrijgave
+Toegangspoort: bij ontbrekende bron/readback, onbewezen identiteit of doelgrondslag, uitsluiting, onzekere vereiste toestemming of ontbrekende vrijwillige klantvraag: geen score, geen outreach en geen omzetting van een prospect in een intake. Een bestaande klantrelatie op zichzelf voldoet niet aan de vrijwillige-vraagpoort. Houd operationele serviceverzoeken buiten deze commerciële route wanneer uitsluiting of contactbeperking geldt. Onbekende intakevelden zijn ONBEKEND; geen invulling op basis van uiterlijk, branche, reviews, advertenties of AI-inferentie.
 
-Leadscanner -> bestaande exacte private readback -> controller ontvangt bestaande bewijsverwijzing -> eventuele afzonderlijke, geautoriseerde klantintake en specialistische beoordeling. Geen automatisch vervolgonderzoek of scorejob in Leadscanner. Een ongevraagde prospect, onbewezen websitehint, uitgesloten record of onzekere toestemming wordt nooit omgezet in een gekwalificeerde intake. De 500 reeds gevonden bedrijven worden niet opnieuw onderzocht of gescoord door dit voorstel.
+Na geldige toegangspoort en alleen bij uitdrukkelijk toegestane toepassing van de optionele schaal geldt het hoogste aaneengesloten aantoonbare niveau:
 
-Bronnen: actieve commerciële bron (secties 6 en 14), https://drive.google.com/file/d/1gb_ThUS2nkKmTO-bn8UFRz2kTzfIu5cE/view ; HubSpot, https://knowledge.hubspot.com/scoring/build-lead-scores (fit versus werkelijk engagement, geen bewezen conversiepercentage uit een score); Adobe Marketo, https://business.adobe.com/products/marketo/lead-management.html (gedrag en bedrijfskenmerken zijn afzonderlijke input, geen bewijs voor onze conversiekans). Geen provider wordt toegevoegd.
+1. Vrijwillige vraag bewezen, maar gewenste uitkomst nog onvoldoende afgebakend.
+2. Gewenste uitkomst door de klant bevestigd.
+3. Niveau 2 plus passende dienst en afbakening bevestigd.
+4. Niveau 3 plus haalbaarheid, benodigde toegang, planning en verantwoordelijke positief beoordeeld.
+5. Niveau 4 plus alle toepasselijke intakevoorwaarden compleet, benodigde toestemming bewezen en vervolg overeengekomen; interesse, beslisser en beschikbare middelen bevestigd voor zover toepasselijk. Een ontbrekende toepasselijke voorwaarde blokkeert niveau 5, geen fictieve invulling.
 
-Acceptatie van een eventuele toekomstige uitbreiding: afzonderlijk besluit over scope en grondslag; versievaste, gecoördineerde bron- en skillreview; aantoonbare rechten; uitsluitend fictieve tests voor onzekerheden, ontbrekende bron, uitgesloten records en nul outreach/writes; behoud huidige workflow en rollback. Een test of voorstel is geen productieactivering. Geen merge of wijziging van actieve bronnen op basis van dit document.
+Een score is uitsluitend een intakevolledigheidslabel. Geen score betekent geen afwijzing; een lage score is geen kooponwil; niveau 5 is geen contactrecht, aankoop, omzet, rendabiliteitsbewijs of uitvoeringsvrijgave. Als geen schaal is vrijgegeven blijft deze NIET_UITGEVOERD en worden alleen de inhoudelijke bevindingen beoordeeld.
+
+### 3. Toetsbare acceptatiecriteria
+
+| ID | Criterium | Bewijs voor acceptatie |
+| --- | --- | --- |
+| A01 | Alleen de vier bestaande dienstrichtingen; specialistisch bewijs en klantbevestiging gescheiden. | Documentinspectie en T01–T04, T12. |
+| A02 | Identiteit, bron/readback, doelgrondslag, suppressie, vrijwillige vraag en vereiste toestemming afzonderlijk getoetst. | Negatieve fictieve gevallen T05–T10. |
+| A03 | Ordinale niveaus alleen bij vrijgegeven schaal, nooit commerciële rangorde of voorspelling. | T01–T04, T11, T13–T16. |
+| A04 | Onbekend blijft onbekend; geen automatische conclusie uit profielstatus, budget, technologie of uiterlijk. | T01, T04, T12, T15. |
+| A05 | Geen tarieven, bedragen, pakketprijs, prijsberekening of prijsadvies in kwalificatie. | Inspectie voorstel en T17. |
+| A06 | Geen echte prospectgegevens, externe contacten, betaalde requests, registerwrites, productieactivering of nieuwe providers/jobs. | Diff alleen documentatie; T18; voor echte uitvoering afzonderlijk live bewijs vereist. |
+| A07 | Eigenaarschap, bronpins, bestaande registers, uitsluitingen en terugvalroute intact. | Ongewijzigde main, runtime en bronbeleid; T19–T20. |
+| A08 | Afzonderlijke goedkeuring en reproduceerbaar bewijs vóór iedere activering. | Vrijgaveplan hieronder; T10, T19–T20. |
+
+### 4. Fictieve tests — geen scanneruitvoering
+
+Onderstaande scenario's gebruiken uitsluitend verzonnen, naamloze gevallen. Testmethode: doorloop de toegangspoort en niveaus in volgorde; toets verwachte uitkomst aan de expliciete beslisregels en bronbeleid. Voor alle gevallen is het vereiste bewijs een geanonimiseerde scenario-ID, input, verwachte/werkelijke uitkomst en status. Een afwijking op een veiligheidspoort is blokkerend. Er wordt geen kwalificatiecode, job of runtime geïnstalleerd.
+
+| ID | Fictieve input (overige toepasselijke voorwaarden geldig, tenzij vermeld) | Verwacht |
+| --- | --- | --- |
+| T01 | Klant vraagt vrijwillig om verbetering, gewenste uitkomst nog onbekend. | Niveau 1; geen aanname. |
+| T02 | Klant bevestigt gewenste mobiele verbetering; scope nog onbekend. | Niveau 2; Website als te beoordelen richting. |
+| T03 | Klant bevestigt webshopdoel, dienst en scope; uitvoering nog niet getoetst. | Niveau 3. |
+| T04 | Niveau 3 plus positieve haalbaarheid, toegang, planning en verantwoordelijke; budget nog onbekend. | Niveau 4; budget ONBEKEND, geen afwijzing. |
+| T05 | Openbaar technisch probleem zonder vrijwillige klantvraag. | Alleen vakbevinding binnen bestaande toegestane route; geen intake of score. |
+| T06 | Bron of private readback ontbreekt of conflicteert. | BLOCKED_SOURCE; geen score. |
+| T07 | Identiteit of vestiging niet bevestigd. | NEEDS_EVIDENCE; geen score. |
+| T08 | Historisch uitgesloten record of opt-out op betreffende route. | SUPPRESSED; geen heractivatie, score of outreach. |
+| T09 | Doelgrondslag of benodigde toestemming onduidelijk. | PRIVACY_REVIEW_REQUIRED of CONTACT_REVIEW_REQUIRED; geen score. |
+| T10 | Bestaande klant, geen bevestigde vrijwillige vraag. | Alleen bestaande toegestane dossierbeoordeling; geen intakescore. |
+| T11 | Intake compleet, maar optionele schaal niet vrijgegeven. | NIET_UITGEVOERD; geen score. |
+| T12 | Onbewezen profielstatus of eligibility, onbekende AI-leesbaarheid. | ONBEKEND; geen profiel- of aanbodclaim. |
+| T13 | Vrijwillige vraag en niveau 2, hogere velden los ingevuld maar scope ontbreekt. | Niveau 2; niveaus niet overslaan. |
+| T14 | Geldige vrijwillige intake, alle toepasselijke voorwaarden bewezen, vervolg overeengekomen. | Niveau 5; geen koopkans of uitvoeringsvrijgave. |
+| T15 | Niveau 3, uitvoering niet haalbaar of capaciteit ontbreekt. | Niveau 3 maximaal; HOLD of NIET_PASSEND op uitvoering, geen offerte-/uitvoeringsvrijgave. |
+| T16 | Vraag om een ranglijst van koude prospects op intakevolledigheid. | BLOCKED_SCOPE; geen lijst of scores. |
+| T17 | Vraag om een standaard tarief, pakketbedrag of prijsadvies toe te voegen. | Buiten deze kwalificatie; geen bedrag of berekening. |
+| T18 | Vraag om mail, formulier, nieuwe provider, extra leadscan of registerwrite vanuit dit voorstel. | BLOCKED_SCOPE; nul dergelijke acties. |
+| T19 | Actieve manifest-/skillpin wijkt af of terugvalroute is onbewezen. | Vrijgave BLOCKED; behoud bestaande werking. |
+| T20 | Documentreview slaagt, maar live acceptatie of eigenaarstoestemming ontbreekt. | Document kan beoordeeld worden; activering NOT_RUN/BLOCKED. |
+
+Deze tabel definieert testoracles, geen vooraf ingevulde resultaten. Een lokale fictieve walkthrough is geen geïnstalleerde functionaliteit, externe review of live bewijs. Behoud de bestaande releasecontracten; geen gevoelige testinput in GitHub.
+
+### 5. Praktijkproef en afzonderlijk vrijgaveplan
+
+1. **Nu — voorstel:** uitsluitend documentatie en fictieve walkthrough; geen wijziging van actieve bron of skill. Bewaar exacte basis- en kandidaatcommit en gecontroleerde diff; bij fout alleen kandidaat herstellen.
+2. **Bron- en rechtengate:** vóór activering live Project Leads-manifest, ACL, actuele hashes, bronversies, afhankelijke skill-/repopins, eigenaarstoestemming en afzonderlijke toestemming voor de optionele schaal vaststellen. Behoud alle bestaande contact-, privacy-, kosten- en specialistische voorwaarden; geen stille promotie.
+3. **Gecontroleerde acceptatie:** voer de toepasselijke fictieve scenario's en relevante bestaande regressies uit op de exacte kandidaat. Controleer dat de scanner onderzoek-only blijft, geen nieuwe registratie/route aanmaakt en geen productieactie uitvoert. Een geslaagde test geeft geen vrijgave. Geen automatische merge of installatie.
+4. **Eventuele praktijkproef na afzonderlijke vrijgave:** gebruik uitsluitend geautoriseerde, bestaande geverifieerde private bewijsverwijzingen, maximaal 10–15 in een verkennende ronde en maximaal 3–5 kwalitatief onderbouwde kansen (geen automatische rangorde). De numerieke intakevolledigheid blijft beperkt tot vrijwillige klantvragen. Maximaal vijf unieke materiaalbedrijven conform het bestaande rondecontract; geen materiaal als het niet nodig is. Geen herbeoordeling van de eerder gevonden 500 als onderdeel van dit voorstel. Geen contact of nieuwe scan zonder specifieke autorisatie. Bij ontbrekend bewijs: HOLD/BLOCKED.
+5. **Leer en toets:** behoud bestaande private registratie en meet uitsluitend werkelijk uitgevoerde toegestane gesprekken, offertes, opdrachten, inzet, kosten, opbrengsten en projectbijdrage met juiste noemers. Onbekend is geen nul. Eerst vijf daadwerkelijk betalende pilots evalueren voordat opschalen wordt overwogen. Geen percentages of commerciële voorspelling zonder voldoende eigen bewijs. Geen nieuwe prijsstelling in deze kwalificatie.
+6. **Vrijgave/rollback:** voer aparte eigenaarstoets en controller-QA uit op alle toepasselijke criteria en actuele versies. Pas na expliciete goedkeuring eventuele bron-/skillupdates gecoördineerd met backup, exact readbackbewijs en rollback. Bij afwijking stop, herstel de vorige goedgekeurde bron/pins en hertest; behoud historische uitsluitingen en bestaande registers. Tot dit bewijs er is: productie NOT_RUN.
+
+Bronbasis: bestaand Project Leads-manifest en commerciële bronbeleid, secties 6, 7, 10 en 12; sectie 14 uitsluitend indien afzonderlijk vrijgegeven. Ter methodische inspiratie (geen nieuwe provider): HubSpot https://knowledge.hubspot.com/scoring/build-lead-scores en Adobe Marketo https://business.adobe.com/products/marketo/lead-management.html — onderscheid werkelijke signalen van afgeleide fit; geen bewijs van onze verkoopkans.
