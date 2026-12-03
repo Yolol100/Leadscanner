@@ -180,5 +180,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Six bounded platform-specific public institutional searches
-        run: timeout 150s python3 tests/probe_keyless_exa_targeted.py
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Yolol100/seochecker
+          ref: 686df3122f3399eff0638e6b3b41c27603f0abe7
+          path: .test-seochecker
+          persist-credentials: false
+      - name: Reuse pinned robots-respecting SEO evidence for public institutional controls
+        env:
+          PYTHONPATH: .test-seochecker/scripts
+        run: timeout 150s python3 tests/probe_first_party_profile_hints.py
