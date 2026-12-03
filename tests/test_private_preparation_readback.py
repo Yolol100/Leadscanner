@@ -11,9 +11,20 @@ def sample(n, *, include_design=False):
     audits = [list(AUDIT_COLUMNS)]
     for proof in evidence[1:]:
         for checker in CHECKERS if include_design else CHECKERS[:1]:
+            if checker == CHECKERS[0]:
+                facts = {"checked_url": proof[5], "http_status": 200,
+                         "title_present": False, "meta_description_present": True,
+                         "html_truncated": False, "review_actions": ["SEO_METADATA_REVIEW"],
+                         "google_map_link_hint": "OBSERVED"}
+            else:
+                facts = {"inspected": "homepage_only_mobile_and_desktop",
+                         "viewports": {"mobile": {"observed": True}, "desktop": {"observed": True}},
+                         "confirmed_render_issues": ["mobile_horizontal_overflow_observed"],
+                         "potential_improvements_manual_review": ["no_visible_contact_cta_on_sampled_homepage"],
+                         "public_google_profile": "LINK_SEEN_NOT_PROFILE_VERIFIED"}
             audits.append(["1234567", proof[0], proof[3], checker,
                            "2026-11-22T12:01:00+00:00", "BEVESTIGD",
-                           '{"fixture":true}'])
+                           json.dumps(facts)])
     return history, evidence, audits
 
 
@@ -42,7 +53,22 @@ class PreparationReadbackTests(unittest.TestCase):
 
     def test_both_specialists_complete(self):
         h, e, a = sample(100, include_design=True)
-        self.assertEqual(coverage(h, e, a, "1234567", 100)["state"], "READY")
+        report = coverage(h, e, a, "1234567", 100)
+        self.assertEqual(report["state"], "READY")
+        self.assertEqual(report["review_counts"]["GOOGLE_MAP_LINK_HINT"], 100)
+        self.assertEqual(report["review_counts"]["SEO_METADATA_REVIEW"], 100)
+        self.assertEqual(report["review_counts"]["WEBSITE_UX_REVIEW"], 100)
+        self.assertEqual(report["google_profile"], "NOT_RUN")
+
+    def test_unprepared_or_forged_confirmed_evidence_not_ready(self):
+        h, e, a = sample(1)
+        facts = json.loads(a[1][6])
+        del facts["review_actions"]
+        a[1][6] = json.dumps(facts)
+        self.assertEqual(coverage(h, e, a, "1234567", 1)["state"], "PARTIAL")
+        a[1][6] = '{"fixture":true}'
+        with self.assertRaisesRegex(RuntimeError, "confirmed_seo_payload"):
+            coverage(h, e, a, "1234567", 1)
 
     def test_exact_batch_required(self):
         h, e, a = sample(1)
