@@ -22,7 +22,7 @@ from overture_discovery import discover
 from registry_readonly import load_discovery_suppressions
 from scheduled_region_rotation import scheduled_regions
 from target_scope import is_foreign_country_hint, validate_requested_keywords
-from verify_official_lead import category, verify_official_site
+from verify_official_lead import category, verify_official_site, official_postcode_matches_hint
 
 MAX_PER_REGION = 700
 MAX_SITE_CHECKS = 800
@@ -42,7 +42,7 @@ EXTRA_REGION_SETS = {
 def fill_verified(region, keywords, radius_km, *, target=100,
                   discoverer=discover, verifier=None, collect_evidence=False,
                   load_registry=load_discovery_suppressions,
-                  max_site_checks=MAX_SITE_CHECKS):
+                  max_site_checks=MAX_SITE_CHECKS, mail_domain_check=None):
     if (not isinstance(region, str) or not 2 <= len(region.strip()) <= 100
             or not isinstance(keywords, list) or not 1 <= len(keywords) <= 8
             or not 0.5 <= radius_km <= 30 or not isinstance(target, int)
@@ -75,6 +75,8 @@ def fill_verified(region, keywords, radius_km, *, target=100,
     # Fixed aggregate buckets only; never publish arbitrary callback text.
     counts.update(dict.fromkeys(("prefilter_invalid", "prefilter_foreign",
                                 "prefilter_unmapped_category", "site_rejected_access",
+                                "site_rejected_location", "site_rejected_mail_dns",
+                                "site_rejected_mail_dns_unknown",
                                 "site_rejected_activity", "site_rejected_identity",
                                 "site_rejected_email", "site_rejected_closed_or_blocked",
                                 "site_rejected_other"), 0))
@@ -86,10 +88,20 @@ def fill_verified(region, keywords, radius_km, *, target=100,
         try:
             if verifier is not None:
                 return verifier(row), "site_rejected_other"
-            candidate = official_verifier(row, diagnostic=reasons.append)
+            if collect_evidence and mail_domain_check is not None:
+                candidate = official_verifier(row, diagnostic=reasons.append,
+                                              mail_domain_check=mail_domain_check)
+            else:
+                candidate = official_verifier(row, diagnostic=reasons.append)
             reason = reasons[0] if len(reasons) == 1 else ""
             if reason == "homepage_identity_unverified":
                 bucket = "site_rejected_identity"
+            elif reason == "mail_domain_no_route":
+                bucket = "site_rejected_mail_dns"
+            elif reason == "mail_domain_unknown":
+                bucket = "site_rejected_mail_dns_unknown"
+            elif reason == "official_postcode_mismatch":
+                bucket = "site_rejected_location"
             elif reason == "homepage_activity_unverified":
                 bucket = "site_rejected_activity"
             elif reason in ("general_address_not_published", "selected_address_not_published",
@@ -268,7 +280,7 @@ def fill_verified(region, keywords, radius_km, *, target=100,
             "emails_sent": 0, "mailbox_writes": 0}
 
 
-def _verify_with_one_pass_evidence(row, *, diagnostic=None):
+def _verify_with_one_pass_evidence(row, *, diagnostic=None, mail_domain_check=None):
     """Only count a verified general inbox with complete first-party evidence."""
     import requests
     from fast_website_evidence import inspect_verified
@@ -278,10 +290,24 @@ def _verify_with_one_pass_evidence(row, *, diagnostic=None):
                                       diagnostic=diagnostic)
     if actual is None:
         return None
+    if not official_postcode_matches_hint(row, actual.get("_captured_pages", [])):
+        if diagnostic is not None:
+            diagnostic("official_postcode_mismatch")
+        return None
     record = {"company": actual["company"], "website": actual["website"],
               "email": actual["email"], "branch": actual["branche_meervoud"]}
     proof = inspect_verified(record, actual, actual.get("_captured_pages", []))
-    return actual if proof["status"].startswith("verified_") else None
+    if not proof["status"].startswith("verified_"):
+        return None
+    if mail_domain_check is not None:
+        from mail_domain_route import MAIL_ROUTABLE
+        route = mail_domain_check(actual["email"])
+        if route not in MAIL_ROUTABLE:
+            if diagnostic is not None:
+                diagnostic("mail_domain_no_route" if route == "no_mail_route"
+                           else "mail_domain_unknown")
+            return None
+    return actual
 
 
 def _single():
@@ -317,9 +343,11 @@ def _single():
         with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
             # Scheduled automation is deliberately bounded; it may end PARTIAL.
             limit = 240 if os.getenv("GITHUB_EVENT_NAME") == "schedule" else MAX_SITE_CHECKS
+            from mail_domain_route import mail_domain_route
             result = fill_verified(region, words, radius, target=target,
                                    collect_evidence=True,
-                                   max_site_checks=limit)
+                                   max_site_checks=limit,
+                                   mail_domain_check=mail_domain_route)
             saved = 0
             extra = {"source_rows": 0, "captured_without_refetch": 0,
                      "verified_with_detail": 0, "verified_activity_only": 0,

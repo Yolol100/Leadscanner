@@ -85,5 +85,44 @@ class NoWebsitePriorityTests(unittest.TestCase):
         self.assertEqual(state["rows"][1][6],STATUS)
         self.assertNotIn("email", " ".join(HEADERS))
 
+class StandaloneHintTests(unittest.TestCase):
+    def test_standalone_reuses_bounded_source_and_refreshes_suppression(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from no_website_priority import run
+        from leads_chat_command import NO_WEBSITE_MODE, REPO, ISSUE, OWNER
+        from dedupe_preflight import candidate_identity
+        event = {"action": "created", "repository": {"full_name": REPO},
+                 "issue": {"number": ISSUE}, "comment": {"user": {"login": OWNER},
+                 "body": "LEADS_CHAT_V2:" + NO_WEBSITE_MODE + ":r-" + "a"*32}}
+        registry = [{"identity": candidate_identity({"name_hint": n}), "status": "sent", "row_number": i}
+                    for i, n in enumerate(("Old fixture A", "Old fixture B"), 2)]
+        new = row("New fixture", "new-1")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "event.json"
+            path.write_text(json.dumps(event))
+            env = {"GITHUB_EVENT_PATH": str(path), "GITHUB_EVENT_NAME": "issue_comment",
+                   "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "1",
+                   "STANDALONE_NO_WEBSITE": "true", "EXPECTED_LEAD_GOAL": ""}
+            with patch.dict("os.environ", env), \
+                 patch("no_website_priority._ensure_tab"), \
+                 patch("no_website_priority._read", return_value=[list(HEADERS)]), \
+                 patch("no_website_priority.store_hints", return_value=1) as store, \
+                 patch("approved_handoff._read_history") as history:
+                discover = Mock(return_value={"candidates": [new]})
+                reader = Mock(return_value=registry)
+                result = run(session=Mock(), discoverer=discover, read_registry=reader)
+                self.assertEqual(result["added"], 1)
+                self.assertEqual(discover.call_count, 4)
+                self.assertEqual(reader.call_count, 2)
+                self.assertEqual(len(store.call_args.args[-1]), 1)
+                history.assert_not_called()
+            with patch.dict("os.environ", {**env, "STANDALONE_NO_WEBSITE": ""}):
+                with self.assertRaisesRegex(RuntimeError, "owner_gate"):
+                    run(session=Mock(), discoverer=Mock(), read_registry=Mock())
+
+
 if __name__=="__main__":
     unittest.main()

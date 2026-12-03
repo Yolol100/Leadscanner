@@ -11,6 +11,10 @@ import json
 import os
 from pathlib import Path
 import re
+from datetime import datetime
+from urllib.parse import urlsplit
+
+from dedupe_preflight import normalize_company, normalize_domain, normalize_email, domains_match, match_candidate
 
 HISTORY_COLUMNS = ("first_seen_run", "company", "website", "email",
                    "source_url", "status", "draft_id", "recorded_at")
@@ -44,11 +48,25 @@ def verify_private_batch(history, evidence, run_id, goal):
                 raise RuntimeError("handoff_evidence_duplicate")
             official[row[0]] = row
 
+    # Check individual identities across runs, not just a combined digest.
+    seen_names, seen_domains, seen_emails = set(), set(), set()
     identities = set()
     count = 0
     for row in history[1:]:
         if not isinstance(row, list) or len(row) != len(HISTORY_COLUMNS):
             raise RuntimeError("handoff_history_shape_invalid")
+        if row[5] == "verified_lead":
+            name = normalize_company(row[1])
+            domain = normalize_domain(row[2])
+            mail = normalize_email(row[3])
+            if not all((name, domain, mail)):
+                raise RuntimeError("handoff_history_incomplete")
+            if (name in seen_names or mail in seen_emails or
+                    any(domains_match(domain, known) for known in seen_domains)):
+                raise RuntimeError("handoff_duplicate_identity")
+            seen_names.add(name)
+            seen_domains.add(domain)
+            seen_emails.add(mail)
         if row[0] != str(run_id):
             continue
         if row[5] != "verified_lead":
@@ -56,6 +74,18 @@ def verify_private_batch(history, evidence, run_id, goal):
         company, website, email = row[1:4]
         if not all((company, website, email)) or not row[4] or not row[7]:
             raise RuntimeError("handoff_history_incomplete")
+        if email.split("@")[0].casefold() not in {"info", "contact"}:
+            raise RuntimeError("handoff_not_general_inbox")
+        try:
+            timestamp = datetime.fromisoformat(row[7].replace("Z", "+00:00"))
+            if timestamp.tzinfo is None:
+                raise ValueError
+            source = urlsplit(row[4])
+            if (source.scheme not in {"http", "https"} or
+                    normalize_domain(row[4]) != normalize_domain(website)):
+                raise ValueError
+        except (ValueError, TypeError):
+            raise RuntimeError("handoff_source_or_date_invalid") from None
         key = "Approved:" + _digest([company, website, email])[:24]
         if key in identities:
             raise RuntimeError("handoff_duplicate_identity")
@@ -64,8 +94,18 @@ def verify_private_batch(history, evidence, run_id, goal):
         if (verified is None or verified[12] not in CONFIRMED or
                 verified[4:7] != [company, website, email] or
                 not verified[7] or not verified[11] or
+                verified[8] != row[4] or
                 verified[3] != _digest([company, website, email, verified[7]])):
             raise RuntimeError("handoff_evidence_mismatch")
+        try:
+            checked = datetime.fromisoformat(verified[11].replace("Z", "+00:00"))
+            if checked.tzinfo is None:
+                raise ValueError
+            for value in (verified[9], verified[10]):
+                if not isinstance(json.loads(value), (list, dict)):
+                    raise ValueError
+        except (ValueError, TypeError):
+            raise RuntimeError("handoff_evidence_format_invalid") from None
         count += 1
         if count > goal:
             raise RuntimeError("handoff_count_exceeded")
@@ -77,7 +117,8 @@ def main():
         from approved_handoff import _read_history
         from fast_website_evidence import _read
         from leads_chat_command import requested_goal, validate
-        from private_candidate_handoff import SHEET_ID, authorized_writer
+        from private_candidate_handoff import SHEET_ID
+        from registry_readonly import authorized_session, load_discovery_suppressions
 
         event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text("utf-8"))
         mode = validate(event, event_name=os.environ.get("GITHUB_EVENT_NAME"))
@@ -85,10 +126,22 @@ def main():
         if (goal is None or not RUN_ID.fullmatch(os.environ.get("GITHUB_RUN_ID", ""))
                 or os.environ.get("GITHUB_RUN_ATTEMPT", "") != "1"):
             raise RuntimeError("handoff_not_owner_goal_run")
-        conn = authorized_writer()
+        conn = authorized_session()
         base = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID
         history = _read_history(conn, base)
         evidence = _read(conn, "WebsiteEvidence!A1:N2200")
+        # Re-read suppression sources; do not match this run against itself.
+        all_suppressions = load_discovery_suppressions(session=conn)
+        previous = [r for r in all_suppressions if not (
+            r.get("source") == "LeadHistory" and
+            r.get("first_seen_run") == os.environ["GITHUB_RUN_ID"] and
+            r.get("status") == "verified_lead")]
+        for row in history[1:]:
+            if len(row) == len(HISTORY_COLUMNS) and row[0] == os.environ["GITHUB_RUN_ID"]:
+                if match_candidate({"company": row[1], "website": row[2],
+                                    "email": row[3], "official_url": row[4]},
+                                   previous):
+                    raise RuntimeError("handoff_historical_conflict")
         count = verify_private_batch(history, evidence,
                                      os.environ["GITHUB_RUN_ID"], goal)
         ready = count == goal

@@ -28,8 +28,10 @@ class PermanentLeadMemoryTests(unittest.TestCase):
         queue = [DRAFT_QUEUE_HEADERS, self.DRAFT] if queue is None else queue
         session = Mock()
 
+        from approved_handoff import COLS, STATUS
+        approved = [list(COLS), self.HISTORY[:5] + ["1", "hoveniers", "Goedendag,", STATUS]]
         def read(_session, _spreadsheet_id, tab):
-            return history if tab == "LeadHistory" else queue
+            return {"LeadHistory": history, "Approved": approved, "DraftQueue": queue}[tab]
 
         return session, read
 
@@ -39,7 +41,7 @@ class PermanentLeadMemoryTests(unittest.TestCase):
              patch("registry_readonly.read_values", side_effect=read) as reads:
             registry = load_discovery_suppressions(session)
         hmac.assert_called_once_with(session=session)
-        self.assertEqual(reads.call_count, 2)
+        self.assertEqual(reads.call_count, 3)
         # A different name with the same site must still be excluded.
         self.assertIsNotNone(match_candidate({
             "name_hint": "Andere bedrijfsnaam", "website_hint": "https://hovenier-fictief.nl/"
@@ -70,6 +72,14 @@ class PermanentLeadMemoryTests(unittest.TestCase):
                      patch("registry_readonly.read_values", side_effect=reader):
                     with self.assertRaises(RuntimeError):
                         load_discovery_suppressions(session)
+
+    def test_unmatched_approved_snapshot_blocks(self):
+        from approved_handoff import COLS, STATUS
+        from registry_readonly import validate_approved_snapshot
+        row = self.HISTORY[:5] + ["1", "hoveniers", "Goedendag,", STATUS]
+        validate_approved_snapshot([list(COLS), row], [LEAD_HISTORY_HEADERS, self.HISTORY])
+        with self.assertRaisesRegex(RuntimeError, "approved_registry_history_mismatch"):
+            validate_approved_snapshot([list(COLS), row], [LEAD_HISTORY_HEADERS])
 
     def test_archived_draft_history_remains_read_only_suppression(self):
         # Removing mailbox writers must never permit rediscovery of

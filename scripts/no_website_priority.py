@@ -175,25 +175,28 @@ def run(*, session=None, discoverer=None, read_registry=None):
     from approved_handoff import _read_history
     from fast_website_evidence import _read as evidence_read
     from lead_audit_handoff import verify_private_batch
-    from leads_chat_command import requested_goal, validate
+    from leads_chat_command import NO_WEBSITE_MODE, requested_goal, validate
     from new_leads import NATIONAL_HUBS
     from overture_discovery import discover
     from private_candidate_handoff import SHEET_ID, authorized_writer
     from registry_readonly import load_discovery_suppressions
 
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text("utf-8"))
-    goal = requested_goal(validate(event, event_name=os.environ.get("GITHUB_EVENT_NAME")))
+    mode = validate(event, event_name=os.environ.get("GITHUB_EVENT_NAME"))
+    goal = requested_goal(mode)
+    standalone = mode == NO_WEBSITE_MODE and os.environ.get("STANDALONE_NO_WEBSITE") == "true"
     run_id = os.environ.get("GITHUB_RUN_ID", "")
-    if (goal is None or not RUN_ID.fullmatch(run_id)
-            or os.environ.get("GITHUB_RUN_ATTEMPT") != "1"
-            or str(goal) != os.environ.get("EXPECTED_LEAD_GOAL")):
+    if (not RUN_ID.fullmatch(run_id) or os.environ.get("GITHUB_RUN_ATTEMPT") != "1"
+            or (not standalone and (goal is None or str(goal) != os.environ.get("EXPECTED_LEAD_GOAL")))):
         raise RuntimeError("private_no_site_owner_gate_invalid")
     conn = session or authorized_writer()
     base = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID
-    history = _read_history(conn, base)
-    evidence = evidence_read(conn, "WebsiteEvidence!A1:N2200")
-    if verify_private_batch(history, evidence, run_id, goal) != goal:
-        raise RuntimeError("private_no_site_verified_goal_missing")
+    def verified_batch_gate():
+        if not standalone and verify_private_batch(
+                _read_history(conn, base), evidence_read(conn, "WebsiteEvidence!A1:N2200"),
+                run_id, goal) != goal:
+            raise RuntimeError("private_no_site_verified_goal_missing")
+    verified_batch_gate()
     registry = (read_registry or load_discovery_suppressions)()
     if not isinstance(registry, list) or len(registry) < 2:
         raise RuntimeError("private_no_site_suppression_unavailable")
@@ -201,14 +204,21 @@ def run(*, session=None, discoverer=None, read_registry=None):
     current = _read(conn, base, TAB + "!A1:H10000")
     if current and current[0] != list(HEADERS):
         raise RuntimeError("private_no_site_headers_invalid")
-    existing_ids = {row[1] for row in current[1:] if len(row) == len(HEADERS)}
-    already = {row[1] for row in current[1:]
-               if len(row) == len(HEADERS) and row[0] == run_id}
+    from dedupe_preflight import normalize_company, match_candidate
+    existing_ids, existing_names = set(), set()
+    for row in current[1:]:
+        if len(row) != len(HEADERS) or row[1] in existing_ids:
+            raise RuntimeError("private_no_site_history_invalid")
+        existing_ids.add(row[1])
+        existing_names.add((normalize_company(row[2]), row[3].casefold()))
+    already = {row[1] for row in current[1:] if row[0] == run_id}
     if already:
         return {"hinted": len(already), "added": 0, "status": "already_recorded"}
     collect = []
     failures = 0
-    for region in NATIONAL_HUBS[:MAX_REGIONS]:
+    start = int(run_id) % len(NATIONAL_HUBS)
+    regions = NATIONAL_HUBS[start:] + NATIONAL_HUBS[:start]
+    for region in regions[:MAX_REGIONS]:
         try:
             with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
                 result = (discoverer or discover)(
@@ -221,10 +231,9 @@ def run(*, session=None, discoverer=None, read_registry=None):
             continue
         if not isinstance(result, dict) or not isinstance(result.get("candidates"), list):
             raise RuntimeError("private_no_site_discovery_invalid")
-        from dedupe_preflight import normalize_company
         candidates = select_no_website(result["candidates"], registry,
                                       existing_ids=existing_ids | {c[0] for c in collect},
-                                      existing_names={(normalize_company(c[1]), c[2].casefold())
+                                      existing_names=existing_names | {(normalize_company(c[1]), c[2].casefold())
                                                       for c in collect},
                                       limit=MAX_HINTS - len(collect))
         collect.extend(candidates)
@@ -233,12 +242,14 @@ def run(*, session=None, discoverer=None, read_registry=None):
     if failures == MAX_REGIONS:
         raise RuntimeError("private_no_site_sources_unavailable")
     # Recheck the batch before the only private write.
-    if verify_private_batch(_read_history(conn, base),
-                            evidence_read(conn, "WebsiteEvidence!A1:N2200"),
-                            run_id, goal) != goal:
-        raise RuntimeError("private_no_site_source_changed")
+    verified_batch_gate()
+    fresh = (read_registry or load_discovery_suppressions)()
+    if not isinstance(fresh, list) or len(fresh) < 2:
+        raise RuntimeError("private_no_site_suppression_unavailable")
+    collect = [item for item in collect if not match_candidate(
+        {"name_hint": item[1], "lead_id": item[0]}, fresh)]
     added = store_hints(conn, base, run_id, collect)
-    return {"hinted": len(collect), "added": added,
+    return {"hinted": added, "added": added,
             "status": "needs_manual_site_confirmation", "sources_failed": failures}
 
 

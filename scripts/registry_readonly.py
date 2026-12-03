@@ -69,6 +69,22 @@ LEAD_HISTORY_HEADERS = [
 ]
 
 
+def validate_approved_snapshot(approved, history):
+    """A current Approved row must already have its permanent verified history."""
+    from approved_handoff import COLS, STATUS
+    if not approved or approved[0] != list(COLS):
+        raise RuntimeError("approved_registry_headers_invalid")
+    known = {tuple(row[:5]) for row in history[1:]
+             if len(row) == len(LEAD_HISTORY_HEADERS) and row[5] == "verified_lead"}
+    seen = set()
+    for row in approved[1:]:
+        if (not isinstance(row, list) or len(row) != len(COLS) or
+                row[-1] != STATUS or tuple(row[:5]) not in known or
+                tuple(row[1:4]) in seen):
+            raise RuntimeError("approved_registry_history_mismatch")
+        seen.add(tuple(row[1:4]))
+
+
 def load_discovery_suppressions(session=None):
     session = session if session is not None else authorized_session()
     baseline = load_suppressions(session=session)
@@ -97,7 +113,10 @@ def load_discovery_suppressions(session=None):
         names.add(identity["company"])
         domains.update(identity["domains"])
         emails.add(email.casefold())
-        history.append({"identity": identity, "status": status, "row_number": number})
+        history.append({"identity": identity, "status": status, "row_number": number,
+                        "source": "LeadHistory", "first_seen_run": run_id})
+
+    validate_approved_snapshot(read_values(session, LEAD_HISTORY_ID, "Approved"), values)
 
     # DraftQueue is another persistent private source of used businesses.
     # Important for manually prepared drafts not yet in LeadHistory.

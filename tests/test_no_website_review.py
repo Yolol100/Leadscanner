@@ -131,17 +131,26 @@ class NoWebsiteReviewTests(TestCase):
         history = [["header"], ["123", "Verified fixture", "https://verified.invalid",
                                 "info@verified.invalid", "https://verified.invalid/contact",
                                 "verified_lead", "", NOW.isoformat()]]
-        from approved_handoff import COLS, STATUS as approved_status
-        approved = [list(COLS), history[1][:5] + ["1", "schilders", "Hoi", approved_status]]
         with patch("approved_handoff._read_history", return_value=history), \
              patch("fast_website_evidence._read", return_value=[["proof"]]), \
              patch("no_website_review.verify_private_batch", return_value=10) as verify, \
-             patch("no_website_priority._read", side_effect=[approved, [list(HEADERS), hint()]]), \
+             patch("no_website_priority._read", return_value=[list(HEADERS), hint()]), \
              patch("registry_readonly.load_discovery_suppressions", return_value=self.reg) as suppress:
             _, _, summary = load_private_review("123", 10, session=session)
             verify.assert_called_once()
             suppress.assert_called_once_with(session=session)
             self.assertEqual(summary["ready"], 1)
+            session.post.assert_not_called()
+
+    def test_standalone_hint_review_reuses_suppression_without_verified_batch(self):
+        session = Mock()
+        with patch("approved_handoff._read_history") as history, \
+             patch("registry_readonly.load_discovery_suppressions", return_value=self.reg) as suppress, \
+             patch("no_website_priority._read", return_value=[list(HEADERS), hint()]):
+            _, _, summary = load_private_review("123", session=session)
+            self.assertEqual(summary["ready"], 1)
+            history.assert_not_called()
+            suppress.assert_called_once_with(session=session)
             session.post.assert_not_called()
 
     def test_unverified_batch_does_not_read_hints(self):

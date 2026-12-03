@@ -1,0 +1,96 @@
+"""Synthetic coverage tests; no live network, credentials or prospect records."""
+import json
+import unittest
+
+from test_lead_audit_handoff import rows
+from private_preparation_readback import AUDIT_COLUMNS, CHECKERS, coverage
+
+
+def sample(n, *, include_design=False):
+    history, evidence = rows(n)
+    audits = [list(AUDIT_COLUMNS)]
+    for proof in evidence[1:]:
+        for checker in CHECKERS if include_design else CHECKERS[:1]:
+            if checker == CHECKERS[0]:
+                facts = {"checked_url": proof[5], "http_status": 200,
+                         "title_present": False, "meta_description_present": True,
+                         "html_truncated": False, "review_actions": ["SEO_METADATA_REVIEW"],
+                         "google_map_link_hint": "OBSERVED"}
+            else:
+                facts = {"inspected": "homepage_only_mobile_and_desktop",
+                         "viewports": {"mobile": {"observed": True}, "desktop": {"observed": True}},
+                         "confirmed_render_issues": ["mobile_horizontal_overflow_observed"],
+                         "potential_improvements_manual_review": ["no_visible_contact_cta_on_sampled_homepage"],
+                         "public_google_profile": "LINK_SEEN_NOT_PROFILE_VERIFIED"}
+            audits.append(["1234567", proof[0], proof[3], checker,
+                           "2026-11-22T12:01:00+00:00", "BEVESTIGD",
+                           json.dumps(facts)])
+    return history, evidence, audits
+
+
+class PreparationReadbackTests(unittest.TestCase):
+    def test_large_run_no_duplicate_crawl(self):
+        h, e, a = sample(500)
+        report = coverage(h, e, a, "1234567", 500)
+        self.assertEqual(report["state"], "READY")
+        self.assertEqual(report["audit_coverage"][CHECKERS[0]]["confirmed"], 500)
+        self.assertFalse(report["audit_coverage"][CHECKERS[1]]["applicable"])
+        self.assertEqual(report["website_requests"], 0)
+        self.assertEqual(report["sheet_writes"], 0)
+        self.assertFalse(report["production_acceptance"])
+        self.assertNotIn(".invalid", json.dumps(report))
+        self.assertEqual(report["google_profile"], "NOT_RUN")
+        self.assertEqual(report["chatgpt_profile"], "NOT_RUN")
+
+    def test_missing_or_uncertain_is_partial(self):
+        h, e, a = sample(100, include_design=True)
+        a[1][5] = "NIET_VERIFIEERBAAR"
+        a.pop()
+        report = coverage(h, e, a, "1234567", 100)
+        self.assertEqual(report["state"], "PARTIAL")
+        self.assertEqual(report["audit_coverage"][CHECKERS[0]]["uncertain"], 1)
+        self.assertEqual(report["audit_coverage"][CHECKERS[1]]["missing"], 1)
+
+    def test_both_specialists_complete(self):
+        h, e, a = sample(100, include_design=True)
+        report = coverage(h, e, a, "1234567", 100)
+        self.assertEqual(report["state"], "READY")
+        self.assertEqual(report["review_counts"]["GOOGLE_MAP_LINK_HINT"], 100)
+        self.assertEqual(report["review_counts"]["SEO_METADATA_REVIEW"], 100)
+        self.assertEqual(report["review_counts"]["WEBSITE_UX_REVIEW"], 100)
+        self.assertEqual(report["google_profile"], "NOT_RUN")
+
+    def test_unprepared_or_forged_confirmed_evidence_not_ready(self):
+        h, e, a = sample(1)
+        facts = json.loads(a[1][6])
+        del facts["review_actions"]
+        a[1][6] = json.dumps(facts)
+        self.assertEqual(coverage(h, e, a, "1234567", 1)["state"], "PARTIAL")
+        a[1][6] = '{"fixture":true}'
+        with self.assertRaisesRegex(RuntimeError, "confirmed_seo_payload"):
+            coverage(h, e, a, "1234567", 1)
+
+    def test_exact_batch_required(self):
+        h, e, a = sample(1)
+        with self.assertRaisesRegex(RuntimeError, "readback_batch_incomplete"):
+            coverage(h, e, a, "1234567", 2)
+
+    def test_wrong_hash_duplicate_unknown_identity_and_stale_date_block(self):
+        for column, value in ((2, "wrong"), (1, "Approved:unknown"),
+                              (4, "2026-11-21T12:00:00Z"), (5, "invented"),
+                              (6, "{}"), (6, "[]")):
+            h, e, a = sample(1)
+            a[1][column] = value
+            with self.subTest(column=column, value=value), self.assertRaises((ValueError, RuntimeError)):
+                coverage(h, e, a, "1234567", 1)
+        h, e, a = sample(1)
+        a.append(list(a[1]))
+        with self.assertRaisesRegex(RuntimeError, "readback_audit_binding_invalid"):
+            coverage(h, e, a, "1234567", 1)
+
+    def test_other_run_not_counted(self):
+        h, e, a = sample(1)
+        a[1][0] = "999"
+        result = coverage(h, e, a, "1234567", 1)
+        self.assertEqual(result["state"], "PARTIAL")
+        self.assertEqual(result["audit_coverage"][CHECKERS[0]]["missing"], 1)
