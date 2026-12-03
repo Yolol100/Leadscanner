@@ -90,8 +90,20 @@ class PreparationReadbackTests(unittest.TestCase):
                 conn.post.assert_not_called()
                 output = output_path.read_text(encoding="utf-8")
                 self.assertIn("state=PARTIAL", output)
-                self.assertIn('"evidence_gap":' + str(goal), output)
-                self.assertIn('"state":"READY"', output)
+                self.assertIn("review_evidence_gap=" + str(goal) + "\n", output)
+                self.assertIn("hint_state=READY\n", output)
+                self.assertNotIn("{", output)
+                from test_chatgpt_followup_receipt import environment
+                from chatgpt_followup_receipt import build_receipt
+                fields = dict(line.split("=", 1) for line in output.splitlines())
+                receipt_env = environment(goal, RESULT_TECHNICAL_SEO="skipped",
+                                          RESULT_UX_BOOKING="skipped",
+                                          PRIVATE_READBACK_STATE=fields.pop("state"),
+                                          **{"PRIVATE_" + k.upper():v for k,v in fields.items()})
+                receipt = build_receipt(event(goal), receipt_env)
+                self.assertEqual(receipt["verified_lead_batch"], "COMPLETE")
+                self.assertEqual(receipt["preparation"]["website_hint_review"]["hints"], 0)
+                self.assertEqual(receipt["preparation"]["review_workload"]["evidence_gap"], goal)
 
     def test_missing_or_uncertain_is_partial(self):
         h, e, a = sample(100, include_design=True)
