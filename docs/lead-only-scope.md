@@ -27,7 +27,7 @@ Geen extra netwerkaanvragen, velden of geplande hercontrole zonder bewezen noodz
 - NOT_RUN: niet gecontroleerd; UNKNOWN: geblokkeerd, conflict, onbewezen match/bron.
 - NOT_FOUND: geslaagde begrensde zoekcheck zonder match, geen bewijs afwezigheid.
 - FOUND: exacte bedrijfsvermelding aangetroffen; uitsluitend openbare bedrijfsgegevens vergelijken (zoals naam, adres, telefoon, website en openingstijden, voor zover aanwezig).
-- Geen claim-, eigendoms- of verificatiestatus controleren; een AI-vermelding alleen is geen profielbewijs.
+- Geen claim-, eigendoms- of verificatiestatus controleren; een AI-vermelding, zoekresultaat of losse Maps-link is alleen een hint. FOUND vereist een werkelijk gecontroleerde primaire profielpagina, exacte vestiging, geverifieerde identiteit en complete historische uitsluiting. Onuitgevoerde of geblokkeerde preflight blijft NOT_RUN; een uitgevoerde maar geblokkeerde/onzekere zoekcheck blijft UNKNOWN.
 Noteer informatiegaten, onzekerheid, bron en status alleen privé bij bestaand bewijsrecord via compatibel geautoriseerd schema + readback. Geen nieuwe lead of contacttoestemming afleiden uit aanwezigheid. Activeer pas na bewezen bron/provider, budget, schema, begrensde live proef, controle met bewijs, regressies en expliciete vrijgave; anders NOT_RUN.
 Officieel: https://support.google.com/business/answer/2911778 ; https://developers.google.com/maps/documentation/places/web-service/data-fields ; https://openai.com/index/introducing-businesses-chatgpt/ ; https://help.openai.com/en/articles/20001635-setting-up-your-business-on-chatgpt ; https://openai.com/policies/businesses-in-chatgpt-terms/ .
 

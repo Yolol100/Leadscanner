@@ -8,27 +8,30 @@ and the exact business/branch identity before setting the evidence flags.
 
 PLATFORMS = frozenset({"google", "chatgpt"})
 OBSERVATIONS = frozenset({
-    "not_found", "listed", "ai_mention", "error", "conflict",
+    "not_found", "listed", "search_hint", "ai_mention", "error", "conflict",
 })
 
 
 def classify_profile(platform, observation, *, checked=False,
                      source_authorized=False, exact_match=False,
-                     search_complete=False):
+                     search_complete=False, identity_verified=False,
+                     suppression_checked=False, page_checked=False):
     """Return a conservative status, never a lead approval or purchase intent."""
-    if platform not in PLATFORMS or observation not in OBSERVATIONS:
+    if (not isinstance(platform, str) or not isinstance(observation, str)
+            or platform not in PLATFORMS or observation not in OBSERVATIONS):
         raise ValueError("unsupported_profile_evidence")
     if any(type(flag) is not bool for flag in (
-        checked, source_authorized, exact_match, search_complete
+        checked, source_authorized, exact_match, search_complete,
+        identity_verified, suppression_checked, page_checked
     )):
         raise ValueError("invalid_evidence_flags")
-    if not checked:
+    if not checked or not identity_verified or not suppression_checked:
         return "NOT_RUN"
-    if not source_authorized or observation in {"error", "conflict", "ai_mention"}:
+    if not source_authorized or observation in {"error", "conflict", "ai_mention", "search_hint"}:
         return "UNKNOWN"
     if observation == "not_found":
         return "NOT_FOUND" if search_complete and not exact_match else "UNKNOWN"
-    if not exact_match:
+    if not exact_match or not page_checked:
         return "UNKNOWN"
     return "FOUND"
 

@@ -23,7 +23,8 @@ class ProfileEvidenceTests(unittest.TestCase):
             ("google", "not_found", {"search_complete": True}, "UNKNOWN"),
         ]
         for platform, observation, overrides, expected in cases:
-            flags = dict(checked=True, source_authorized=True, exact_match=True)
+            flags = dict(checked=True, source_authorized=True, exact_match=True,
+                         identity_verified=True, suppression_checked=True, page_checked=True)
             if expected == "NOT_RUN":
                 flags["checked"] = False
             flags.update(overrides)
@@ -79,7 +80,8 @@ class ProfileEvidenceTests(unittest.TestCase):
             ("CHATGPT_DATA_CORRECTION_REVIEW",))
 
     def test_ownership_observations_and_statuses_are_not_accepted(self):
-        flags = dict(checked=True, source_authorized=True, exact_match=True)
+        flags = dict(checked=True, source_authorized=True, exact_match=True,
+                         identity_verified=True, suppression_checked=True, page_checked=True)
         for platform in ("google", "chatgpt"):
             for observation in ("claim_available", "explicit_unclaimed",
                                 "explicit_claimed", "blue_badge", "no_badge"):
