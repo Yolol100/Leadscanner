@@ -17,6 +17,43 @@ RESULTS = frozenset({"success", "failure", "cancelled", "skipped"})
 UX_GOALS = frozenset({100, 200, 300})
 
 
+def _read_counts(value):
+    # Workflow outputs are data, never trusted arbitrary strings.
+    if not isinstance(value, str) or len(value) > 1024:
+        raise ValueError("handoff_counts_invalid")
+    result = json.loads(value)
+    if not isinstance(result, dict):
+        raise ValueError("handoff_counts_invalid")
+    return result
+
+
+def preparation_summary(env, goal, readback):
+    workload = _read_counts(env.get("PRIVATE_REVIEW_WORKLOAD", ""))
+    keys = {"evidence_gap", "technical_review", "context_review", "no_technical_need_proven"}
+    if (set(workload) != keys or
+            any(type(n) is not int or n < 0 or n > goal for n in workload.values()) or
+            sum(workload.values()) != goal):
+        raise ValueError("handoff_workload_invalid")
+    hints = _read_counts(env.get("PRIVATE_HINT_REVIEW", ""))
+    if hints.get("state") == "READY":
+        if (set(hints) != {"state", "hints", "suppressed", "ready"} or
+                any(type(hints[k]) is not int or not 0 <= hints[k] <= 25
+                    for k in ("hints", "suppressed", "ready")) or
+                hints["ready"] + hints["suppressed"] != hints["hints"]):
+            raise ValueError("handoff_hint_review_invalid")
+    elif set(hints) != {"state"} or hints["state"] not in {"BLOCKED", "NOT_RUN"}:
+        raise ValueError("handoff_hint_review_invalid")
+    if readback == "READY" and (workload["evidence_gap"] or hints["state"] != "READY"):
+        raise ValueError("handoff_preparation_conflict")
+    return {"review_workload": workload, "website_hint_review": hints,
+            "technical_evidence_source": "OpportunityAudits",
+            "activity_evidence_source": "WebsiteEvidence",
+            "website_hint_source": "NoWebsiteHints",
+            "reuse_existing_evidence": True,
+            "profile_review": "AUTHORIZED_SOURCE_REQUIRED",
+            "commercial_selection": "CONTROLLER_REQUIRED"}
+
+
 def build_receipt(event, env):
     goal = requested_goal(validate(event, event_name=env.get("GITHUB_EVENT_NAME", "")))
     run_id, sha = env.get("GITHUB_RUN_ID", ""), env.get("GITHUB_SHA", "")
@@ -35,6 +72,7 @@ def build_receipt(event, env):
     if readback not in {"", "READY", "PARTIAL"}:
         raise ValueError("handoff_private_readback_invalid")
     verified_readback = results["private_readback"] == "success" and readback in {"READY", "PARTIAL"}
+    preparation = preparation_summary(env, goal, readback) if ready and verified_readback else None
     eligible = goal in UX_GOALS
     complete_audits = (
         verified_readback and readback == "READY"
@@ -44,6 +82,7 @@ def build_receipt(event, env):
              else results["ux_booking"] == "skipped"))
     return {
         "schema": "chatgpt-continuation-v2",
+        "preparation": preparation,
         "workflow_id": "lead-run-" + run_id,
         "run_id": run_id,
         "repository_sha": sha,
