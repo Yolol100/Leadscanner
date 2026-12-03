@@ -318,7 +318,7 @@ def _verify_with_one_pass_evidence(row, *, diagnostic=None, mail_domain_check=No
     return actual
 
 
-def _single(*, hint_pool=None):
+def _single(*, hint_pool=None, remaining_count=None):
     try:
         region = os.getenv("REGION", "Nederland").strip() or "Nederland"
         words = [x.strip() for x in re.split(r"[,;]", os.getenv("KEYWORDS", "vakbedrijven"))
@@ -339,10 +339,16 @@ def _single(*, hint_pool=None):
             campaign_goal = int(goal_text)
             if not 1 <= campaign_goal <= 5000:
                 raise RuntimeError("campaign_target_invalid")
-            left = remaining(os.environ["LEAD_CAMPAIGN_SINCE_UTC"], goal=campaign_goal,
-                             **({"run_id": os.environ["GITHUB_RUN_ID"]}
-                                if os.getenv("LEAD_AUTO_TARGET") == "1"
-                                and os.getenv("GITHUB_EVENT_NAME") == "issue_comment" else {}))
+            if remaining_count is None:
+                left = remaining(os.environ["LEAD_CAMPAIGN_SINCE_UTC"], goal=campaign_goal)
+            else:
+                # The outer loop just read the private progress counter.
+                # Reuse it, while fill_verified still rechecks all suppressions.
+                if (os.getenv("LEAD_AUTO_TARGET") != "1" or
+                        type(remaining_count) is not int or
+                        not 0 <= remaining_count <= campaign_goal):
+                    raise RuntimeError("campaign_remaining_invalid")
+                left = remaining_count
             campaign_before = campaign_goal - left
             if left == 0:
                 print(json.dumps({"status": "goal_reached", "campaign_valid_total":
@@ -459,7 +465,7 @@ def main():
             if time.monotonic() - started >= MAX_AUTO_SECONDS:
                 break
             os.environ["REGION"] = AUTO_REGIONS[n % len(AUTO_REGIONS)]
-            status = _single(hint_pool=hint_pool) if hint_pool is not None else _single()
+            status = _single(hint_pool=hint_pool, remaining_count=left)
             if status == 1:  # System, credential or source-integrity failure.
                 return 1
             updated = remaining(since, goal=goal, **scope)  # Fresh private readback.
