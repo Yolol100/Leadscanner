@@ -10,7 +10,6 @@ import os
 from pathlib import Path
 import re
 import subprocess
-from urllib.parse import quote
 
 MODE = "CHECK_SPECIALISTS"
 
