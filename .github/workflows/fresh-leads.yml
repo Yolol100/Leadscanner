@@ -234,7 +234,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     concurrency:
-      group: leads-private-candidates
+      # Share the existing owner-command lock for all discovery writers.
+      group: leads-chat-command
       cancel-in-progress: false
       queue: max
     steps:
