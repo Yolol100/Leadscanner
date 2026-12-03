@@ -20,6 +20,15 @@ class PrivateUXHandoffTests(unittest.TestCase):
         self.assertIn("needs.execute.outputs.verified_batch_ready == 'true'", self.job)
         self.assertIn('contains(fromJSON(\'["100","200","300"]\')', self.job)
 
+    def test_manifest_gate_blocks_both_candidate_specialist_jobs(self):
+        seo = self.workflow.split("\n  technical-seo:", 1)[1].split("\n  ux-booking:", 1)[0]
+        ux = self.job.split("\n  private-preparation-readback:", 1)[0]
+        for job in (seo, ux):
+            self.assertIn("if: >-\n      false &&", job)
+            self.assertIn('contains(fromJSON(\'["100","200","300"]\')', job)
+        self.assertIn("RESULT_TECHNICAL_SEO: ${{ needs.technical-seo.result }}", self.workflow)
+        self.assertIn("RESULT_UX_BOOKING: ${{ needs.ux-booking.result }}", self.workflow)
+
     def test_owner_only_and_pinned_exact_sources(self):
         self.assertIn("github.event.issue.number == 1720",self.job)
         self.assertIn("github.event.comment.user.login == 'Yolol100'",self.job)
