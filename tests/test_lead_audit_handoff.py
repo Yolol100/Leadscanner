@@ -102,31 +102,52 @@ class LeadAuditHandoffTests(unittest.TestCase):
         self.assertEqual(verify_private_batch(h, e, "1234567", 500), 500)
 
 class SpecialistSchemaTests(unittest.TestCase):
-    def test_only_complete_allowed_goals_read_existing_header(self):
-        from lead_audit_handoff import AUDIT_COLUMNS, specialist_schema_ready
+    def connection(self, rows, capacity=10000, status=200):
         from unittest.mock import Mock
         conn = Mock()
-        conn.get.return_value.status_code = 200
-        conn.get.return_value.json.return_value = {"values": [list(AUDIT_COLUMNS)]}
+        metadata = {"sheets": [{"properties": {"title": "OpportunityAudits",
+            "gridProperties": {"rowCount": capacity, "columnCount": 7}}}]}
+        def get(url, **kwargs):
+            payload = metadata if "?fields=" in url else {"values": rows}
+            return Mock(status_code=status, **{"json.return_value": payload})
+        conn.get.side_effect = get
+        return conn
+
+    def test_only_complete_allowed_goals_read_existing_schema(self):
+        from lead_audit_handoff import AUDIT_COLUMNS, specialist_schema_ready
+        conn = self.connection([list(AUDIT_COLUMNS)])
         for goal in (100, 200, 300):
             self.assertTrue(specialist_schema_ready(conn, "fixture", ready=True, goal=goal))
-        self.assertEqual(conn.get.call_count, 3)
+        self.assertEqual(conn.get.call_count, 6)
         for ready, goal in ((False, 100), (True, 90), (True, 500)):
             self.assertFalse(specialist_schema_ready(conn, "fixture", ready=ready, goal=goal))
-        self.assertEqual(conn.get.call_count, 3)
+        self.assertEqual(conn.get.call_count, 6)
         conn.post.assert_not_called()
 
     def test_missing_or_changed_audit_header_fails_closed(self):
         from lead_audit_handoff import specialist_schema_ready
-        from unittest.mock import Mock
         for status, values in ((404, []), (403, []), (200, []), (200, [["wrong"]])):
-            conn = Mock()
-            conn.get.return_value.status_code = status
-            conn.get.return_value.json.return_value = {"values": values}
+            conn = self.connection(values, status=status)
             self.assertFalse(specialist_schema_ready(conn, "fixture", ready=True, goal=100))
             conn.post.assert_not_called()
         conn.get.side_effect = RuntimeError("fixture")
         self.assertFalse(specialist_schema_ready(conn, "fixture", ready=True, goal=100))
+
+    def test_capacity_reserves_two_reports_per_record(self):
+        from lead_audit_handoff import AUDIT_COLUMNS, specialist_schema_ready
+        rows = [list(AUDIT_COLUMNS)]
+        for size, expected in ((200, False), (201, True), (10001, False)):
+            conn = self.connection(rows, capacity=size)
+            self.assertEqual(specialist_schema_ready(conn, "fixture", ready=True, goal=100), expected)
+            conn.post.assert_not_called()
+
+    def test_duplicate_or_malformed_existing_evidence_blocks(self):
+        from lead_audit_handoff import AUDIT_COLUMNS, specialist_schema_ready
+        row = ["1", "fixture", "hash", "seo-technical-v1", "date", "NOT_RUN", "{}"]
+        for rows in ([list(AUDIT_COLUMNS), row, row], [list(AUDIT_COLUMNS), ["bad"]]):
+            conn = self.connection(rows)
+            self.assertFalse(specialist_schema_ready(conn, "fixture", ready=True, goal=100))
+            conn.post.assert_not_called()
 
 
 class FinalizationTests(unittest.TestCase):

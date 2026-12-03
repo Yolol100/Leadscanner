@@ -1,44 +1,13 @@
-name: Fresh Leads — alleen anonieme bedrijfshints
+name: Fresh Leads — alleen CI en anonieme bronproef
 on:
   push:
     branches: [main]
   pull_request:
-  workflow_dispatch:
-    inputs:
-      execution_mode:
-        description: Controleer eerst alleen het uitsluitingsregister
-        type: choice
-        required: true
-        default: preflight
-        options:
-          - preflight
-          - discover
-          - fill_100
-      region:
-        description: Plaats of regio in Nederland
-        required: true
-        default: Nederland
-        type: string
-      keywords:
-        description: Branches, komma-gescheiden
-        required: true
-        default: vakbedrijven
-        type: string
-      radius_km:
-        description: Zoekstraal in km (0.5-30)
-        default: '25'
-        required: true
-        type: string
-      limit:
-        description: Maximaal 100 kandidaten
-        default: '30'
-        required: true
-        type: string
 permissions:
   contents: read
 jobs:
   test:
-    # Push/PR validate code; only explicit manual jobs perform bounded research.
+    # CI only: all production requests use the single owner command workflow.
     if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -184,86 +153,3 @@ jobs:
               print(f'LEAD_SOURCE_SMOKE=red stage={stage}')
               raise SystemExit(1) from None
           PY
-  preflight:
-    needs: test
-    if: >-
-      always() && !cancelled() &&
-      github.event_name == 'workflow_dispatch' &&
-      needs.test.result == 'skipped' &&
-      github.ref == 'refs/heads/main' &&
-      inputs.execution_mode == 'preflight'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
-        with:
-          python-version: '3.12'
-          cache: 'pip'
-          cache-dependency-path: requirements.txt
-      - run: python3 -m pip install -r requirements.txt
-      - run: python3 -m compileall -q scripts
-      - name: Verify complete live suppression with anonymous summary
-        env:
-          PYTHONPATH: scripts
-          LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON || secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
-        run: |
-          python3 - <<'PY'
-          import sys
-          from registry_readonly import load_discovery_suppressions
-          try:
-              rows = load_discovery_suppressions()
-              if len(rows) < 2:
-                  raise RuntimeError("incomplete")
-              print("FRESH_LEADS_PREFLIGHT=green")
-          except Exception:
-              print("FRESH_LEADS_PREFLIGHT=red")
-              sys.exit(1)
-          PY
-
-  discover:
-    needs: test
-    if: >-
-      always() && !cancelled() &&
-      needs.test.result == 'skipped' &&
-      github.ref == 'refs/heads/main' &&
-      github.event_name == 'workflow_dispatch' &&
-      contains(fromJSON('["discover","fill_100"]'), inputs.execution_mode)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    concurrency:
-      # Share the existing owner-command lock for all discovery writers.
-      group: leads-chat-command
-      cancel-in-progress: false
-      queue: max
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
-        with:
-          python-version: '3.12'
-          cache: 'pip'
-          cache-dependency-path: requirements.txt
-      - run: python3 -m pip install -r requirements.txt
-      - run: python3 -m compileall -q scripts
-      - name: Discover and transfer to private Leads sheet; log counts only
-        env:
-          PYTHONPATH: scripts
-          LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON || secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
-          EXECUTION_MODE: ${{ inputs.execution_mode }}
-          REGION: ${{ inputs.region }}
-          KEYWORDS: ${{ inputs.keywords }}
-          RADIUS: ${{ inputs.radius_km }}
-          LIMIT: ${{ inputs.limit }}
-          LEAD_CAMPAIGN_SINCE_UTC: ${{ vars.LEAD_CAMPAIGN_SINCE_UTC }}
-          LEAD_CAMPAIGN_GOAL: ${{ vars.LEAD_CAMPAIGN_GOAL }}
-        run: |
-          if [ "$EXECUTION_MODE" = "fill_100" ]; then
-            python3 scripts/verified_fill.py
-          else
-            python3 scripts/trigger_request.py
-          fi
-

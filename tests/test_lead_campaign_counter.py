@@ -31,6 +31,44 @@ def evidence(name, domain, email, status):
 
 
 class CampaignCounterTests(unittest.TestCase):
+    def test_capacity_reserves_existing_rows_before_search(self):
+        from unittest.mock import Mock
+        conn = Mock()
+        conn.get.return_value.status_code = 200
+        conn.get.return_value.json.return_value = {"sheets": [
+            {"properties": {"title": name, "gridProperties": {
+                "rowCount": rows, "columnCount": cols}}}
+            for name, rows, cols in (("LeadHistory", 10000, 8),
+                                     ("WebsiteEvidence", 2200, 14),
+                                     ("Approved", 101, 9))]}
+        h, e = [None] * 1948, [None] * 971
+        campaign.require_capacity(conn, "fixture", h, e, 1000)
+        with self.assertRaisesRegex(RuntimeError, "capacity_insufficient"):
+            campaign.require_capacity(conn, "fixture", h, e, 1031)
+        with self.assertRaisesRegex(RuntimeError, "capacity_insufficient"):
+            campaign.require_capacity(conn, "fixture", [None]*9999, e, 2)
+        conn.post.assert_not_called()
+
+    def test_no_capacity_probe_for_completed_goal(self):
+        from unittest.mock import Mock
+        conn = Mock()
+        campaign.require_capacity(conn, "fixture", [], [], 0)
+        conn.get.assert_not_called()
+        conn.post.assert_not_called()
+
+    def test_progress_reuses_snapshots_for_capacity_check(self):
+        from unittest.mock import Mock
+        conn = Mock()
+        h, e = [["header"] * 8], [list(campaign.COLUMNS)]
+        with patch.object(campaign, "_read_history", return_value=h) as history_read, \
+             patch.object(campaign, "_read", return_value=e) as evidence_read, \
+             patch.object(campaign, "require_capacity") as gate:
+            self.assertEqual(campaign.remaining(SINCE, goal=100, session=conn, check_capacity=True), 100)
+            history_read.assert_called_once()
+            evidence_read.assert_called_once()
+            gate.assert_called_once_with(conn, "https://sheets.googleapis.com/v4/spreadsheets/" + campaign.SHEET_ID,
+                                         h, e, 100)
+
     def test_only_since_cutoff_with_first_party_confirmed_counts(self):
         old = history("300", "Oud", "oud.nl", "info@oud.nl",
                       "2026-11-11T12:41:59+00:00")

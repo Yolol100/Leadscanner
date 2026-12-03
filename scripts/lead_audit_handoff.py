@@ -114,15 +114,56 @@ def verify_private_batch(history, evidence, run_id, goal):
     return count
 
 
+def private_grid_capacity(conn, base, specifications):
+    """Read existing grids, never create/expand them; reject out-of-bound reads."""
+    response = conn.get(base + "?fields=sheets(properties(title,gridProperties(rowCount,columnCount)))",
+                        timeout=20)
+    if response.status_code != 200:
+        raise RuntimeError("private_grid_unavailable")
+    grids = {}
+    for item in response.json().get("sheets", []):
+        prop = item.get("properties", {})
+        title = prop.get("title")
+        if title not in specifications:
+            continue
+        if title in grids:
+            raise RuntimeError("private_grid_duplicate")
+        max_rows, columns = specifications[title]
+        grid = prop.get("gridProperties", {})
+        count = grid.get("rowCount")
+        if (type(count) is not int or not 1 <= count <= max_rows
+                or grid.get("columnCount") != columns):
+            raise RuntimeError("private_grid_incompatible")
+        grids[title] = count
+    if set(grids) != set(specifications):
+        raise RuntimeError("private_grid_missing")
+    return grids
+
+
 def specialist_schema_ready(conn, base, *, ready, goal):
-    """Read the existing audit header only; never create a sheet or modify leads."""
+    """Reserve room for both specialist reports on the existing audit schema."""
     if not ready or goal not in SPECIALIST_GOALS:
         return False
     try:
+        capacity = private_grid_capacity(conn, base, {"OpportunityAudits": (10000, 7)})
         response = conn.get(base + "/values/" +
-                            quote("OpportunityAudits!A1:G1", safe=""), timeout=20)
-        return (response.status_code == 200 and
-                response.json().get("values") == [list(AUDIT_COLUMNS)])
+                            quote("OpportunityAudits!A1:G10000", safe=""), timeout=35)
+        if response.status_code != 200:
+            return False
+        rows = response.json().get("values")
+        if (not isinstance(rows, list) or not rows or rows[0] != list(AUDIT_COLUMNS)
+                or len(rows) + 2 * goal > capacity["OpportunityAudits"]):
+            return False
+        keys = set()
+        for row in rows[1:]:
+            if (not isinstance(row, list) or len(row) != len(AUDIT_COLUMNS) or
+                    any(not isinstance(value, str) or not value for value in row)):
+                return False
+            key = (row[0], row[1], row[3])
+            if key in keys:
+                return False
+            keys.add(key)
+        return True
     except Exception:
         return False
 

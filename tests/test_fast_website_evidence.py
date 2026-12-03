@@ -669,14 +669,19 @@ class FastOfficialEvidenceTests(unittest.TestCase):
     def test_active_discovery_has_no_mailbox_transport(self):
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
-        new = (root / ".github/workflows/fresh-leads.yml").read_text()
+        ci = (root / ".github/workflows/fresh-leads.yml").read_text()
+        active = (root / ".github/workflows/leads-chat-command.yml").read_text()
+        command = (root / "scripts/leads_chat_command.py").read_text()
         self.assertFalse((root / ".github/workflows/fast-website-evidence.yml").exists())
-        self.assertNotIn("  schedule:", new)
-        self.assertIn("LEAD_CAMPAIGN_GOAL:", new)
-        self.assertIn("LEAD_CAMPAIGN_SINCE_UTC:", new)
-        self.assertNotIn("OUTREACH_MAIL_PASSWORD", new)
-        self.assertNotIn("smtp", new.lower())
-        self.assertNotIn("  auto_first_drafts:", new)
+        self.assertNotIn("  workflow_dispatch:", ci)
+        self.assertIn("LEAD_CAMPAIGN_GOAL=str(goal)", command)
+        self.assertIn("LEAD_CAMPAIGN_SINCE_UTC=created.isoformat()", command)
+        self.assertIn("github.event.comment.user.login == 'Yolol100'", active)
+        for body in (ci, active, command):
+            self.assertNotIn("  schedule:", body)
+            self.assertNotIn("OUTREACH_MAIL_PASSWORD", body)
+            self.assertNotIn("smtp", body.lower())
+            self.assertNotIn("  auto_first_drafts:", body)
 
     def test_cache_retention_preserves_review450_and_current_batch(self):
         old = verified(checked_at="2025-01-01T00:00:00+00:00")

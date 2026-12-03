@@ -50,6 +50,10 @@ EXTRA_VERIFIED = {
     "VERIFIED_EXTRA_50_ALT": "Extra vervolg",
 }
 REQUIRES_ID = frozenset({"EVIDENCE", "HINTS_10", "HINTS_30", "HINTS_50", "HINTS_100", "VERIFIED_100"}) | REVIEW_MODES | REGIONAL_VERIFIED.keys() | EXTRA_VERIFIED.keys()
+# Legacy discovery syntax remains parseable for historical idempotency checks.
+# Only exact-goal requests may start new discovery through the production entrypoint.
+RETIRED_SEARCH_MODES = frozenset({"HINTS_10", "HINTS_30", "HINTS_50", "HINTS_100",
+                                  "VERIFIED_100"}) | REGIONAL_VERIFIED.keys() | EXTRA_VERIFIED.keys()
 REQUEST_RE = re.compile(r"r-[0-9a-f]{32}\Z")
 MAX_COMMENT_PAGES = 20
 MODES = frozenset({
@@ -249,6 +253,9 @@ def main() -> int:
     try:
         event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text("utf-8"))
         mode = validate(event, event_name=os.environ.get("GITHUB_EVENT_NAME", ""))
+        if mode in RETIRED_SEARCH_MODES:
+            print("LEADS_CHAT_COMMAND=blocked retired_search_mode_use_exact_goal")
+            return 1
         if mode in REQUIRES_ID or requested_goal(mode) is not None:
             raw_attempt = os.getenv("GITHUB_RUN_ATTEMPT", "1")
             if not raw_attempt.isdigit() or int(raw_attempt) < 1:
