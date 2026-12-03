@@ -97,7 +97,9 @@ class CampaignCounterTests(unittest.TestCase):
         import os
         import verified_fill as vf
         visited = []
-        def simulate_batch():
+        def simulate_batch(*, hint_pool, remaining_count):
+            self.assertIsNone(hint_pool)
+            self.assertIn(remaining_count, (450, 250, 100))
             visited.append(os.environ["REGION"])
             return 2
         with patch.dict(os.environ, {"LEAD_AUTO_TARGET": "1",
