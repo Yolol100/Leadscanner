@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout, redirect_stderr
 from datetime import datetime, timezone
 from io import StringIO
+import hashlib
 import json
 import os
 import re
@@ -39,11 +40,39 @@ EXTRA_REGION_SETS = {
 }
 
 
+class RunScanMemo:
+    """Bounded in-memory reuse for one owner request; never persistent suppression."""
+
+    def __init__(self):
+        self.sources = {}
+        self.rejected = {}
+
+    def source(self, key, capture_hints):
+        value = self.sources.get(key)
+        return value if value is not None and (
+            not capture_hints or "website_not_listed" in value) else None
+
+    def remember_source(self, key, result):
+        # 12 national + 20 extra regions; no unbounded cache or new provider.
+        if key in self.sources or len(self.sources) < 32:
+            value = {"candidates": result["candidates"][:MAX_PER_REGION]}
+            if isinstance(result.get("website_not_listed"), list):
+                value["website_not_listed"] = result["website_not_listed"][:MAX_PER_REGION]
+            self.sources[key] = value
+
+    @staticmethod
+    def fingerprint(row):
+        # Exact source row, not just domain: distinct names and evidence may
+        # still require their own checks under the existing alternate rule.
+        return hashlib.sha256(json.dumps(row, sort_keys=True, ensure_ascii=True,
+                                        separators=(",", ":")).encode()).digest()
+
+
 def fill_verified(region, keywords, radius_km, *, target=100,
                   discoverer=discover, verifier=None, collect_evidence=False,
                   load_registry=load_discovery_suppressions,
                   max_site_checks=MAX_SITE_CHECKS, mail_domain_check=None,
-                  hint_pool=None):
+                  hint_pool=None, scan_memo=None):
     if (not isinstance(region, str) or not 2 <= len(region.strip()) <= 100
             or not isinstance(keywords, list) or not 1 <= len(keywords) <= 8
             or not 0.5 <= radius_km <= 30 or not isinstance(target, int)
@@ -72,7 +101,8 @@ def fill_verified(region, keywords, radius_km, *, target=100,
               "regions_planned": len(regions), "regions_scanned": 0,
               "regions_with_hints": 0, "site_check_budget": max_site_checks,
               "identity_mismatches": 0, "alternate_hints_eligible": 0,
-              "alternate_hints_checked": 0, "alternate_hints_approved": 0}
+              "alternate_hints_checked": 0, "alternate_hints_approved": 0,
+              "source_downloads": 0, "source_reuses": 0, "reused_rejections": 0}
     # Fixed aggregate buckets only; never publish arbitrary callback text.
     counts.update(dict.fromkeys(("prefilter_invalid", "prefilter_foreign",
                                 "prefilter_unmapped_category", "site_rejected_access",
@@ -126,26 +156,48 @@ def fill_verified(region, keywords, radius_km, *, target=100,
             # Malformed/unreachable individual websites are NOT system failures.
             return None, "site_rejected_other"
 
+    def inspect_once(row):
+        if scan_memo is None:
+            candidate, bucket = inspect_one(row)
+            return candidate, bucket, False
+        key = scan_memo.fingerprint(row)
+        if key in scan_memo.rejected:
+            return None, scan_memo.rejected[key], True
+        candidate, bucket = inspect_one(row)
+        # Never memoize approvals: each committed batch still requires fresh
+        # verification, registry exclusions and atomic readback.
+        if candidate is None and len(scan_memo.rejected) < 10000:
+            scan_memo.rejected[key] = bucket
+        return candidate, bucket, False
+
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
         for centre in regions:
             if len(approved) == target or counts["sites_checked"] >= max_site_checks:
                 break
             capture_hints = hint_pool is not None and hint_pool.needs_more
-            try:
-                scan_start = time.monotonic()
-                with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
-                    result = discoverer(
-                        region=centre, bbox=None, radius_km=radius_km,
-                        keywords=keywords, max_results=MAX_PER_REGION,
-                        require_website=True, probe_websites=False,
-                        **({"include_website_hints": True} if capture_hints else {}),
-                    )
-                discovery_seconds += time.monotonic() - scan_start
-            except Exception:
-                counts["source_errors"] += 1
-                continue
-            if not isinstance(result, dict) or not isinstance(result.get("candidates"), list):
-                raise RuntimeError("verified_fill_discovery_shape_invalid")
+            source_key = (centre, tuple(keywords), radius_km)
+            result = scan_memo.source(source_key, capture_hints) if scan_memo is not None else None
+            if result is not None:
+                counts["source_reuses"] += 1
+            else:
+                try:
+                    scan_start = time.monotonic()
+                    with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                        result = discoverer(
+                            region=centre, bbox=None, radius_km=radius_km,
+                            keywords=keywords, max_results=MAX_PER_REGION,
+                            require_website=True, probe_websites=False,
+                            **({"include_website_hints": True} if capture_hints else {}),
+                        )
+                    discovery_seconds += time.monotonic() - scan_start
+                    counts["source_downloads"] += 1
+                except Exception:
+                    counts["source_errors"] += 1
+                    continue
+                if not isinstance(result, dict) or not isinstance(result.get("candidates"), list):
+                    raise RuntimeError("verified_fill_discovery_shape_invalid")
+                if scan_memo is not None:
+                    scan_memo.remember_source(source_key, result)
             counts["regions_scanned"] += 1
             if capture_hints:
                 try:
@@ -236,16 +288,20 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                 block = possible[index:index + batch_size]
                 index += len(block)
                 verify_start = time.monotonic()
-                verified = list(executor.map(inspect_one, (check[0] for check in block)))
+                verified = list(executor.map(inspect_once, (check[0] for check in block)))
                 verification_seconds += time.monotonic() - verify_start
-                counts["sites_checked"] += len(block)
-                counts["alternate_hints_checked"] += sum(check[3] for check in block)
-                for (_, _, site_domain, is_alternate), (candidate, bucket) in zip(block, verified):
+                counts["sites_checked"] += sum(not reused for _, _, reused in verified)
+                counts["reused_rejections"] += sum(reused for _, _, reused in verified)
+                counts["alternate_hints_checked"] += sum(
+                    check[3] and not outcome[2] for check, outcome in zip(block, verified))
+                for (_, _, site_domain, is_alternate), (candidate, bucket, reused) in zip(block, verified):
                     if candidate is None:
                         counts["unverified"] += 1
-                        counts[bucket] += 1
+                        if not reused:
+                            counts[bucket] += 1
                         if bucket == "site_rejected_identity":
-                            counts["identity_mismatches"] += 1
+                            if not reused:
+                                counts["identity_mismatches"] += 1
                             if not is_alternate:
                                 alternate = alternates.pop(site_domain, None)
                                 if alternate is None:
@@ -318,7 +374,7 @@ def _verify_with_one_pass_evidence(row, *, diagnostic=None, mail_domain_check=No
     return actual
 
 
-def _single(*, hint_pool=None, remaining_count=None):
+def _single(*, hint_pool=None, remaining_count=None, scan_memo=None):
     try:
         region = os.getenv("REGION", "Nederland").strip() or "Nederland"
         words = [x.strip() for x in re.split(r"[,;]", os.getenv("KEYWORDS", "vakbedrijven"))
@@ -365,7 +421,8 @@ def _single(*, hint_pool=None, remaining_count=None):
                                    collect_evidence=True,
                                    max_site_checks=limit,
                                    mail_domain_check=mail_domain_route,
-                                   **({"hint_pool": hint_pool} if hint_pool is not None else {}))
+                                   **({"hint_pool": hint_pool} if hint_pool is not None else {}),
+                                   **({"scan_memo": scan_memo} if scan_memo is not None else {}))
             saved = 0
             extra = {"source_rows": 0, "captured_without_refetch": 0,
                      "verified_with_detail": 0, "verified_activity_only": 0,
@@ -442,6 +499,7 @@ def main():
     try:
         owner_run = os.getenv("GITHUB_EVENT_NAME") == "issue_comment"
         hint_pool = None
+        scan_memo = RunScanMemo() if owner_run else None
         if owner_run:
             from lead_audit_handoff import owner_goal, main as finalize
             from no_website_priority import HintPool
@@ -465,7 +523,8 @@ def main():
             if time.monotonic() - started >= MAX_AUTO_SECONDS:
                 break
             os.environ["REGION"] = AUTO_REGIONS[n % len(AUTO_REGIONS)]
-            status = _single(hint_pool=hint_pool, remaining_count=left)
+            status = _single(hint_pool=hint_pool, remaining_count=left,
+                             **({"scan_memo": scan_memo} if owner_run else {}))
             if status == 1:  # System, credential or source-integrity failure.
                 return 1
             updated = remaining(since, goal=goal, **scope)  # Fresh private readback.
