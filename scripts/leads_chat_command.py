@@ -18,6 +18,7 @@ OWNER = "Yolol100"
 PREFIX = "LEADS_CHAT_V1:"
 PREFIX2 = "LEADS_CHAT_V2:"
 REVIEW_MODES = frozenset(f"REVIEW_EVIDENCE_{i}" for i in range(1, 6))
+RETEST_MODE = "RETEST_SPECIALISTS_47144650987"
 REGIONAL_VERIFIED = {
     "VERIFIED_REGION_01": "Rotterdam",
     "VERIFIED_REGION_02": "Amsterdam",
@@ -49,7 +50,7 @@ EXTRA_VERIFIED = {
     "VERIFIED_EXTRA_50": "Extra opvolging",
     "VERIFIED_EXTRA_50_ALT": "Extra vervolg",
 }
-REQUIRES_ID = frozenset({"EVIDENCE", "HINTS_10", "HINTS_30", "HINTS_50", "HINTS_100", "VERIFIED_100"}) | REVIEW_MODES | REGIONAL_VERIFIED.keys() | EXTRA_VERIFIED.keys()
+REQUIRES_ID = frozenset({RETEST_MODE, "EVIDENCE", "HINTS_10", "HINTS_30", "HINTS_50", "HINTS_100", "VERIFIED_100"}) | REVIEW_MODES | REGIONAL_VERIFIED.keys() | EXTRA_VERIFIED.keys()
 # Legacy discovery syntax remains parseable for historical idempotency checks.
 # Only exact-goal requests may start new discovery through the production entrypoint.
 RETIRED_SEARCH_MODES = frozenset({"HINTS_10", "HINTS_30", "HINTS_50", "HINTS_100",
@@ -57,7 +58,7 @@ RETIRED_SEARCH_MODES = frozenset({"HINTS_10", "HINTS_30", "HINTS_50", "HINTS_100
 REQUEST_RE = re.compile(r"r-[0-9a-f]{32}\Z")
 MAX_COMMENT_PAGES = 20
 MODES = frozenset({
-    "CHECK", "CHECK_SPECIALISTS", "EVIDENCE", "HINTS_10", "HINTS_30",
+    RETEST_MODE, "CHECK", "CHECK_SPECIALISTS", "EVIDENCE", "HINTS_10", "HINTS_30",
     "HINTS_50", "HINTS_100", "VERIFIED_100",
 }) | REVIEW_MODES | REGIONAL_VERIFIED.keys() | EXTRA_VERIFIED.keys()
 
@@ -169,6 +170,10 @@ def authorize_once(event: dict, comments: list[dict], *, attempt: int = 1) -> bo
             _, previous_id = parse_command(body)
         except ValueError:
             continue
+        if mode == RETEST_MODE and (row.get("user") or {}).get("login") == OWNER:
+            previous_mode, _ = parse_command(body)
+            if previous_mode == RETEST_MODE:
+                return False
         if previous_id == request_id:
             if body == current["body"] and (row.get("user") or {}).get("login") == OWNER:
                 return False
@@ -181,6 +186,10 @@ def execute(mode: str, *, event=None) -> None:
     goal = requested_goal(mode)
     if mode not in MODES and goal is None:
         raise ValueError("mode_not_allowlisted")
+    if mode == RETEST_MODE:
+        from specialist_retest import run_for_owner
+        run_for_owner(event)
+        return
     if mode == "CHECK_SPECIALISTS":
         from specialist_canary import run_for_owner
         run_for_owner(event)
