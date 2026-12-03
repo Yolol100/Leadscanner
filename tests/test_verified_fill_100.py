@@ -234,6 +234,75 @@ class WebsiteProofTests(unittest.TestCase):
         self.assertIsNone(category({"category_hint": "software agency"}))
 
 
+class RunMemoTests(unittest.TestCase):
+    def test_source_reuse_and_rejected_hint_replay_preserve_fresh_suppression(self):
+        from verified_fill import RunScanMemo
+        from dedupe_preflight import candidate_identity
+        rows = [hint(i) for i in range(1, 5)]
+        source = Mock(return_value={"candidates": rows})
+        memo = RunScanMemo()
+        registry = Mock(side_effect=[[], [
+            {"identity": candidate_identity({"website": rows[1]["website_hint"]}),
+             "status": "sent", "row_number": 2}]])
+        verify = Mock(side_effect=lambda row: None if row == rows[0] else approved(row))
+        kwargs = dict(target=1, discoverer=source, verifier=verify,
+                      load_registry=registry, scan_memo=memo)
+        first = fill_verified("Delft", ["vakbedrijven"], 25, **kwargs)
+        second = fill_verified("Delft", ["vakbedrijven"], 25, **kwargs)
+        self.assertTrue(first["complete"])
+        self.assertTrue(second["complete"])
+        self.assertEqual(first["approved"][0]["website"], rows[1]["website_hint"])
+        self.assertEqual(second["approved"][0]["website"], rows[2]["website_hint"])
+        source.assert_called_once()
+        self.assertEqual(registry.call_count, 2)
+        self.assertEqual(first["counts"]["source_downloads"], 1)
+        self.assertEqual(second["counts"]["source_reuses"], 1)
+        self.assertEqual(second["counts"]["reused_rejections"], 1)
+        self.assertEqual(second["counts"]["sites_checked"], 1)
+        self.assertEqual([call.args[0] for call in verify.call_args_list], rows[:3])
+
+        # A new owner request starts clean; a previous rejection is not
+        # permanent history, and a now successful candidate may qualify.
+        retry = Mock(side_effect=approved)
+        third = fill_verified("Delft", ["vakbedrijven"], 25, target=1,
+                              discoverer=source, verifier=retry,
+                              load_registry=lambda: [], scan_memo=RunScanMemo())
+        self.assertTrue(third["complete"])
+        self.assertEqual(third["approved"][0]["website"], rows[0]["website_hint"])
+        self.assertEqual(source.call_count, 2)
+
+    def test_failed_source_is_not_memoized_and_changed_hint_is_distinct(self):
+        from verified_fill import RunScanMemo
+        memo = RunScanMemo()
+        source = Mock(side_effect=[RuntimeError("fixture"), {"candidates": [hint(1)]}])
+        verify = Mock(side_effect=approved)
+        kwargs = dict(target=1, discoverer=source, verifier=verify,
+                      load_registry=lambda: [], scan_memo=memo)
+        with self.assertRaises(RuntimeError):
+            fill_verified("Delft", ["vakbedrijven"], 25, **kwargs)
+        self.assertFalse(memo.sources)
+        self.assertTrue(fill_verified("Delft", ["vakbedrijven"], 25, **kwargs)["complete"])
+        self.assertEqual(source.call_count, 2)
+        original = hint(1)
+        changed = dict(original, name_hint="Other fixture")
+        self.assertNotEqual(memo.fingerprint(original), memo.fingerprint(changed))
+
+    def test_zero_remaining_site_budget_does_not_overrun_with_replayed_rejections(self):
+        from verified_fill import RunScanMemo
+        memo = RunScanMemo()
+        rows = [hint(i) for i in range(1, 5)]
+        source = Mock(return_value={"candidates": rows})
+        memo.rejected[memo.fingerprint(rows[0])] = "site_rejected_identity"
+        verify = Mock(return_value=None)
+        result = fill_verified("Delft", ["vakbedrijven"], 25, target=1,
+                               discoverer=source, verifier=verify,
+                               load_registry=lambda: [], scan_memo=memo, max_site_checks=1)
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["counts"]["sites_checked"], 1)
+        self.assertEqual(result["counts"]["reused_rejections"], 1)
+        verify.assert_called_once_with(rows[1])
+
+
 class RefillTests(unittest.TestCase):
     def test_continues_searching_until_exactly_100_not_100_hints(self):
         calls = []
