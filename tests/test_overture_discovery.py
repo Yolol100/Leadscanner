@@ -606,6 +606,7 @@ class OvertureDiscoveryTests(unittest.TestCase):
             self.feature(fid="bad", name="Malformed site bakery", category="bakery",
                          website="not-a-valid-url"),
             self.feature(fid="listed", name="Conflicting duplicate", category="bakery"),
+            self.feature(fid="bad", name="Malformed duplicate", category="bakery"),
         ]
         path = self.write_geojsonseq(entries)
         try:
