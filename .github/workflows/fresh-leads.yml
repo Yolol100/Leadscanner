@@ -180,5 +180,5 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: One anonymous access-gate control of documented zero-price Resolution API
-        run: timeout 40s python3 tests/probe_maps_resolution_access.py
+      - name: One bounded open-data API availability and identifier-field check
+        run: timeout 40s python3 tests/probe_traveltype_open_data.py
