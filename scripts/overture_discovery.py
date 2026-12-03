@@ -421,6 +421,7 @@ def read_candidates(
         raise ValueError("website_hint_collection_requires_verified_stream")
     candidates: list[dict] = []
     missing_sites = []
+    listed_ids = set()
     # Collect download diagnostics during the same JSON decode pass as the
     # candidate filter. This avoids parsing every Overture feature twice.
     feature_count = website_feature_count = 0
@@ -433,6 +434,10 @@ def read_candidates(
                 continue
             feature = json.loads(line)
             properties = feature.get("properties") or {}
+            if website_not_listed is not None and properties.get("websites") not in (None, []):
+                place_id = str(feature.get("id") or properties.get("id") or "").strip()
+                if place_id:
+                    listed_ids.add(place_id)
             if diagnostics is not None:
                 feature_count += 1
                 website_for_diagnostics = _website_hint(properties)
@@ -510,8 +515,8 @@ def read_candidates(
         })
 
     if website_not_listed is not None:
-        # Keep the normal website stream's capacity and ordering unchanged.
-        listed_ids = {row['overture_id'] for row in candidates if row['overture_id']}
+        # A conflicting listed or malformed field for the same source ID
+        # cannot be treated as missing. Keep the normal stream unchanged.
         website_not_listed.extend(_bounded_candidates(
             [row for row in missing_sites if row['overture_id'] not in listed_ids],
             max_results, True))
