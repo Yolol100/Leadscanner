@@ -93,3 +93,140 @@ def opportunity_signals(*, google="NOT_RUN", chatgpt="NOT_RUN",
         if landing == "DEFECT_CONFIRMED":
             signals.append("ADS_LANDING_PAGE_REVIEW")
     return tuple(signals)
+
+
+def _identity_text(value, limit):
+    # Conservative matching: normalize whitespace/case only; no fuzzy names,
+    # suffix stripping, address-number removal or transliteration.
+    from unicodedata import normalize
+    if (not isinstance(value, str) or not 1 <= len(value) <= limit
+            or any(ord(c) < 32 or ord(c) == 127 for c in value)):
+        raise ValueError("invalid_identity_field")
+    result = " ".join(normalize("NFC", value).lower().split())
+    if not result:
+        raise ValueError("invalid_identity_field")
+    return result
+
+
+def _website_host(value):
+    import re
+    from urllib.parse import urlsplit
+    if value is None or value == "":
+        return None
+    if (not isinstance(value, str) or len(value) > 2048
+            or any(ord(c) < 33 or ord(c) == 127 for c in value) or "\\" in value):
+        raise ValueError("invalid_website")
+    parsed = urlsplit(value)
+    if (parsed.scheme not in {"http", "https"} or not parsed.hostname
+            or parsed.username is not None or parsed.password is not None
+            or parsed.port not in (None, 80, 443)):
+        raise ValueError("invalid_website")
+    host = parsed.hostname.rstrip(".").encode("idna").decode("ascii").lower()
+    if (len(host) > 253 or not re.fullmatch(
+            r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?", host)
+            or host.endswith((".local", ".localhost", ".internal"))):
+        raise ValueError("invalid_website")
+    return host.removeprefix("www.")
+
+
+def _branch_identity(row):
+    import re
+    if not isinstance(row, dict):
+        raise ValueError("invalid_identity")
+    name = _identity_text(row.get("name"), 160)
+    locality = _identity_text(row.get("locality"), 100)
+    address = _identity_text(row.get("address"), 200)
+    postcode = _identity_text(row.get("postcode"), 12).replace(" ", "").upper()
+    country = _identity_text(row.get("country"), 2)
+    if (country != "nl" or not re.fullmatch(r"[1-9][0-9]{3}[A-Z]{2}", postcode)
+            or not re.search(r"[0-9]", address)):
+        raise ValueError("incomplete_dutch_branch")
+    return (name, locality, address, postcode, country), _website_host(row.get("website"))
+
+
+def verify_primary_lookup(platform, expected, receipt, *, identity_verified=False,
+                          suppression_checked=False, source_authorized=False, now=None):
+    """Validate independently authorized, already observed primary evidence.
+
+    Return status and a fixed reason, without copying business data or contacting
+    a provider. Expected/observed branch fields are name, locality, street address
+    including number, postcode, country (NL), optional website. No schema writes.
+    The caller (controller/SEO) must authenticate source authorization, current
+    primary-source provenance and the exact evidence reference independently.
+    A search index, a Maps hyperlink, an AI answer, a generic ChatGPT URL and an
+    owner-claim prompt are not primary business-listing evidence. A receipt is
+    not itself a grant of authorization. No provider is enabled by this function.
+    """
+    from datetime import datetime, timedelta, timezone
+    if not isinstance(platform, str) or platform not in PLATFORMS:
+        raise ValueError("unsupported_profile_evidence")
+    if any(type(flag) is not bool for flag in (
+            identity_verified, suppression_checked, source_authorized)):
+        raise ValueError("invalid_evidence_flags")
+    if not identity_verified or not suppression_checked:
+        return "NOT_RUN", "preflight_incomplete"
+    try:
+        target, target_host = _branch_identity(expected)
+    except (ValueError, UnicodeError):
+        return "NOT_RUN", "branch_identity_incomplete"
+    if receipt is None:
+        return "NOT_RUN", "lookup_not_run"
+    if not source_authorized:
+        return "UNKNOWN", "source_not_authorized"
+    if not isinstance(receipt, dict) or receipt.get("platform") != platform:
+        return "UNKNOWN", "receipt_invalid"
+    if receipt.get("source_kind") != "primary":
+        return "UNKNOWN", "not_primary_evidence"
+    if type(receipt.get("search_complete")) is not bool:
+        return "UNKNOWN", "receipt_invalid"
+    rows = receipt.get("listings")
+    if not isinstance(rows, list) or len(rows) > 5:
+        return "UNKNOWN", "receipt_invalid"
+    try:
+        _identity_text(receipt.get("reference"), 512)
+        stamp = datetime.fromisoformat(receipt["checked_at"].replace("Z", "+00:00"))
+        current = now if now is not None else datetime.now(timezone.utc)
+        if (stamp.tzinfo is None or current.tzinfo is None or stamp > current
+                or current - stamp > timedelta(hours=24)):
+            return "UNKNOWN", "stale_or_future_evidence"
+    except (KeyError, AttributeError, ValueError, TypeError, OverflowError):
+        return "UNKNOWN", "receipt_invalid"
+    exact = 0
+    ambiguous = False
+    seen = set()
+    for row in rows:
+        if not isinstance(row, dict) or row.get("page_checked") is not True:
+            ambiguous = True
+            continue
+        try:
+            ref = _identity_text(row.get("reference"), 512)
+            actual, actual_host = _branch_identity(row)
+        except (ValueError, UnicodeError):
+            ambiguous = True
+            continue
+        if ref in seen:
+            return "UNKNOWN", "duplicate_or_conflicting_listing"
+        seen.add(ref)
+        if actual == target:
+            if target_host is not None and actual_host is not None and target_host != actual_host:
+                ambiguous = True
+                continue
+            exact += 1
+        elif (actual[0] == target[0] and actual[3] == target[3]
+              and actual[1] == target[1]):
+            # Same name/postcode/city with another address is ambiguous,
+            # not a valid branch match and not evidence of absence.
+            ambiguous = True
+    if exact > 1 or ambiguous:
+        return "UNKNOWN", "ambiguous_or_conflicting_listing"
+    if exact == 1:
+        return classify_profile(platform, "listed", checked=True,
+                                source_authorized=True, exact_match=True,
+                                identity_verified=True, suppression_checked=True,
+                                page_checked=True), "exact_branch_match"
+    if receipt["search_complete"]:
+        return classify_profile(platform, "not_found", checked=True,
+                                source_authorized=True, exact_match=False,
+                                search_complete=True, identity_verified=True,
+                                suppression_checked=True), "bounded_no_match"
+    return "UNKNOWN", "search_incomplete"
