@@ -180,5 +180,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: English trade-query controls and hospitality positive control
-        run: timeout 110s python3 tests/probe_traveltype_english.py
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: requirements.txt
+      - run: python3 -m pip install -r requirements.txt
+      - name: One bounded existing Overture source-field evaluation
+        env:
+          PYTHONPATH: scripts
+        run: timeout 100s python3 tests/probe_overture_profile_references.py
