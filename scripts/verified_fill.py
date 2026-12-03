@@ -88,7 +88,7 @@ def fill_verified(region, keywords, radius_km, *, target=100,
         try:
             if verifier is not None:
                 return verifier(row), "site_rejected_other"
-            if collect_evidence:
+            if collect_evidence and mail_domain_check is not None:
                 candidate = official_verifier(row, diagnostic=reasons.append,
                                               mail_domain_check=mail_domain_check)
             else:
