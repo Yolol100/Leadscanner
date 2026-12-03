@@ -19,6 +19,7 @@ def environment(goal=10, **overrides):
             "RESULT_EXECUTE": "success", "RESULT_NO_WEBSITE_HINTS": "success",
             "RESULT_TECHNICAL_SEO": "success",
             "RESULT_UX_BOOKING": "success" if goal in (100,200,300) else "skipped",
+            "RESULT_PRIVATE_READBACK": "success", "PRIVATE_READBACK_STATE": "READY",
             **overrides}
 
 
@@ -54,6 +55,13 @@ class NativeHandoffTests(unittest.TestCase):
             self.assertEqual(result["handoff_state"], "PARTIAL")
             self.assertEqual(result["next_action"], "READBACK_AND_CONTINUE")
             self.assertFalse(result["production_acceptance"])
+
+    def test_readback_gate_and_partial_coverage(self):
+        for changes in ({"RESULT_PRIVATE_READBACK": "failure"},
+                        {"RESULT_PRIVATE_READBACK": "skipped"},
+                        {"PRIVATE_READBACK_STATE": ""}):
+            self.assertEqual(build_receipt(event(), environment(**changes))["handoff_state"], "BLOCKED")
+        self.assertEqual(build_receipt(event(), environment(PRIVATE_READBACK_STATE="PARTIAL"))["handoff_state"], "PARTIAL")
 
     def test_bad_source_wrong_owner_and_non_goal_commands_rejected(self):
         for key, value in (("GITHUB_SHA","unsafe"), ("GITHUB_RUN_ID","0"),
