@@ -37,19 +37,20 @@ class ChatCommandTests(unittest.TestCase):
         from pathlib import Path
         workflow = (Path(__file__).resolve().parents[1]
                     / ".github/workflows/leads-chat-command.yml").read_text()
-        self.assertIn("group: leads-chat-command", workflow)
+        self.assertIn("'leads-chat-command' || format('lead-ignored-{0}', github.run_id)", workflow)
         self.assertIn("cancel-in-progress: false", workflow)
         self.assertIn("queue: max", workflow)
         self.assertIn("github.event.comment.user.login == 'Yolol100'", workflow)
 
-    def test_only_exact_read_only_check_uses_light_dependencies(self):
+    def test_exact_read_only_checks_use_light_dependencies(self):
         from pathlib import Path
         workflow = (Path(__file__).resolve().parents[1]
                     / ".github/workflows/leads-chat-command.yml").read_text()
         # A V2 request, suffix, or malformed body must get all research deps.
         self.assertEqual(workflow.count(
             "CHECK_ONLY: ${{ github.event.comment.body == 'LEADS_CHAT_V1:CHECK' }}"), 1)
-        self.assertIn('if [ "$CHECK_ONLY" = "true" ]; then', workflow)
+        self.assertIn('CANARY_ONLY: ${{ github.event.comment.body == \'LEADS_CHAT_V1:CHECK_SPECIALISTS\' }}', workflow)
+        self.assertIn('if [ "$CHECK_ONLY" = "true" ] || [ "$CANARY_ONLY" = "true" ]; then', workflow)
         self.assertIn("python3 -m pip install -r requirements-evidence.txt", workflow)
         self.assertIn("else\n            python3 -m pip install -r requirements.txt", workflow)
         self.assertNotIn("contains(github.event.comment.body", workflow)
@@ -353,9 +354,21 @@ class ChatCommandTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "history_token_missing"):
                 command.list_issue_comments()
 
+    def test_main_retires_old_discovery_modes_without_history_or_execution(self):
+        for mode in sorted(command.RETIRED_SEARCH_MODES):
+            with self.subTest(mode=mode), patch.dict("os.environ", {
+                    "GITHUB_EVENT_PATH": "/fixture", "GITHUB_EVENT_NAME": "issue_comment",
+                    "GITHUB_RUN_ATTEMPT": "1"}), patch("pathlib.Path.read_text",
+                    return_value=json.dumps(versioned_event(mode))), \
+                 patch.object(command, "list_issue_comments") as history, \
+                 patch.object(command, "execute") as executor:
+                self.assertEqual(command.main(), 1)
+                history.assert_not_called()
+                executor.assert_not_called()
+
     def test_main_duplicate_and_rerun_skip_without_any_subprocess(self):
-        current = versioned_event()
-        previous = versioned_event(comment_id=100)
+        current = versioned_event("VERIFIED_GOAL_10")
+        previous = versioned_event("VERIFIED_GOAL_10", comment_id=100)
         with patch.dict("os.environ", {
                 "GITHUB_EVENT_PATH": "/no-file-reads-in-test",
                 "GITHUB_EVENT_NAME": "issue_comment",

@@ -7,6 +7,12 @@ permissions:
   contents: read
   issues: read
 
+# Serialize the full owner run, not only discovery; unrelated comments use isolated groups.
+concurrency:
+  group: ${{ github.event.issue.number == 1720 && !github.event.issue.pull_request && github.event.comment.user.login == 'Yolol100' && (startsWith(github.event.comment.body, 'LEADS_CHAT_V1:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:')) && 'leads-chat-command' || format('lead-ignored-{0}', github.run_id) }}
+  cancel-in-progress: false
+  queue: max
+
 jobs:
   execute:
     outputs:
@@ -28,12 +34,6 @@ jobs:
        startsWith(github.event.comment.body, 'LEADS_CHAT_V2:'))
     runs-on: ubuntu-24.04
     timeout-minutes: 100
-    concurrency:
-      group: leads-chat-command
-      cancel-in-progress: false
-      # Retain every distinct owner-authorized V2 request. Without queue:max,
-      # a third waiting comment supersedes the second pending request.
-      queue: max
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -48,11 +48,12 @@ jobs:
         if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS'
         with:
           python-version: '3.14.7'
-      - name: Install only needed dependencies (exact CHECK uses light preflight set)
+      - name: Install only needed dependencies (read-only checks use light evidence set)
         env:
           CHECK_ONLY: ${{ github.event.comment.body == 'LEADS_CHAT_V1:CHECK' }}
+          CANARY_ONLY: ${{ github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' }}
         run: |
-          if [ "$CHECK_ONLY" = "true" ]; then
+          if [ "$CHECK_ONLY" = "true" ] || [ "$CANARY_ONLY" = "true" ]; then
             python3 -m pip install -r requirements-evidence.txt
           else
             python3 -m pip install -r requirements.txt
@@ -64,7 +65,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Yolol100/seochecker
-          ref: 5a17eb3a623e3d183aca59bd9981b97a5f5cc9be
+          ref: 0adb3504cd6a891fc2407941820d72c90aac38ed
           path: seochecker
           persist-credentials: false
       - name: Checkout pinned UX canary code
@@ -112,10 +113,10 @@ jobs:
       !github.event.issue.pull_request &&
       github.event.comment.user.login == 'Yolol100' &&
       startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_')
-    uses: Yolol100/seochecker/.github/workflows/lead-batch-technical.yml@5a17eb3a623e3d183aca59bd9981b97a5f5cc9be
+    uses: Yolol100/seochecker/.github/workflows/lead-batch-technical.yml@0adb3504cd6a891fc2407941820d72c90aac38ed
     with:
       lead_goal: ${{ needs.execute.outputs.verified_batch_goal }}
-      source_ref: 5a17eb3a623e3d183aca59bd9981b97a5f5cc9be
+      source_ref: 0adb3504cd6a891fc2407941820d72c90aac38ed
     secrets:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
@@ -139,7 +140,7 @@ jobs:
     with:
       lead_goal: ${{ needs.execute.outputs.verified_batch_goal }}
       designchecker_ref: d1730c62b2280ab36a1ee012447960bfd6eb9bc1
-      seochecker_ref: 5a17eb3a623e3d183aca59bd9981b97a5f5cc9be
+      seochecker_ref: 0adb3504cd6a891fc2407941820d72c90aac38ed
     secrets:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}

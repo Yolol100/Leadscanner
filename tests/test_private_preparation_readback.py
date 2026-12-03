@@ -29,6 +29,25 @@ def sample(n, *, include_design=False):
 
 
 class PreparationReadbackTests(unittest.TestCase):
+    def test_end_to_end_anonymous_receipt_for_all_specialist_goals(self):
+        from test_chatgpt_followup_receipt import environment, event
+        from chatgpt_followup_receipt import build_receipt, summary_output_fields
+        for goal in (100, 200, 300):
+            h, e, a = sample(goal, include_design=True)
+            result = coverage(h, e, a, "1234567", goal)
+            self.assertEqual(result["state"], "READY")
+            hints = {"state": "READY", "hints": 0, "suppressed": 0, "ready": 0}
+            fields = summary_output_fields(result["review_workload"], hints, goal, result["state"])
+            env = environment(goal, PRIVATE_READBACK_STATE=fields.pop("state"),
+                              **{"PRIVATE_" + key.upper(): value for key, value in fields.items()})
+            receipt = build_receipt(event(goal), env)
+            self.assertEqual(receipt["verified_lead_batch"], "COMPLETE")
+            self.assertEqual(receipt["handoff_state"], "READY")
+            self.assertFalse(receipt["production_acceptance"])
+            self.assertEqual(receipt["google_profile"], "NOT_RUN")
+            self.assertEqual(receipt["chatgpt_profile"], "NOT_RUN")
+            self.assertNotIn(".invalid", json.dumps(receipt))
+
     def test_large_and_90_lead_research_runs_do_not_imply_audit_success(self):
         for goal in (90, 500):
             h, e = rows(goal)

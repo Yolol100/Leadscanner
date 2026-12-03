@@ -220,18 +220,15 @@ class FastRefillTests(unittest.TestCase):
         self.assertLessEqual(check.call_count, 8)
         self.assertLessEqual(conn.get.call_count, 3)
 
-    def test_manual_dispatch_skips_duplicate_test_install_but_keeps_ci_guard(self):
+    def test_ci_is_not_an_additional_discovery_or_install_route(self):
         doc = (Path(__file__).resolve().parents[1] /
                ".github/workflows/fresh-leads.yml").read_text()
         self.assertIn("if: github.event_name == 'push' || github.event_name == 'pull_request'", doc)
-        self.assertEqual(doc.count("needs.test.result == 'skipped'"), 2)
-        self.assertEqual(doc.count("always() && !cancelled()"), 2)
-        self.assertEqual(doc.count("python3 -m compileall -q scripts"), 3)
+        self.assertEqual(doc.count("python3 -m compileall -q scripts"), 1)
         self.assertIn("  push:", doc)
-        self.assertIn("github.event_name == 'workflow_dispatch'", doc)
-        self.assertNotIn("github.event_name == 'schedule'", doc)
-        self.assertNotIn("  schedule:", doc)
         self.assertIn("pull_request:", doc)
+        self.assertNotIn("  workflow_dispatch:", doc)
+        self.assertNotIn("  schedule:", doc)
 
     def test_parallel_simulation_reports_timing_without_external_requests(self):
         def network_latency(_row):

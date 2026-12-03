@@ -14,20 +14,24 @@ class ResearchOnlyBoundary(unittest.TestCase):
             if path.name == "fresh-leads.yml":
                 # No unattended discovery; explicit requests remain bounded.
                 self.assertNotIn("  schedule:", body)
-                self.assertIn("LEAD_CAMPAIGN_GOAL:", body)
-                self.assertIn("LEAD_CAMPAIGN_SINCE_UTC:", body)
-                self.assertIn("python3 scripts/verified_fill.py", body)
-                self.assertIn("load_discovery_suppressions", body)
+                self.assertNotIn("  workflow_dispatch:", body)
+                self.assertNotIn("python3 scripts/verified_fill.py", body)
+                self.assertNotIn("python3 scripts/trigger_request.py", body)
+                self.assertNotIn("secrets.", body)
             else:
                 self.assertNotIn("  schedule:", body)
-    def test_all_discovery_writers_share_one_queue(self):
-        for name in ("fresh-leads.yml", "leads-chat-command.yml"):
-            body = (ROOT / ".github/workflows" / name).read_text()
-            self.assertIn("group: leads-chat-command", body)
-            self.assertIn("cancel-in-progress: false", body)
-            self.assertIn("queue: max", body)
-        self.assertNotIn("group: leads-private-candidates",
-                         (ROOT / ".github/workflows/fresh-leads.yml").read_text())
+    def test_single_owner_workflow_holds_queue_through_all_jobs(self):
+        body = (ROOT / ".github/workflows/leads-chat-command.yml").read_text()
+        header, jobs = body.split("\njobs:\n", 1)
+        self.assertIn("\nconcurrency:\n", header)
+        self.assertIn("'leads-chat-command' || format('lead-ignored-{0}', github.run_id)", header)
+        self.assertIn("github.event.comment.user.login == 'Yolol100'", header)
+        self.assertIn("cancel-in-progress: false", header)
+        self.assertIn("queue: max", header)
+        self.assertNotIn("\n    concurrency:", jobs)
+        ci = (ROOT / ".github/workflows/fresh-leads.yml").read_text()
+        self.assertNotIn("  workflow_dispatch:", ci)
+        self.assertNotIn("  discover:", ci)
 
     def test_standalone_hints_remain_inactive_in_production(self):
         workflow=(ROOT/".github/workflows/leads-chat-command.yml").read_text()
@@ -44,8 +48,8 @@ class ResearchOnlyBoundary(unittest.TestCase):
         body=(ROOT/"scripts/registry_readonly.py").read_text(encoding="utf-8")
         self.assertIn("DRAFT_QUEUE_ID",body)
         self.assertIn("load_discovery_suppressions",body)
-        workflow=(ROOT/".github/workflows/fresh-leads.yml").read_text(encoding="utf-8")
-        self.assertIn("load_discovery_suppressions",workflow)
+        command=(ROOT/"scripts/leads_chat_command.py").read_text(encoding="utf-8")
+        self.assertIn("load_discovery_suppressions",command)
     def test_contact_validator_remains_not_mail_sender(self):
         from business_contacts import valid_general_email
         self.assertTrue(valid_general_email("info@voorbeeld.nl"))

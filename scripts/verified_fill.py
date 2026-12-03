@@ -511,7 +511,8 @@ def main():
             except Exception:
                 print("PRIVATE_NO_SITE_HINTS_PREFLIGHT=blocked")
         scope = {"run_id": os.environ["GITHUB_RUN_ID"]} if owner_run else {}
-        left = remaining(since, goal=goal, **scope)
+        # Reuse the progress snapshots for a conservative reservation BEFORE discovery.
+        left = remaining(since, goal=goal, **scope, **({"check_capacity": True} if owner_run else {}))
         no_progress = 0
         for n in range(MAX_AUTO_BATCHES):
             if left == 0:

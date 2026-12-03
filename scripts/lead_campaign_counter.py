@@ -27,7 +27,25 @@ def _date(value):
     return timestamp
 
 
-def verified_count(since_utc, *, session=None, run_id=None):
+def require_capacity(conn, base, history, raw, additional):
+    """Conservative reservation using the existing evidence and history bounds."""
+    from lead_audit_handoff import private_grid_capacity
+    from fast_website_evidence import MAX_RECORDS
+    if type(additional) is not int or additional < 0:
+        raise RuntimeError("lead_capacity_invalid")
+    if additional == 0:
+        return
+    grids = private_grid_capacity(conn, base, {
+        "LeadHistory": (10000, 8), "WebsiteEvidence": (2200, len(COLUMNS)),
+        "Approved": (101, 9)})
+    if (grids["Approved"] != 101
+            or len(history) + additional > grids["LeadHistory"]
+            or len(raw) + additional > grids["WebsiteEvidence"]
+            or len(raw) - 1 + additional > MAX_RECORDS):
+        raise RuntimeError("lead_capacity_insufficient")
+
+
+def verified_count(since_utc, *, session=None, run_id=None, capacity_goal=None):
     """Count only distinct, historically new and official-site-confirmed leads."""
     cutoff = _date(since_utc)
     conn = session if session is not None else authorized_writer()
@@ -75,10 +93,13 @@ def verified_count(since_utc, *, session=None, run_id=None):
             raise RuntimeError("campaign_identity_mismatch")
         if evidence["status"] in CONFIRMED:
             count += 1
+    if capacity_goal is not None:
+        require_capacity(conn, base, history, raw, max(0, capacity_goal - count))
     return count
 
 
-def remaining(since_utc, *, goal=450, session=None, run_id=None):
+def remaining(since_utc, *, goal=450, session=None, run_id=None, check_capacity=False):
     if not isinstance(goal, int) or not 1 <= goal <= 5000:
         raise ValueError("campaign_goal_invalid")
-    return max(0, goal - verified_count(since_utc, session=session, run_id=run_id))
+    return max(0, goal - verified_count(since_utc, session=session, run_id=run_id,
+                                       capacity_goal=goal if check_capacity else None))
