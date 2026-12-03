@@ -16,8 +16,8 @@
 ## Vervolg binnen dezelfde leadopdracht
 Na exacte geverifieerde owner VERIFIED_GOAL-batch:
 - NoWebsiteHints: max 25 aparte onbewezen hints uit dezelfde brondecode als de geverifieerde websitekandidaten; opslaan pas na exacte private readback. Geen tweede zoekjob. Niet-vermelde website is geen afwezigheidsbewijs; niet-lege onleesbare websitevelden zijn geen ontbrekende website. NO_WEBSITE_HINTS_25 vervalt als afzonderlijke opdracht. Hints tellen nooit als Approved.
-- technical-seo: vastgepinde Yolol100/seochecker, begrensd read-only bewijs in OpportunityAudits.
-- ux-booking: vastgepinde Yolol100/Designchecker na geslaagde SEO, alleen doelen 100/200/300; mobiel/desktop/CTA/boekingslink, geen reservering of formulier.
+- technical-seo: vastgepinde Yolol100/seochecker als uitgeschakelde releasekandidaat, uitsluitend na aparte bron- en releasevrijgave voor 100/200/300; begrensd read-only bewijs in OpportunityAudits.
+- ux-booking: vastgepinde Yolol100/Designchecker als uitgeschakelde releasekandidaat na afzonderlijke vrijgave en geslaagde SEO, alleen doelen 100/200/300; mobiel/desktop/CTA/boekingslink, geen reservering of formulier.
 - Controller/SEO/Design/QA beoordelen afzonderlijk profielen, reviews, AI-leesbaarheid en commerciële fit. Geen rangorde-, omzet- of verkoopclaim. Geen audit of score in scanner.
 Cherry Picking, Be Prepared, Liquidation Method en AI Trust Audit zijn uitsluitend labels voor deze bestaande controles, geen geverifieerde cursusinhoud.
 Geen extra netwerkaanvragen, velden of geplande hercontrole zonder bewezen noodzaak.
