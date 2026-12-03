@@ -92,6 +92,7 @@ jobs:
           from overture_discovery import bbox_from_center, discover, resolve_region_center
           from overture_discovery import read_candidates, _first_text
           from verify_official_lead import category
+          from no_website_priority import select_no_website, MAX_HINTS
 
           stage = 'pdok'
           try:
@@ -109,6 +110,7 @@ jobs:
               stage = 'places'
               bbox = bbox_from_center(location['lon'], location['lat'], 1)
               baseline = []
+              missing_site = []
               def old_hint(properties):
                   for key in ('basic_category', 'taxonomy', 'categories'):
                       text = _first_text(properties.get(key))
@@ -119,6 +121,9 @@ jobs:
               def paired_read(path, **kwargs):
                   with patch('overture_discovery._category_hint', side_effect=old_hint):
                       baseline.extend(read_candidates(path, **{**kwargs, 'diagnostics': None}))
+                  missing_site.extend(read_candidates(path, **{**kwargs,
+                      'require_website': False, 'no_website_first': True,
+                      'diagnostics': None}))
                   return read_candidates(path, **kwargs)
 
               with redirect_stdout(StringIO()), redirect_stderr(StringIO()), patch(
@@ -151,6 +156,19 @@ jobs:
                   raise ValueError('unexpected aggregate discovery counts')
               print(f'OVERTURE_PLACES_SMOKE=green features={features} '
                     f'with_website={with_website}')
+              # Same downloaded source, separate read-only hint path. No private
+              # register is consulted; these are source observations, not leads.
+              stage = 'no_website_source'
+              hints_only = select_no_website(missing_site, [], limit=MAX_HINTS)
+              if (not 0 < len(hints_only) <= MAX_HINTS
+                      or len({r[0] for r in hints_only}) != len(hints_only)):
+                  raise ValueError('no website source hints unavailable or duplicated')
+              missing_ids = {r['overture_id'] for r in missing_site
+                             if not r.get('website_hint')}
+              if any(r[0] not in missing_ids for r in hints_only):
+                  raise ValueError('source hint contains a listed website')
+              print(f'OVERTURE_NO_WEBSITE_SOURCE_SMOKE=green hints={len(hints_only)} '
+                    'verified=0 website_checks=0 register_writes=0')
               for cap in (50, 250):
                   hints = candidates[:cap]
                   names_by_domain = defaultdict(set)
