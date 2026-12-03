@@ -75,6 +75,8 @@ class Client:
         self.session = None
         self.version = None
         self.request_id = 0
+        self.path = PATH
+        self.tool = "web_search_exa"
 
     def call(self, method, params, *, notification=False):
         self.request_id += 1
@@ -90,7 +92,7 @@ class Client:
             headers["MCP-Protocol-Version"] = self.version
         conn = http.client.HTTPSConnection(HOST, timeout=25)
         try:
-            conn.request("POST", PATH, json.dumps(payload).encode("utf-8"), headers=headers)
+            conn.request("POST", self.path, json.dumps(payload).encode("utf-8"), headers=headers)
             response = conn.getresponse()
             if response.status not in ({200, 202, 204} if notification else {200}):
                 # No retries, redirects, API keys or quota bypass.
@@ -119,7 +121,7 @@ class Client:
             raise ProbeError("unsupported_protocol")
         self.call("notifications/initialized", {}, notification=True)
         result = self.call("tools/list", {})
-        if not any(t.get("name") == "web_search_exa" for t in result.get("tools", [])):
+        if not any(t.get("name") == self.tool for t in result.get("tools", [])):
             raise ProbeError("search_tool_unavailable")
 
     def search(self, query):

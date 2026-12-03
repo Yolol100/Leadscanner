@@ -180,5 +180,5 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Three fixed public institutional search controls
-        run: timeout 150s python3 tests/probe_keyless_exa.py
+      - name: Six bounded platform-specific public institutional searches
+        run: timeout 150s python3 tests/probe_keyless_exa_targeted.py
