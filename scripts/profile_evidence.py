@@ -212,10 +212,14 @@ def verify_primary_lookup(platform, expected, receipt, *, identity_verified=Fals
                 ambiguous = True
                 continue
             exact += 1
-        elif (actual[0] == target[0] and actual[3] == target[3]
-              and actual[1] == target[1]):
-            # Same name/postcode/city with another address is ambiguous,
-            # not a valid branch match and not evidence of absence.
+        elif (
+            # A conflict in one branch field may be a stale address or typo.
+            # Do not convert near-identity into evidence of absence.
+            (actual[0] == target[0]
+             and sum(actual[i] == target[i] for i in (1, 2, 3)) >= 2)
+            or (actual[1:4] == target[1:4] and target_host is not None
+                and target_host == actual_host)
+        ):
             ambiguous = True
     if exact > 1 or ambiguous:
         return "UNKNOWN", "ambiguous_or_conflicting_listing"

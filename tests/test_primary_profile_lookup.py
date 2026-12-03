@@ -107,3 +107,25 @@ class PrimaryLookupTests(unittest.TestCase):
         result = self.verify(evidence)
         self.assertEqual(evidence, original)
         self.assertNotIn("Fixture", repr(result))
+
+    def test_single_branch_field_conflict_never_becomes_not_found(self):
+        for platform in ("google", "chatgpt"):
+            for row in (listing(address="Teststraat 2"),
+                        listing(postcode="1235 AB"), listing(locality="Utrecht"),
+                        listing(name="Renamed Fixture")):
+                with self.subTest(platform=platform, row=row):
+                    self.assertEqual(
+                        self.verify(receipt(platform, rows=[row]), platform=platform),
+                        ("UNKNOWN", "ambiguous_or_conflicting_listing"))
+                    self.assertEqual(
+                        self.verify(receipt(platform, rows=[row, listing(reference="second")]),
+                                    platform=platform)[0], "UNKNOWN")
+
+    def test_distinct_branch_is_not_confused_with_target(self):
+        other = listing(locality="Utrecht", address="Andereweg 5",
+                        postcode="1235 AB", reference="other-branch")
+        for platform in ("google", "chatgpt"):
+            self.assertEqual(self.verify(receipt(platform, rows=[other]),
+                                         platform=platform)[0], "NOT_FOUND")
+            self.assertEqual(self.verify(receipt(platform, rows=[other, listing()]),
+                                         platform=platform)[0], "FOUND")
