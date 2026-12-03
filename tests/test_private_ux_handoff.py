@@ -20,12 +20,23 @@ class PrivateUXHandoffTests(unittest.TestCase):
         self.assertIn("needs.execute.outputs.verified_batch_ready == 'true'", self.job)
         self.assertIn('contains(fromJSON(\'["100","200","300"]\')', self.job)
 
-    def test_manifest_gate_blocks_both_candidate_specialist_jobs(self):
+    def test_released_specialist_jobs_require_verified_schema_and_owner(self):
         seo = self.workflow.split("\n  technical-seo:", 1)[1].split("\n  ux-booking:", 1)[0]
         ux = self.job.split("\n  private-preparation-readback:", 1)[0]
         for job in (seo, ux):
-            self.assertIn("if: >-\n      false &&", job)
+            self.assertNotIn("false &&", job)
+            for guard in ("always() && !cancelled()", "github.run_attempt == '1'",
+                          "needs.execute.outputs.specialist_schema_ready == 'true'",
+                          "needs.execute.outputs.verified_batch_ready == 'true'",
+                          "needs.execute.result == 'success'",
+                          "github.event_name == 'issue_comment'",
+                          "github.event.issue.number == 1720",
+                          "!github.event.issue.pull_request",
+                          "github.event.comment.user.login == 'Yolol100'",
+                          "startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_')"):
+                self.assertIn(guard, job)
             self.assertIn('contains(fromJSON(\'["100","200","300"]\')', job)
+        self.assertIn("specialist_schema_ready: ${{ steps.command.outputs.specialist_schema_ready }}", self.workflow)
         self.assertIn("RESULT_TECHNICAL_SEO: ${{ needs.technical-seo.result }}", self.workflow)
         self.assertIn("RESULT_UX_BOOKING: ${{ needs.ux-booking.result }}", self.workflow)
 

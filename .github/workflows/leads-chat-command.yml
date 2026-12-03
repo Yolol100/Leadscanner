@@ -12,6 +12,7 @@ jobs:
     outputs:
       verified_batch_ready: ${{ steps.command.outputs.ready }}
       verified_batch_goal: ${{ steps.command.outputs.goal }}
+      specialist_schema_ready: ${{ steps.command.outputs.specialist_schema_ready }}
       no_website_result: ${{ steps.command.outputs.no_website_result }}
       no_website_added: ${{ steps.command.outputs.no_website_added }}
     # GitHub issue_comment workflows run from the default branch only.
@@ -96,13 +97,14 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/leads_chat_command.py
 
-  # Candidate specialist integrations: the active Leads manifest is research-only.
-  # Removing the false gate requires separate coordinated source/release approval.
+  # Separate SEO/Design owners after exact lead verification, never discovery.
+  # Owner-triggered, existing private schema only; no profile/provider activation.
   technical-seo:
     needs: execute
     if: >-
-      false &&
-      always() && needs.execute.result == 'success' &&
+      always() && !cancelled() &&
+      github.run_attempt == '1' &&
+      needs.execute.outputs.specialist_schema_ready == 'true' && needs.execute.result == 'success' &&
       needs.execute.outputs.verified_batch_ready == 'true' &&
       contains(fromJSON('["100","200","300"]'), needs.execute.outputs.verified_batch_goal) &&
       github.event_name == 'issue_comment' &&
@@ -121,8 +123,9 @@ jobs:
   ux-booking:
     needs: [execute, technical-seo]
     if: >-
-      false &&
-      always() &&
+      always() && !cancelled() &&
+      github.run_attempt == '1' &&
+      needs.execute.outputs.specialist_schema_ready == 'true' &&
       needs.execute.result == 'success' &&
       needs.technical-seo.result == 'success' &&
       needs.execute.outputs.verified_batch_ready == 'true' &&

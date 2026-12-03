@@ -101,6 +101,34 @@ class LeadAuditHandoffTests(unittest.TestCase):
         h, e = rows(500)
         self.assertEqual(verify_private_batch(h, e, "1234567", 500), 500)
 
+class SpecialistSchemaTests(unittest.TestCase):
+    def test_only_complete_allowed_goals_read_existing_header(self):
+        from lead_audit_handoff import AUDIT_COLUMNS, specialist_schema_ready
+        from unittest.mock import Mock
+        conn = Mock()
+        conn.get.return_value.status_code = 200
+        conn.get.return_value.json.return_value = {"values": [list(AUDIT_COLUMNS)]}
+        for goal in (100, 200, 300):
+            self.assertTrue(specialist_schema_ready(conn, "fixture", ready=True, goal=goal))
+        self.assertEqual(conn.get.call_count, 3)
+        for ready, goal in ((False, 100), (True, 90), (True, 500)):
+            self.assertFalse(specialist_schema_ready(conn, "fixture", ready=ready, goal=goal))
+        self.assertEqual(conn.get.call_count, 3)
+        conn.post.assert_not_called()
+
+    def test_missing_or_changed_audit_header_fails_closed(self):
+        from lead_audit_handoff import specialist_schema_ready
+        from unittest.mock import Mock
+        for status, values in ((404, []), (403, []), (200, []), (200, [["wrong"]])):
+            conn = Mock()
+            conn.get.return_value.status_code = status
+            conn.get.return_value.json.return_value = {"values": values}
+            self.assertFalse(specialist_schema_ready(conn, "fixture", ready=True, goal=100))
+            conn.post.assert_not_called()
+        conn.get.side_effect = RuntimeError("fixture")
+        self.assertFalse(specialist_schema_ready(conn, "fixture", ready=True, goal=100))
+
+
 class FinalizationTests(unittest.TestCase):
     def test_hint_append_only_after_complete_exact_readback(self):
         from lead_audit_handoff import main
