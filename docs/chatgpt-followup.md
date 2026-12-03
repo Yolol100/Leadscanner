@@ -11,6 +11,8 @@ Controller: webactueel-workflow. Gebruik het bestaande privéregister, de live P
 
 ## Voorbereiding vanuit de bestaande eindcontrole
 
+De readback geeft uitsluitend gevalideerde gehele aantallen en vaste statuswaarden door tussen jobs; geen JSON-blobs of willekeurige tekst. GitHub-secretmaskering blijft actief. Ontbrekende of inconsistente uitvoer blokkeert de receipt. Herstel een mislukte historische receipt uit bestaande gecontroleerde privé-evidence en stage-statussen; start daarvoor nooit de zoekopdracht opnieuw.
+
 De anonieme `CHATGPT_CONTINUATION` bevat één gecontroleerde werklastverdeling: bewijs ontbreekt, technisch reviewpunt, contextreview of geen technische noodzaak aangetoond. Iedere geverifieerde lead telt één keer. Dezelfde readback controleert het exacte aantal opgeslagen websitehints en de actuele historische uitsluitingen; nul hints is geldig, ontbrekend bewijs blijft PARTIAL/BLOCKED. De controller zoekt uitsluitend relevante bestaande bewijsrijen in OpportunityAudits, WebsiteEvidence en NoWebsiteHints. Geen nieuwe audit, zoekronde, register of commerciële score. Profiel- en websitezoekbewijs blijft NOT_RUN zonder toegestane bron; geen claim of verzending.
 
 ## Wat ChatGPT nog doet
