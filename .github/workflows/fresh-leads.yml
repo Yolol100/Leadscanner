@@ -180,5 +180,5 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Bounded open-data trade coverage and Wikidata identifier controls
-        run: timeout 110s python3 tests/probe_open_data_coverage.py
+      - name: English trade-query controls and hospitality positive control
+        run: timeout 110s python3 tests/probe_traveltype_english.py
