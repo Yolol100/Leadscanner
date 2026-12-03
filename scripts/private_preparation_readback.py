@@ -83,11 +83,11 @@ def _stamp(value):
     return result
 
 
-def coverage(history, evidence, audits, run_id, goal):
+def coverage(history, evidence, audits, run_id, goal, *, specialist_attempted=True):
     """Verify exact evidence association and count only actual observations."""
     if verify_private_batch(history, evidence, run_id, goal) != goal:
         raise RuntimeError("readback_batch_incomplete")
-    if goal not in SPECIALIST_GOALS:
+    if goal not in SPECIALIST_GOALS or not specialist_attempted:
         # An exact research batch is valid at every supported goal. No
         # technical/UX observation is implied by a skipped specialist job.
         return {"state": "PARTIAL", "verified": goal,
@@ -215,12 +215,14 @@ def main():
         if goal not in SPECIALIST_GOALS and specialist_results != ("skipped", "skipped"):
             raise RuntimeError("readback_specialist_scope_invalid")
         # No audit table request on a research-only run.
-        if goal in SPECIALIST_GOALS and specialist_results != ("skipped", "skipped"):
+        specialist_attempted = specialist_results != ("skipped", "skipped")
+        if goal in SPECIALIST_GOALS and specialist_attempted:
             response = conn.get(base + "/values/" + quote("OpportunityAudits!A1:G10000", safe=""), timeout=35)
             if response.status_code != 200:
                 raise RuntimeError("readback_audit_unavailable")
             audits = response.json().get("values", [])
-        receipt = coverage(history, evidence, audits, run_id, goal)
+        receipt = coverage(history, evidence, audits, run_id, goal,
+                           specialist_attempted=specialist_attempted)
         # Same existing register, same read-only credential, no new provider.
         # The optional hint step is explicitly partial if its append was uncertain.
         hint_result = os.environ.get("RESULT_NO_WEBSITE_HINTS", "")
