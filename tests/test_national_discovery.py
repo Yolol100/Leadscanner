@@ -118,16 +118,21 @@ class NationalDiscoveryTests(unittest.TestCase):
         })
         self.assertEqual(accepted, ("Nederland", "kapsalon,bouwbedrijf", "30", "25.0"))
 
-    def test_workflow_discovery_is_manual_and_preflight_guarded(self):
+    def test_single_owner_discovery_route_is_preflight_guarded(self):
         from pathlib import Path
-        workflow = (Path(__file__).resolve().parents[1] /
-                    ".github/workflows/fresh-leads.yml").read_text()
-        self.assertNotIn("LEADS_PREFLIGHT_ONLY:", workflow)
-        self.assertNotIn("LEADS_DISCOVERY_ONLY:", workflow)
-        self.assertIn("github.event_name == 'workflow_dispatch'", workflow)
-        self.assertIn("github.ref == 'refs/heads/main'", workflow)
-        self.assertIn("python3 scripts/trigger_request.py", workflow)
-        self.assertIn('FRESH_LEADS_PREFLIGHT=green', workflow)
+        root = Path(__file__).resolve().parents[1]
+        ci = (root / ".github/workflows/fresh-leads.yml").read_text()
+        workflow = (root / ".github/workflows/leads-chat-command.yml").read_text()
+        command = (root / "scripts/leads_chat_command.py").read_text()
+        for retired in ("LEADS_PREFLIGHT_ONLY:", "LEADS_DISCOVERY_ONLY:", "workflow_dispatch:",
+                        "python3 scripts/trigger_request.py"):
+            self.assertNotIn(retired, ci)
+        self.assertIn("github.event_name == 'issue_comment'", workflow)
+        self.assertIn("github.event.issue.number == 1720", workflow)
+        self.assertIn("github.event.comment.user.login == 'Yolol100'", workflow)
+        self.assertIn("load_discovery_suppressions()", command)
+        self.assertIn("authorize_once(event, list_issue_comments()", command)
+        self.assertIn("LEADS_CHAT_PREFLIGHT=green", command)
 
 
 if __name__ == "__main__":
