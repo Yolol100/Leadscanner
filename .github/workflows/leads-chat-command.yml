@@ -11,15 +11,16 @@ jobs:
   execute:
     outputs:
       verified_batch_ready: ${{ steps.handoff.outputs.ready }}
-      no_website_ready: ${{ steps.command.outputs.no_website_ready }}
       verified_batch_goal: ${{ steps.handoff.outputs.goal }}
     # GitHub issue_comment workflows run from the default branch only.
     # Never run private credential steps for PRs, third-party users or issues.
+    # Standalone website hints remain a candidate until the active source scope is released.
     if: >-
       github.event_name == 'issue_comment' &&
       github.event.issue.number == 1720 &&
       !github.event.issue.pull_request &&
       github.event.comment.user.login == 'Yolol100' &&
+      !startsWith(github.event.comment.body, 'LEADS_CHAT_V2:NO_WEBSITE_HINTS_25:') &&
       (startsWith(github.event.comment.body, 'LEADS_CHAT_V1:') ||
        startsWith(github.event.comment.body, 'LEADS_CHAT_V2:'))
     runs-on: ubuntu-24.04
@@ -71,14 +72,12 @@ jobs:
     needs: execute
     if: >-
       needs.execute.result == 'success' &&
-      (needs.execute.outputs.verified_batch_ready == 'true' ||
-       needs.execute.outputs.no_website_ready == 'true') &&
+      needs.execute.outputs.verified_batch_ready == 'true' &&
       github.event_name == 'issue_comment' &&
       github.event.issue.number == 1720 &&
       !github.event.issue.pull_request &&
       github.event.comment.user.login == 'Yolol100' &&
-      (startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_') ||
-       startsWith(github.event.comment.body, 'LEADS_CHAT_V2:NO_WEBSITE_HINTS_25:'))
+      startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_')
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     concurrency:
@@ -100,7 +99,6 @@ jobs:
         env:
           PYTHONPATH: scripts
           EXPECTED_LEAD_GOAL: ${{ needs.execute.outputs.verified_batch_goal }}
-          STANDALONE_NO_WEBSITE: ${{ needs.execute.outputs.no_website_ready }}
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
         run: python3 scripts/no_website_priority.py
@@ -115,10 +113,10 @@ jobs:
       !github.event.issue.pull_request &&
       github.event.comment.user.login == 'Yolol100' &&
       startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_')
-    uses: Yolol100/seochecker/.github/workflows/lead-batch-technical.yml@cac616c323888d509072aa9175ab28ec582f4e74
+    uses: Yolol100/seochecker/.github/workflows/lead-batch-technical.yml@5a17eb3a623e3d183aca59bd9981b97a5f5cc9be
     with:
       lead_goal: ${{ needs.execute.outputs.verified_batch_goal }}
-      source_ref: cac616c323888d509072aa9175ab28ec582f4e74
+      source_ref: 5a17eb3a623e3d183aca59bd9981b97a5f5cc9be
     secrets:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
@@ -140,7 +138,7 @@ jobs:
     with:
       lead_goal: ${{ needs.execute.outputs.verified_batch_goal }}
       designchecker_ref: 9a7255a5b9af3a7c0d9d4db9eda7b45907a79a2d
-      seochecker_ref: cac616c323888d509072aa9175ab28ec582f4e74
+      seochecker_ref: 5a17eb3a623e3d183aca59bd9981b97a5f5cc9be
     secrets:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
