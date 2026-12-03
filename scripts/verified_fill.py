@@ -58,6 +58,8 @@ class RunScanMemo:
             value = {"candidates": result["candidates"][:MAX_PER_REGION]}
             if isinstance(result.get("website_not_listed"), list):
                 value["website_not_listed"] = result["website_not_listed"][:MAX_PER_REGION]
+                value["website_reference_status"] = result.get("download_diagnostics", {}).get(
+                    "website_reference_status")
             self.sources[key] = value
 
     @staticmethod
@@ -102,7 +104,9 @@ def fill_verified(region, keywords, radius_km, *, target=100,
               "regions_with_hints": 0, "site_check_budget": max_site_checks,
               "identity_mismatches": 0, "alternate_hints_eligible": 0,
               "alternate_hints_checked": 0, "alternate_hints_approved": 0,
-              "source_downloads": 0, "source_reuses": 0, "reused_rejections": 0}
+              "source_downloads": 0, "source_reuses": 0, "reused_rejections": 0,
+              "website_reference_download_attempts": 0, "website_reference_exclusions": 0,
+              "website_reference_blocked": 0}
     # Fixed aggregate buckets only; never publish arbitrary callback text.
     counts.update(dict.fromkeys(("prefilter_invalid", "prefilter_foreign",
                                 "prefilter_unmapped_category", "site_rejected_access",
@@ -196,12 +200,25 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                     continue
                 if not isinstance(result, dict) or not isinstance(result.get("candidates"), list):
                     raise RuntimeError("verified_fill_discovery_shape_invalid")
+                if capture_hints:
+                    source_stats = result.get("download_diagnostics", {})
+                    counts["website_reference_download_attempts"] += source_stats.get(
+                        "website_reference_download_attempts", 0)
+                    counts["website_reference_exclusions"] += (
+                        source_stats.get("website_reference_current_excluded", 0) +
+                        source_stats.get("website_reference_previous_excluded", 0))
                 if scan_memo is not None:
                     scan_memo.remember_source(source_key, result)
             counts["regions_scanned"] += 1
             if capture_hints:
                 try:
-                    hint_pool.capture(result.get("website_not_listed"), registry)
+                    status = result.get("website_reference_status",
+                                        result.get("download_diagnostics", {}).get("website_reference_status"))
+                    if status != "COMPLETE":
+                        counts["website_reference_blocked"] += 1
+                        hint_pool.failed = True
+                    else:
+                        hint_pool.capture(result.get("website_not_listed"), registry)
                 except Exception:
                     hint_pool.failed = True
             hints = result["candidates"][:MAX_PER_REGION]

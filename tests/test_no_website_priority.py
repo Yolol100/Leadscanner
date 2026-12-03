@@ -97,7 +97,8 @@ class SharedHintTests(unittest.TestCase):
         pool = HintPool([list(HEADERS)])
         missing = row("New fixture painter", "no-site-1")
         discover = Mock(return_value={"candidates": [hint(1), hint(2)],
-                                     "website_not_listed": [missing]})
+                                     "website_not_listed": [missing],
+                                     "download_diagnostics": {"website_reference_status": "COMPLETE"}})
         verifier = Mock(side_effect=approved)
         result = fill_verified("Delft", ["vakbedrijven"], 25, target=2,
                                discoverer=discover, verifier=verifier,
@@ -110,6 +111,28 @@ class SharedHintTests(unittest.TestCase):
         self.assertEqual(pool.items[0][0], "no-site-1")
         self.assertEqual(verifier.call_count, 2)
         self.assertTrue(all(call.args[0].get("website_hint") for call in verifier.call_args_list))
+
+    def test_unavailable_crosscheck_blocks_only_optional_hint_branch(self):
+        from verified_fill import fill_verified
+        from no_website_priority import HintPool
+        from test_verified_fill_100 import hint, approved
+        from dedupe_preflight import candidate_identity
+        registry = [{"identity": candidate_identity({"name_hint": n}),
+                     "status": "sent", "row_number": i}
+                    for i, n in enumerate(("Old fixture A", "Old fixture B"), 2)]
+        pool = HintPool([list(HEADERS)])
+        discover = Mock(return_value={"candidates": [hint(1)],
+                                      "website_not_listed": [row("Fixture painter", "missing-1")],
+                                      "download_diagnostics": {"website_reference_status": "BLOCKED",
+                                                               "website_reference_download_attempts": 1}})
+        result = fill_verified("Delft", ["vakbedrijven"], 25, target=1,
+                               discoverer=discover, verifier=Mock(side_effect=approved),
+                               load_registry=lambda: registry, hint_pool=pool)
+        self.assertTrue(result["complete"])
+        self.assertTrue(pool.failed)
+        self.assertEqual(pool.items, [])
+        self.assertEqual(result["counts"]["website_reference_blocked"], 1)
+        self.assertEqual(result["counts"]["website_reference_download_attempts"], 1)
 
     def test_pool_cap_history_and_fresh_suppression(self):
         from no_website_priority import HintPool, SOURCE
