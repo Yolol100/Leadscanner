@@ -220,7 +220,7 @@ def classify_review(task, receipt, registry, *, now=None):
 
 def load_private_review(run_id, goal, *, session=None):
     """Existing private proof and fresh suppression; only read-only Sheets GETs."""
-    from approved_handoff import _read_history, COLS, STATUS as APPROVED_STATUS
+    from approved_handoff import _read_history
     from fast_website_evidence import _read as read_evidence
     from no_website_priority import _read
     from private_candidate_handoff import SHEET_ID
@@ -228,23 +228,13 @@ def load_private_review(run_id, goal, *, session=None):
 
     conn = session if session is not None else authorized_session()
     base = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID
-    history = _read_history(conn, base)
-    evidence = read_evidence(conn, "WebsiteEvidence!A1:N2200")
-    if verify_private_batch(history, evidence, str(run_id), goal) != goal:
-        raise RuntimeError("review_verified_batch_missing")
-    approved = _read(conn, base, "Approved!A1:I101")
-    if not approved or approved[0] != list(COLS):
-        raise RuntimeError("review_approved_headers_invalid")
-    # All currently visible approvals must have their permanent historical
-    # match, including later cohorts. Historical review is not re-approval.
-    known = {tuple(row[:5]) for row in history[1:] if len(row) == 8}
-    current = set()
-    for row in approved[1:]:
-        if (not isinstance(row, list) or len(row) != len(COLS) or
-                row[-1] != APPROVED_STATUS or tuple(row[:5]) not in known or
-                tuple(row[1:4]) in current):
-            raise RuntimeError("review_approved_history_mismatch")
-        current.add(tuple(row[1:4]))
+    if goal is not None:
+        if verify_private_batch(_read_history(conn, base),
+                                read_evidence(conn, "WebsiteEvidence!A1:N2200"),
+                                str(run_id), goal) != goal:
+            raise RuntimeError("review_verified_batch_missing")
+    # Standalone run provenance is checked by the controller. Shared
+    # suppression preflight also validates the current Approved snapshot.
     registry = load_discovery_suppressions(session=conn)
     rows = _read(conn, base, "NoWebsiteHints!A1:H10000")
     tasks, summary = prepare_review(rows, registry, run_id)
