@@ -339,7 +339,10 @@ def _single(*, hint_pool=None):
             campaign_goal = int(goal_text)
             if not 1 <= campaign_goal <= 5000:
                 raise RuntimeError("campaign_target_invalid")
-            left = remaining(os.environ["LEAD_CAMPAIGN_SINCE_UTC"], goal=campaign_goal)
+            left = remaining(os.environ["LEAD_CAMPAIGN_SINCE_UTC"], goal=campaign_goal,
+                             **({"run_id": os.environ["GITHUB_RUN_ID"]}
+                                if os.getenv("LEAD_AUTO_TARGET") == "1"
+                                and os.getenv("GITHUB_EVENT_NAME") == "issue_comment" else {}))
             campaign_before = campaign_goal - left
             if left == 0:
                 print(json.dumps({"status": "goal_reached", "campaign_valid_total":
@@ -443,7 +446,8 @@ def main():
                 hint_pool = HintPool.load()
             except Exception:
                 print("PRIVATE_NO_SITE_HINTS_PREFLIGHT=blocked")
-        left = remaining(since, goal=goal)
+        scope = {"run_id": os.environ["GITHUB_RUN_ID"]} if owner_run else {}
+        left = remaining(since, goal=goal, **scope)
         no_progress = 0
         for n in range(MAX_AUTO_BATCHES):
             if left == 0:
@@ -458,7 +462,7 @@ def main():
             status = _single(hint_pool=hint_pool) if hint_pool is not None else _single()
             if status == 1:  # System, credential or source-integrity failure.
                 return 1
-            updated = remaining(since, goal=goal)  # Fresh private readback.
+            updated = remaining(since, goal=goal, **scope)  # Fresh private readback.
             no_progress = no_progress + 1 if updated >= left else 0
             left = updated
             if no_progress >= len(AUTO_REGIONS):
