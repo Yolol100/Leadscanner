@@ -40,6 +40,72 @@ class FakeResponse:
 
 
 class WebsiteProofTests(unittest.TestCase):
+    def test_tracking_only_new_url_is_verified_clean_without_extra_requests(self):
+        site = {"name_hint":"Schildersbedrijf Amstel",
+                "website_hint":"https://voorbeeld.nl/?utm_source=fixture&gclid=synthetic",
+                "category_hint":"painter"}
+        home = ('<h1>Schildersbedrijf Amstel</h1><p>Schilderwerk 5211 AB.</p>'
+                '<a href="mailto:info@voorbeeld.nl">info@voorbeeld.nl</a>')
+        client = Mock()
+        client.get.side_effect = lambda url, **kw: (
+            FakeResponse(status=404) if url.endswith("/robots.txt") else FakeResponse(home))
+        with patch("verify_official_lead.is_public_http_url", return_value=True):
+            result = verify_official_site(site, session=client, collect_evidence=True)
+        self.assertIsNotNone(result)
+        self.assertEqual(result["website"], "https://voorbeeld.nl/")
+        self.assertEqual(result["source_url"], "https://voorbeeld.nl/")
+        self.assertEqual([x.args[0] for x in client.get.call_args_list],
+                         ["https://voorbeeld.nl/robots.txt", "https://voorbeeld.nl/"])
+        self.assertEqual(result["_captured_pages"][0][0], "https://voorbeeld.nl/")
+
+    def test_tracking_cleanup_never_rewrites_functional_or_ambiguous_queries(self):
+        from verify_official_lead import _new_verification_url
+        for query in ("id=7", "utm_source=x&id=7", "UTM_SOURCE=x",
+                      "%75tm_source=x", "utm_source=x;id=7", "utm_source",
+                      "utm_source=x&", "utm_source=x#view"):
+            with self.subTest(query=query):
+                original = "https://voorbeeld.nl/?" + query
+                self.assertEqual(_new_verification_url(original), original)
+        self.assertEqual(_new_verification_url(
+            "https://voorbeeld.nl/dienst/?utm_medium=fixture"),
+            "https://voorbeeld.nl/dienst/")
+
+    def test_cleaned_url_must_itself_pass_identity_and_robots(self):
+        site = {"name_hint":"Schildersbedrijf Amstel",
+                "website_hint":"https://voorbeeld.nl/?utm_source=fixture",
+                "category_hint":"painter"}
+        for blocked in (True, False):
+            with self.subTest(blocked=blocked):
+                client = Mock()
+                client.get.side_effect = lambda url, **kw: (
+                    FakeResponse("User-agent: *\nDisallow: /", content_type="text/plain")
+                    if blocked else FakeResponse(status=404)
+                    if url.endswith("/robots.txt") else FakeResponse("<h1>Andere Zaak</h1>"))
+                reasons = []
+                with patch("verify_official_lead.is_public_http_url", return_value=True):
+                    self.assertIsNone(verify_official_site(site, session=client,
+                        diagnostic=reasons.append))
+                self.assertEqual(reasons, ["robots_disallowed" if blocked else
+                                          "homepage_identity_unverified"])
+                self.assertEqual(client.get.call_count, 1 if blocked else 2)
+                self.assertTrue(all("?" not in x.args[0] for x in client.get.call_args_list))
+
+    def test_reverification_keeps_existing_url_and_source_identity(self):
+        site = {"name_hint":"Schildersbedrijf Amstel",
+                "website_hint":"https://voorbeeld.nl/?utm_source=fixture",
+                "category_hint":"painter"}
+        home = ('<h1>Schildersbedrijf Amstel</h1><p>Schilderwerk 5211 AB.</p>'
+                '<a href="mailto:info@voorbeeld.nl">info@voorbeeld.nl</a>')
+        client = Mock()
+        client.get.side_effect = lambda url, **kw: (
+            FakeResponse(status=404) if url.endswith("/robots.txt") else FakeResponse(home))
+        with patch("verify_official_lead.is_public_http_url", return_value=True):
+            result = verify_official_site(site, session=client,
+                expected_email="info@voorbeeld.nl", collect_evidence=True)
+        self.assertEqual(result["website"], site["website_hint"])
+        self.assertEqual(result["source_url"], site["website_hint"])
+        self.assertEqual(client.get.call_count, 2)
+
     def test_large_but_bounded_official_html_still_requires_exact_publication(self):
         # Some ordinary Dutch business pages exceed the previous 350 kB cap.
         # They still need name, actual trade, postcode and EXACT public email.

@@ -6,7 +6,7 @@ directory enrichment, guessed emails, JS execution, or website audit.
 from __future__ import annotations
 
 from html.parser import HTMLParser
-from urllib.parse import urljoin, urlsplit, unquote
+from urllib.parse import urljoin, urlsplit, urlunsplit, unquote
 from urllib.robotparser import RobotFileParser
 import re
 import unicodedata
@@ -296,6 +296,30 @@ def _with_captured_pages(payload, pages, enabled):
     return payload
 
 
+# Only these explicitly known tracking keys may be dropped before NEW verification.
+# Never rewrite historical source identities or guess a clean equivalent of a
+# functional/unknown query. The cleaned target must itself pass every gate.
+_TRACKING_KEYS = frozenset({"utm_source", "utm_medium", "utm_campaign",
+                            "utm_term", "utm_content", "utm_id",
+                            "gclid", "fbclid", "msclkid"})
+
+
+def _new_verification_url(url):
+    if not url:
+        return url
+    parsed = urlsplit(url)
+    if not parsed.query or parsed.fragment or ";" in parsed.query:
+        return url
+    # Match exact raw ASCII keys; encoded, duplicate-empty, unusual or mixed
+    # keys are not inferred to be tracking-only.
+    parts = parsed.query.split("&")
+    keys = [part.partition("=")[0] for part in parts]
+    if (any("=" not in part for part in parts) or
+            not all(key in _TRACKING_KEYS for key in keys)):
+        return url
+    return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
+
+
 def verify_official_site(row, *, session=requests, expected_email=None,
                          collect_evidence=False, diagnostic=None):
     """Return a verified official company/address, or None with safe reason.
@@ -312,6 +336,8 @@ def verify_official_site(row, *, session=requests, expected_email=None,
     from target_scope import is_blocked_place, is_foreign_country_hint
     name = str(row.get("name_hint") or "").strip()
     url = safe_hint(row.get("website_hint"))
+    if expected_email is None:
+        url = _new_verification_url(url)
     mapping = category(row)
     if is_foreign_country_hint(row.get("country_hint")):
         return reject("foreign_country_hint")
