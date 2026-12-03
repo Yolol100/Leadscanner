@@ -100,3 +100,38 @@ def opportunity_signals(*, google="NOT_RUN", chatgpt="NOT_RUN",
         if landing == "DEFECT_CONFIRMED":
             signals.append("ADS_LANDING_PAGE_REVIEW")
     return tuple(signals)
+
+
+def profile_presence(platform, observation, *, checked=False,
+                     source_authorized=False, identity_verified=False,
+                     suppression_checked=False, exact_match=False,
+                     page_checked=False, search_complete=False):
+    """Presence only, with no ownership, eligibility or commercial inference.
+
+    Caller must supply fresh, authorized primary-source evidence bound to the
+    exact business and branch. A search hit, link or AI mention is only a hint.
+    No search, storage, claim, provider activation or lead approval occurs here.
+    """
+    if platform not in PLATFORMS or observation not in {
+        "listed", "not_found", "search_hint", "ai_mention", "error", "conflict"
+    }:
+        raise ValueError("unsupported_presence_evidence")
+    if any(type(flag) is not bool for flag in (
+        checked, source_authorized, identity_verified, suppression_checked,
+        exact_match, page_checked, search_complete
+    )):
+        raise ValueError("invalid_presence_flags")
+    if not checked or not identity_verified or not suppression_checked:
+        return "NOT_RUN"
+    if not source_authorized or observation in {
+        "search_hint", "ai_mention", "error", "conflict"
+    }:
+        return "UNKNOWN"
+    if observation == "listed" and not page_checked:
+        return "UNKNOWN"
+    result = classify_profile(platform, observation, checked=True,
+                              source_authorized=True, exact_match=exact_match,
+                              search_complete=search_complete)
+    if result == "FOUND_CLAIM_UNKNOWN":
+        return "FOUND"
+    return result
