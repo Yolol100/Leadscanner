@@ -598,6 +598,28 @@ class OvertureDiscoveryTests(unittest.TestCase):
         finally:
             path.unlink(missing_ok=True)
 
+    def test_shared_website_and_missing_field_streams_one_decode(self):
+        entries = [
+            self.feature(fid="listed", name="Listed bakery", category="bakery",
+                         website="https://listed.example/"),
+            self.feature(fid="absent", name="Missing field bakery", category="bakery"),
+            self.feature(fid="bad", name="Malformed site bakery", category="bakery",
+                         website="not-a-valid-url"),
+            self.feature(fid="listed", name="Conflicting duplicate", category="bakery"),
+            self.feature(fid="bad", name="Malformed duplicate", category="bakery"),
+        ]
+        path = self.write_geojsonseq(entries)
+        try:
+            missing = []
+            with patch("overture_discovery.json.loads", wraps=json.loads) as decoder:
+                rows = read_candidates(path, keywords=["bakery"], max_results=10,
+                                       require_website=True, website_not_listed=missing)
+            self.assertEqual(decoder.call_count, len(entries))
+            self.assertEqual([x["overture_id"] for x in rows], ["listed"])
+            self.assertEqual([x["overture_id"] for x in missing], ["absent"])
+        finally:
+            path.unlink(missing_ok=True)
+
     def test_discover_does_not_run_legacy_diagnostic_second_pass(self):
         from overture_discovery import discover
         item = self.feature(fid="x", name="Fictieve Bakkerij X",

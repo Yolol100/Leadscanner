@@ -412,11 +412,16 @@ def read_candidates(
     require_website: bool,
     diagnostics: dict | None = None,
     no_website_first: bool = False,
+    website_not_listed: list | None = None,
 ) -> list[dict]:
     if not 1 <= max_results <= MAX_RESULTS:
         raise ValueError(f"max_results must be 1-{MAX_RESULTS}")
 
+    if website_not_listed is not None and not require_website:
+        raise ValueError("website_hint_collection_requires_verified_stream")
     candidates: list[dict] = []
+    missing_sites = []
+    listed_ids = set()
     # Collect download diagnostics during the same JSON decode pass as the
     # candidate filter. This avoids parsing every Overture feature twice.
     feature_count = website_feature_count = 0
@@ -429,6 +434,10 @@ def read_candidates(
                 continue
             feature = json.loads(line)
             properties = feature.get("properties") or {}
+            if website_not_listed is not None and properties.get("websites") not in (None, []):
+                place_id = str(feature.get("id") or properties.get("id") or "").strip()
+                if place_id:
+                    listed_ids.add(place_id)
             if diagnostics is not None:
                 feature_count += 1
                 website_for_diagnostics = _website_hint(properties)
@@ -450,7 +459,11 @@ def read_candidates(
             website = (website_for_diagnostics if diagnostics is not None
                        else _website_hint(properties))
             if require_website and not website:
-                continue
+                # A malformed nonempty website field is not a missing website.
+                # Do not turn parser/schema problems into commercial hints.
+                if (website_not_listed is None or
+                        properties.get("websites") not in (None, [])):
+                    continue
 
             geometry = feature.get("geometry") or {}
             coords = geometry.get("coordinates") or []
@@ -471,7 +484,8 @@ def read_candidates(
             # Reject a non-Dutch country before constructing a candidate.
             if is_foreign_country_hint(country_hint):
                 continue
-            candidates.append(
+            output = missing_sites if require_website and not website else candidates
+            output.append(
                 {
                     "overture_id": str(feature.get("id") or properties.get("id") or "").strip(),
                     "country_hint": country_hint,
@@ -500,6 +514,16 @@ def read_candidates(
             "sample_taxonomy_primary": sample_taxonomy_primary,
         })
 
+    if website_not_listed is not None:
+        # A conflicting listed or malformed field for the same source ID
+        # cannot be treated as missing. Keep the normal stream unchanged.
+        website_not_listed.extend(_bounded_candidates(
+            [row for row in missing_sites if row['overture_id'] not in listed_ids],
+            max_results, True))
+    return _bounded_candidates(candidates, max_results, no_website_first)
+
+
+def _bounded_candidates(candidates, max_results, no_website_first):
     candidates.sort(
         key=lambda item: (
             (item["website_hint"] is not None if no_website_first
@@ -669,7 +693,11 @@ def discover(
     require_website: bool,
     probe_websites: bool,
     no_website_first: bool = False,
+    include_website_hints: bool = False,
 ) -> dict:
+    if include_website_hints and not require_website:
+        raise ValueError("website_hint_collection_requires_verified_stream")
+    missing_sites = [] if include_website_hints else None
     clean_keywords = [str(value).strip() for value in keywords if str(value).strip()]
 
     if bbox:
@@ -696,6 +724,7 @@ def discover(
             require_website=require_website,
             diagnostics=download_diagnostics,
             no_website_first=no_website_first,
+            **({"website_not_listed": missing_sites} if include_website_hints else {}),
         )
         print(
             "OVERTURE_DOWNLOAD_DIAGNOSTICS "
@@ -724,6 +753,7 @@ def discover(
         "download_diagnostics": download_diagnostics,
         "candidate_count": len(candidates),
         "candidates": candidates,
+        **({"website_not_listed": missing_sites} if include_website_hints else {}),
         "privacy_and_scope": {
             "email_candidates_emitted": any(
                 item.get("discovery_email_candidates") for item in candidates

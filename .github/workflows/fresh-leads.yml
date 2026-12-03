@@ -110,7 +110,6 @@ jobs:
               stage = 'places'
               bbox = bbox_from_center(location['lon'], location['lat'], 1)
               baseline = []
-              missing_site = []
               def old_hint(properties):
                   for key in ('basic_category', 'taxonomy', 'categories'):
                       text = _first_text(properties.get(key))
@@ -120,17 +119,17 @@ jobs:
 
               def paired_read(path, **kwargs):
                   with patch('overture_discovery._category_hint', side_effect=old_hint):
-                      baseline.extend(read_candidates(path, **{**kwargs, 'diagnostics': None}))
-                  missing_site.extend(read_candidates(path, **{**kwargs,
-                      'require_website': False, 'no_website_first': True,
-                      'diagnostics': None}))
+                      baseline.extend(read_candidates(path, **{**kwargs, 'diagnostics': None,
+                                                               'website_not_listed': None}))
                   return read_candidates(path, **kwargs)
 
               with redirect_stdout(StringIO()), redirect_stderr(StringIO()), patch(
                       'overture_discovery.read_candidates', side_effect=paired_read):
                   result = discover(region=None, bbox=','.join(map(str, bbox)), radius_km=1,
                                     keywords=['vakbedrijven'], max_results=250,
-                                    require_website=True, probe_websites=False)
+                                    require_website=True, probe_websites=False,
+                                    include_website_hints=True)
+              missing_site = result['website_not_listed']
               counts = result['download_diagnostics']
               features = counts['feature_count']
               with_website = counts['website_feature_count']
@@ -235,7 +234,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     concurrency:
-      group: leads-private-candidates
+      # Share the existing owner-command lock for all discovery writers.
+      group: leads-chat-command
       cancel-in-progress: false
       queue: max
     steps:

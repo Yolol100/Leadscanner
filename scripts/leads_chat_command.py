@@ -49,12 +49,11 @@ EXTRA_VERIFIED = {
     "VERIFIED_EXTRA_50": "Extra opvolging",
     "VERIFIED_EXTRA_50_ALT": "Extra vervolg",
 }
-NO_WEBSITE_MODE = "NO_WEBSITE_HINTS_25"
-REQUIRES_ID = frozenset({NO_WEBSITE_MODE, "EVIDENCE", "HINTS_10", "HINTS_30", "HINTS_50", "HINTS_100", "VERIFIED_100"}) | REVIEW_MODES | REGIONAL_VERIFIED.keys() | EXTRA_VERIFIED.keys()
+REQUIRES_ID = frozenset({"EVIDENCE", "HINTS_10", "HINTS_30", "HINTS_50", "HINTS_100", "VERIFIED_100"}) | REVIEW_MODES | REGIONAL_VERIFIED.keys() | EXTRA_VERIFIED.keys()
 REQUEST_RE = re.compile(r"r-[0-9a-f]{32}\Z")
 MAX_COMMENT_PAGES = 20
 MODES = frozenset({
-    NO_WEBSITE_MODE, "CHECK", "EVIDENCE", "HINTS_10", "HINTS_30",
+    "CHECK", "EVIDENCE", "HINTS_10", "HINTS_30",
     "HINTS_50", "HINTS_100", "VERIFIED_100",
 }) | REVIEW_MODES | REGIONAL_VERIFIED.keys() | EXTRA_VERIFIED.keys()
 
@@ -178,15 +177,6 @@ def execute(mode: str, *, event=None) -> None:
     goal = requested_goal(mode)
     if mode not in MODES and goal is None:
         raise ValueError("mode_not_allowlisted")
-    if mode == NO_WEBSITE_MODE:
-        # Dispatch the same bounded hint job, not a second discovery engine.
-        # main() has already checked owner, exact opaque ID and first attempt.
-        if not event or validate(event) != mode or not os.getenv("GITHUB_OUTPUT"):
-            raise RuntimeError("no_website_dispatch_invalid")
-        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as stream:
-            stream.write("no_website_ready=true\n")
-        print("LEADS_CHAT_COMMAND=no_website_hints_ready")
-        return
     if mode == "CHECK":
         from registry_readonly import load_discovery_suppressions
         # CHECK must cover exactly the same historical, HMAC, LeadHistory

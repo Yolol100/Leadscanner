@@ -101,5 +101,59 @@ class LeadAuditHandoffTests(unittest.TestCase):
         h, e = rows(500)
         self.assertEqual(verify_private_batch(h, e, "1234567", 500), 500)
 
+class FinalizationTests(unittest.TestCase):
+    def test_hint_append_only_after_complete_exact_readback(self):
+        from lead_audit_handoff import main
+        from unittest.mock import Mock, patch
+        import os
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        for count, goal, hint_error, expected in (
+                (1, 2, False, "skipped"), (2, 2, False, "success"),
+                (2, 2, True, "failure")):
+            with self.subTest(count=count, goal=goal, hint_error=hint_error):
+                history, evidence = rows(count)
+                pool = Mock()
+                pool.save_after_verified_readback.return_value = 1
+                if hint_error:
+                    pool.save_after_verified_readback.side_effect = RuntimeError("fixture")
+                registry = [{"source": "LeadHistory", "first_seen_run": "1234567",
+                             "status": "verified_lead"}]
+                with TemporaryDirectory() as tmp:
+                    output = Path(tmp) / "output"
+                    with patch.dict(os.environ, {"GITHUB_RUN_ID": "1234567",
+                                                  "GITHUB_OUTPUT": str(output)}), \
+                         patch("lead_audit_handoff.owner_goal", return_value=("1234567", goal)), \
+                         patch("registry_readonly.authorized_session", return_value=Mock()), \
+                         patch("registry_readonly.load_discovery_suppressions", return_value=registry), \
+                         patch("approved_handoff._read_history", return_value=history), \
+                         patch("fast_website_evidence._read", return_value=evidence):
+                        self.assertEqual(main(pool), 0)
+                    result = output.read_text()
+                    self.assertIn("ready=" + ("true" if count == goal else "false"), result)
+                    self.assertIn("no_website_result=" + expected, result)
+                if count == goal:
+                    pool.save_after_verified_readback.assert_called_once_with("1234567", registry)
+                else:
+                    pool.save_after_verified_readback.assert_not_called()
+
+    def test_tampered_evidence_never_appends_hint(self):
+        from lead_audit_handoff import main
+        from unittest.mock import Mock, patch
+        import os
+        history, evidence = rows(1)
+        evidence[1][3] = "wrong"
+        pool = Mock()
+        with patch.dict(os.environ, {"GITHUB_RUN_ID": "1234567", "GITHUB_OUTPUT": ""}), \
+             patch("lead_audit_handoff.owner_goal", return_value=("1234567", 1)), \
+             patch("registry_readonly.authorized_session", return_value=Mock()), \
+             patch("registry_readonly.load_discovery_suppressions", return_value=[]), \
+             patch("approved_handoff._read_history", return_value=history), \
+             patch("fast_website_evidence._read", return_value=evidence):
+            self.assertEqual(main(pool), 1)
+        pool.save_after_verified_readback.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

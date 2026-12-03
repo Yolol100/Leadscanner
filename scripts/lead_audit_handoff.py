@@ -1,8 +1,7 @@
-"""Anonymous, read-only gate between verified lead research and specialist audits.
+"""Anonymous gate between verified lead research and specialist audits.
 
-This module never crawls prospects, writes Sheets, performs SEO/UX analysis,
-or exports business identities. An audit may start only after a complete private
-history/evidence readback for the exact owner-authorized GitHub run.
+No crawling or exported identities. Only the same owner-authorized run may
+append captured hints after the exact verified cohort passes private readback.
 """
 from __future__ import annotations
 
@@ -112,20 +111,25 @@ def verify_private_batch(history, evidence, run_id, goal):
     return count
 
 
-def main():
+def owner_goal():
+    from leads_chat_command import requested_goal, validate
+    event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text("utf-8"))
+    goal = requested_goal(validate(event, event_name=os.environ.get("GITHUB_EVENT_NAME")))
+    run_id = os.environ.get("GITHUB_RUN_ID", "")
+    if (goal is None or not RUN_ID.fullmatch(run_id)
+            or os.environ.get("GITHUB_RUN_ATTEMPT") != "1"):
+        raise RuntimeError("handoff_not_owner_goal_run")
+    return run_id, goal
+
+
+def main(hint_pool=None):
     try:
         from approved_handoff import _read_history
         from fast_website_evidence import _read
-        from leads_chat_command import requested_goal, validate
         from private_candidate_handoff import SHEET_ID
         from registry_readonly import authorized_session, load_discovery_suppressions
 
-        event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text("utf-8"))
-        mode = validate(event, event_name=os.environ.get("GITHUB_EVENT_NAME"))
-        goal = requested_goal(mode)
-        if (goal is None or not RUN_ID.fullmatch(os.environ.get("GITHUB_RUN_ID", ""))
-                or os.environ.get("GITHUB_RUN_ATTEMPT", "") != "1"):
-            raise RuntimeError("handoff_not_owner_goal_run")
+        run_id, goal = owner_goal()
         conn = authorized_session()
         base = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID
         history = _read_history(conn, base)
@@ -145,11 +149,26 @@ def main():
         count = verify_private_batch(history, evidence,
                                      os.environ["GITHUB_RUN_ID"], goal)
         ready = count == goal
+        hint_result = "skipped"
+        added = 0
+        if ready:
+            hint_result = "failure"
+            if hint_pool is not None:
+                try:
+                    added = hint_pool.save_after_verified_readback(run_id, all_suppressions)
+                    hint_result = "success"
+                except Exception:
+                    # Lead readback remains valid; the hint step is partial.
+                    # Never retry an uncertain private append here.
+                    pass
+        print("PRIVATE_NO_SITE_HINTS=" + hint_result + " added=" + str(added)
+              + " verified=0 extra_discovery_calls=0")
         output = os.environ.get("GITHUB_OUTPUT")
         if output:
             with open(output, "a", encoding="utf-8") as stream:
                 stream.write("ready=" + ("true" if ready else "false") + "\n")
                 stream.write("goal=" + str(goal) + "\n")
+                stream.write("no_website_result=" + hint_result + "\n")
         print("LEAD_AUDIT_HANDOFF=" + ("ready" if ready else "partial") +
               " verified=" + str(count) + " target=" + str(goal))
         return 0

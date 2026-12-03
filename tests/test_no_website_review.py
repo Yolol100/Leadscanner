@@ -142,16 +142,11 @@ class NoWebsiteReviewTests(TestCase):
             self.assertEqual(summary["ready"], 1)
             session.post.assert_not_called()
 
-    def test_standalone_hint_review_reuses_suppression_without_verified_batch(self):
-        session = Mock()
-        with patch("approved_handoff._read_history") as history, \
-             patch("registry_readonly.load_discovery_suppressions", return_value=self.reg) as suppress, \
-             patch("no_website_priority._read", return_value=[list(HEADERS), hint()]):
-            _, _, summary = load_private_review("123", session=session)
-            self.assertEqual(summary["ready"], 1)
+    def test_review_requires_existing_verified_goal(self):
+        with patch("approved_handoff._read_history") as history:
+            with self.assertRaises(TypeError):
+                load_private_review("123", session=Mock())
             history.assert_not_called()
-            suppress.assert_called_once_with(session=session)
-            session.post.assert_not_called()
 
     def test_unverified_batch_does_not_read_hints(self):
         with patch("approved_handoff._read_history", return_value=[]), \

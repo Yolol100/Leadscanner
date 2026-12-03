@@ -56,6 +56,19 @@ class CampaignCounterTests(unittest.TestCase):
             self.assertEqual(campaign.remaining(SINCE, goal=2, session=connection), 0)
         reader.assert_called_with(connection, campaign.EVIDENCE_RANGE)
 
+    def test_owner_count_excludes_other_run_even_after_cutoff(self):
+        rows = [["header"] * 8,
+                history("400", "A", "a.nl", "info@a.nl", "2026-11-11T13:00:00+00:00"),
+                history("401", "B", "b.nl", "info@b.nl", "2026-11-11T13:05:00+00:00")]
+        facts = [list(campaign.COLUMNS),
+                 evidence("A", "a.nl", "info@a.nl", "verified_with_detail"),
+                 evidence("B", "b.nl", "info@b.nl", "verified_activity_only")]
+        with patch.object(campaign, "_read_history", return_value=rows), \
+             patch.object(campaign, "_read", return_value=facts):
+            self.assertEqual(campaign.verified_count(SINCE, session=object(), run_id="401"), 1)
+            self.assertEqual(campaign.remaining(SINCE, session=object(), run_id="401", goal=2), 1)
+            self.assertEqual(campaign.verified_count(SINCE, session=object()), 2)
+
     def test_identity_mismatch_and_duplicate_evidence_fail_closed(self):
         row = history("400", "A", "a.nl", "info@a.nl", "2026-11-11T13:00:00+00:00")
         facts = evidence("A", "a.nl", "info@a.nl", "verified_with_detail")
@@ -84,7 +97,9 @@ class CampaignCounterTests(unittest.TestCase):
         import os
         import verified_fill as vf
         visited = []
-        def simulate_batch():
+        def simulate_batch(*, hint_pool, remaining_count):
+            self.assertIsNone(hint_pool)
+            self.assertIn(remaining_count, (450, 250, 100))
             visited.append(os.environ["REGION"])
             return 2
         with patch.dict(os.environ, {"LEAD_AUTO_TARGET": "1",

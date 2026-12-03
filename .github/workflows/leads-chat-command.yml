@@ -10,11 +10,12 @@ permissions:
 jobs:
   execute:
     outputs:
-      verified_batch_ready: ${{ steps.handoff.outputs.ready }}
-      verified_batch_goal: ${{ steps.handoff.outputs.goal }}
+      verified_batch_ready: ${{ steps.command.outputs.ready }}
+      verified_batch_goal: ${{ steps.command.outputs.goal }}
+      no_website_result: ${{ steps.command.outputs.no_website_result }}
     # GitHub issue_comment workflows run from the default branch only.
     # Never run private credential steps for PRs, third-party users or issues.
-    # Standalone website hints remain a candidate until the active source scope is released.
+    # Retired standalone command: only the existing verified route captures hints.
     if: >-
       github.event_name == 'issue_comment' &&
       github.event.issue.number == 1720 &&
@@ -58,53 +59,9 @@ jobs:
           LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/leads_chat_command.py
-      - name: Verify anonymized private batch handoff; no SEO, UX or external writes
-        id: handoff
-        if: startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_')
-        env:
-          PYTHONPATH: scripts
-          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
-          LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
-        run: python3 scripts/lead_audit_handoff.py
-
-
-  no-website-hints:
-    needs: execute
-    if: >-
-      needs.execute.result == 'success' &&
-      needs.execute.outputs.verified_batch_ready == 'true' &&
-      github.event_name == 'issue_comment' &&
-      github.event.issue.number == 1720 &&
-      !github.event.issue.pull_request &&
-      github.event.comment.user.login == 'Yolol100' &&
-      startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 35
-    concurrency:
-      group: private-no-website-hints
-      cancel-in-progress: false
-      queue: max
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: requirements.txt
-      - name: Install existing free discovery dependencies
-        run: python3 -m pip install -r requirements.txt
-      - name: Prioritize only unverified website-not-listed research hints privately
-        env:
-          PYTHONPATH: scripts
-          EXPECTED_LEAD_GOAL: ${{ needs.execute.outputs.verified_batch_goal }}
-          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
-          LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
-        run: python3 scripts/no_website_priority.py
 
   technical-seo:
-    needs: [execute, no-website-hints]
+    needs: execute
     if: >-
       always() && needs.execute.result == 'success' &&
       needs.execute.outputs.verified_batch_ready == 'true' &&
@@ -145,7 +102,7 @@ jobs:
 
   # Read existing evidence only; no additional website visits or sheet writes.
   private-preparation-readback:
-    needs: [execute, no-website-hints, technical-seo, ux-booking]
+    needs: [execute, technical-seo, ux-booking]
     if: >-
       always() &&
       needs.execute.result == 'success' &&
@@ -179,7 +136,7 @@ jobs:
   # Anonymous handoff only. Native ChatGPT, not this runner, researches the
   # verified private cohort after readback. Never inject lead identities.
   chatgpt-followup-handoff:
-    needs: [execute, no-website-hints, technical-seo, ux-booking, private-preparation-readback]
+    needs: [execute, technical-seo, ux-booking, private-preparation-readback]
     if: >-
       always() &&
       github.event_name == 'issue_comment' &&
@@ -200,7 +157,7 @@ jobs:
           VERIFIED_BATCH_READY: ${{ needs.execute.outputs.verified_batch_ready }}
           VERIFIED_BATCH_GOAL: ${{ needs.execute.outputs.verified_batch_goal }}
           RESULT_EXECUTE: ${{ needs.execute.result }}
-          RESULT_NO_WEBSITE_HINTS: ${{ needs.no-website-hints.result }}
+          RESULT_NO_WEBSITE_HINTS: ${{ needs.execute.outputs.no_website_result || 'skipped' }}
           RESULT_TECHNICAL_SEO: ${{ needs.technical-seo.result }}
           RESULT_UX_BOOKING: ${{ needs.ux-booking.result }}
           RESULT_PRIVATE_READBACK: ${{ needs.private-preparation-readback.result }}

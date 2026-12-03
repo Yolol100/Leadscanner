@@ -218,7 +218,7 @@ def classify_review(task, receipt, registry, *, now=None):
     return _result("UNKNOWN", "UNRESOLVED", kinds)
 
 
-def load_private_review(run_id, goal=None, *, session=None):
+def load_private_review(run_id, goal, *, session=None):
     """Existing private proof and fresh suppression; only read-only Sheets GETs."""
     from approved_handoff import _read_history
     from fast_website_evidence import _read as read_evidence
@@ -228,13 +228,11 @@ def load_private_review(run_id, goal=None, *, session=None):
 
     conn = session if session is not None else authorized_session()
     base = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID
-    if goal is not None:
-        if verify_private_batch(_read_history(conn, base),
-                                read_evidence(conn, "WebsiteEvidence!A1:N2200"),
-                                str(run_id), goal) != goal:
-            raise RuntimeError("review_verified_batch_missing")
-    # Standalone run provenance is checked by the controller. Shared
-    # suppression preflight also validates the current Approved snapshot.
+    if verify_private_batch(_read_history(conn, base),
+                            read_evidence(conn, "WebsiteEvidence!A1:N2200"),
+                            str(run_id), goal) != goal:
+        raise RuntimeError("review_verified_batch_missing")
+    # Shared preflight also validates the current Approved snapshot.
     registry = load_discovery_suppressions(session=conn)
     rows = _read(conn, base, "NoWebsiteHints!A1:H10000")
     tasks, summary = prepare_review(rows, registry, run_id)
@@ -244,7 +242,7 @@ def load_private_review(run_id, goal=None, *, session=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-id", required=True)
-    parser.add_argument("--goal", type=int, help="Exact verified goal; omit only for an authenticated standalone hint run")
+    parser.add_argument("--goal", type=int, required=True, help="Exact verified goal")
     parser.add_argument("--private-review", action="store_true",
                         help="interactive private terminal only; no persisted evidence")
     args = parser.parse_args(argv)

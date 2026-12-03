@@ -27,7 +27,7 @@ def _date(value):
     return timestamp
 
 
-def verified_count(since_utc, *, session=None):
+def verified_count(since_utc, *, session=None, run_id=None):
     """Count only distinct, historically new and official-site-confirmed leads."""
     cutoff = _date(since_utc)
     conn = session if session is not None else authorized_writer()
@@ -59,7 +59,7 @@ def verified_count(since_utc, *, session=None):
         if row[5] != "verified_lead":
             continue
         timestamp = _date(row[7])
-        if timestamp < cutoff:
+        if timestamp < cutoff or (run_id is not None and row[0] != str(run_id)):
             continue
         _, company, website, email, _, _, _, _ = row
         key = "Approved:" + _digest([company, website, email])[:24]
@@ -78,7 +78,7 @@ def verified_count(since_utc, *, session=None):
     return count
 
 
-def remaining(since_utc, *, goal=450, session=None):
+def remaining(since_utc, *, goal=450, session=None, run_id=None):
     if not isinstance(goal, int) or not 1 <= goal <= 5000:
         raise ValueError("campaign_goal_invalid")
-    return max(0, goal - verified_count(since_utc, session=session))
+    return max(0, goal - verified_count(since_utc, session=session, run_id=run_id))

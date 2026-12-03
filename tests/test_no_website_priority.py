@@ -85,44 +85,56 @@ class NoWebsitePriorityTests(unittest.TestCase):
         self.assertEqual(state["rows"][1][6],STATUS)
         self.assertNotIn("email", " ".join(HEADERS))
 
-class StandaloneHintTests(unittest.TestCase):
-    def test_standalone_reuses_bounded_source_and_refreshes_suppression(self):
-        import json
-        import tempfile
-        from pathlib import Path
-        from unittest.mock import patch
-        from no_website_priority import run
-        from leads_chat_command import NO_WEBSITE_MODE, REPO, ISSUE, OWNER
+class SharedHintTests(unittest.TestCase):
+    def test_one_source_call_preserves_verified_capacity_and_no_site_hint(self):
+        from verified_fill import fill_verified
+        from no_website_priority import HintPool
+        from test_verified_fill_100 import hint, approved
         from dedupe_preflight import candidate_identity
-        event = {"action": "created", "repository": {"full_name": REPO},
-                 "issue": {"number": ISSUE}, "comment": {"user": {"login": OWNER},
-                 "body": "LEADS_CHAT_V2:" + NO_WEBSITE_MODE + ":r-" + "a"*32}}
-        registry = [{"identity": candidate_identity({"name_hint": n}), "status": "sent", "row_number": i}
+        registry = [{"identity": candidate_identity({"name_hint": n}),
+                     "status": "sent", "row_number": i}
                     for i, n in enumerate(("Old fixture A", "Old fixture B"), 2)]
-        new = row("New fixture", "new-1")
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "event.json"
-            path.write_text(json.dumps(event))
-            env = {"GITHUB_EVENT_PATH": str(path), "GITHUB_EVENT_NAME": "issue_comment",
-                   "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "1",
-                   "STANDALONE_NO_WEBSITE": "true", "EXPECTED_LEAD_GOAL": ""}
-            with patch.dict("os.environ", env), \
-                 patch("no_website_priority._ensure_tab"), \
-                 patch("no_website_priority._read", return_value=[list(HEADERS)]), \
-                 patch("no_website_priority.store_hints", return_value=1) as store, \
-                 patch("approved_handoff._read_history") as history:
-                discover = Mock(return_value={"candidates": [new]})
-                reader = Mock(return_value=registry)
-                result = run(session=Mock(), discoverer=discover, read_registry=reader)
-                self.assertEqual(result["added"], 1)
-                self.assertEqual(discover.call_count, 4)
-                self.assertEqual(reader.call_count, 2)
-                self.assertEqual(len(store.call_args.args[-1]), 1)
-                history.assert_not_called()
-            with patch.dict("os.environ", {**env, "STANDALONE_NO_WEBSITE": ""}):
-                with self.assertRaisesRegex(RuntimeError, "owner_gate"):
-                    run(session=Mock(), discoverer=Mock(), read_registry=Mock())
+        pool = HintPool([list(HEADERS)])
+        missing = row("New fixture painter", "no-site-1")
+        discover = Mock(return_value={"candidates": [hint(1), hint(2)],
+                                     "website_not_listed": [missing]})
+        verifier = Mock(side_effect=approved)
+        result = fill_verified("Delft", ["vakbedrijven"], 25, target=2,
+                               discoverer=discover, verifier=verifier,
+                               load_registry=lambda: registry, hint_pool=pool)
+        self.assertTrue(result["complete"])
+        self.assertEqual(len(result["approved"]), 2)
+        discover.assert_called_once()
+        self.assertTrue(discover.call_args.kwargs["require_website"])
+        self.assertTrue(discover.call_args.kwargs["include_website_hints"])
+        self.assertEqual(pool.items[0][0], "no-site-1")
+        self.assertEqual(verifier.call_count, 2)
+        self.assertTrue(all(call.args[0].get("website_hint") for call in verifier.call_args_list))
 
+    def test_pool_cap_history_and_fresh_suppression(self):
+        from no_website_priority import HintPool, SOURCE
+        from dedupe_preflight import candidate_identity
+        from unittest.mock import patch
+        old = ["11", "old", "Old painter", "Breda", "schilders", SOURCE, STATUS,
+               "2026-01-01T00:00:00+00:00"]
+        registry = [{"identity": candidate_identity({"name_hint": n}),
+                     "status": "sent", "row_number": i}
+                    for i, n in enumerate(("Old fixture A", "Old fixture B"), 2)]
+        pool = HintPool([list(HEADERS), old])
+        first = row("First painter", "first")
+        first["discovery_email_candidates"] = [{"email":"info@first.invalid"}]
+        pool.capture([row("Old painter", "new-id"), first] +
+                     [row("Painter " + str(i), str(i)) for i in range(30)], registry)
+        self.assertEqual(len(pool.items), 25)
+        self.assertFalse(pool.needs_more)
+        fresh = registry + [{"identity": candidate_identity({"email":"info@first.invalid"}),
+                             "status":"optout", "row_number":4}]
+        with patch("private_candidate_handoff.authorized_writer", return_value=Mock()), \
+             patch("no_website_priority.store_hints", return_value=24) as store:
+            self.assertEqual(pool.save_after_verified_readback("123", fresh), 24)
+            self.assertEqual(len(store.call_args.args[-1]), 24)
+            self.assertNotIn("first", [x[0] for x in store.call_args.args[-1]])
+            self.assertNotIn("new-id", [x[0] for x in store.call_args.args[-1]])
 
 if __name__=="__main__":
     unittest.main()

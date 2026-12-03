@@ -1,12 +1,11 @@
-# Eén compacte vervolgworkflow (releasekandidaat)
+# Eén compacte leadworkflow (releasekandidaat)
 
 Controller: webactueel-workflow. Gebruik het bestaande privéregister, de live Project Leads-bronnen en de gepinde specialistimplementaties. Geen extra CRM, crawler, planning, provider, prijs-, verkoop- of mailengine.
 
-## Eén opdracht per zoekdoel
+## Eén normale zoekopdracht
 
-- VERIFIED_GOAL_1..1000: zoek exact gevraagde geverifieerde bedrijven; volledige historische preflight inclusief huidige Approved. Na private readback: bestaande NoWebsiteHints (max 25), SEOchecker en Designchecker (UX bij 100/200/300).
-- NO_WEBSITE_HINTS_25: kandidaat voor zelfstandige eigenaar-opdracht via dezelfde V2 issue #1720 en opaque ID; dezelfde geserialiseerde hintjob en privéregister, max 4 roterende regio's en 25 onbewezen hints, nieuwe suppressiecheck vóór append. Geen Approved, mail of nieuwe websiteverificatieclaim. Alleen na bron- en runtimevrijgave. Beide opdrachten blijven idempotent.
-- SEOchecker legt tijdens de bestaande HTML-parse technische review-acties en first-party Maps-/markup-hints vast in bestaande OpportunityAudits JSON; Designchecker levert eigen bevestigde browserissues en waarschuwingen. Geen tweede crawl of commerciële score.
+- VERIFIED_GOAL_1..1000: één eigenaar-opdracht, exact geverifieerd doel per run. Dezelfde PDOK/Overture-download levert websitekandidaten én maximaal 25 onbewezen websitehints. Volledige historische preflight vóór discovery, opnieuw uitsluiten en bestaande privé-hints pas opslaan na exacte verified readback. Geen tweede discovery-job of zelfstandige websitehint-opdracht. De bestaande technische onderhoudscommando's blijven buiten de normale route en delen dezelfde schrijfwachtrij. De verse privévoortgang wordt tussen batches één keer gelezen en hergebruikt; alle historische uitsluitingen blijven vóór websitebezoeken verplicht.
+- SEOchecker legt tijdens de bestaande HTML-parse technische review-acties en first-party Maps-/markup-hints vast in bestaande OpportunityAudits JSON; Designchecker levert eigen bevestigde browserissues en waarschuwingen. Geen extra discovery of dubbele classificatie; specialistische browser- en SEO-metingen behouden hun eigen bewijsgrenzen. Geen commerciële score.
 - De read-only private preparation gate controleert run/key/SHA/tijd/status/werkelijke payload, telt unieke evidence-tags en dekking, en geeft anonieme READY/PARTIAL/BLOCKED door. Geen nieuwe provider of leadidentiteit in GitHub-log. READY is alleen voor toepasselijk bewijs, geen verkoop- of productie-Go.
 
 ## Wat ChatGPT nog doet
@@ -17,4 +16,4 @@ Kies per bedrijf de kleinste passende dienst; interesse, budget, beslisser en co
 
 ## Vrijgave en herstel
 
-Main en actieve bronpins blijven ongewijzigd totdat exacte kandidaat-CI, bronmanifest, rechten, schema, een kleine echte read-only praktijkproef en rollback zijn gevalideerd. Bij blokkade behoud dezelfde run en rapporteer tekort; nooit opnieuw dispatchen als herstel van een onzekere write. GitHub kan native ChatGPT niet automatisch aanroepen. Geen automatische wake-up; handoff is geen achtergrondbelofte.
+Exacte kandidaat-CI, bronmanifest, rechten, schema, kleine echte praktijkproef en rollback zijn afzonderlijke releasepoorten. De normale bron- en doelgrenzen blijven gelijk; geen promotie van het zelfstandige bronvoorstel. Bij blokkade behoud dezelfde run en rapporteer tekort; nooit opnieuw dispatchen als herstel van een onzekere write. GitHub kan native ChatGPT niet automatisch aanroepen. Geen automatische wake-up; handoff is geen achtergrondbelofte.
