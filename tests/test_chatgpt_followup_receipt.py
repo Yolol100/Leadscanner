@@ -2,7 +2,7 @@
 import json
 import unittest
 
-from chatgpt_followup_receipt import build_receipt
+from chatgpt_followup_receipt import build_receipt, summary_output_fields
 
 
 def event(goal=10):
@@ -22,10 +22,12 @@ def environment(goal=10, **overrides):
             "RESULT_UX_BOOKING": "success" if eligible else "skipped",
             "RESULT_PRIVATE_READBACK": "success",
             "PRIVATE_READBACK_STATE": "READY" if eligible else "PARTIAL",
-            "PRIVATE_REVIEW_WORKLOAD": json.dumps({"evidence_gap": 0 if eligible else goal,
-                   "technical_review": goal if eligible else 0,
-                   "context_review": 0, "no_technical_need_proven": 0}),
-            "PRIVATE_HINT_REVIEW": json.dumps({"state": "READY", "hints": 0, "suppressed": 0, "ready": 0}),
+            "PRIVATE_REVIEW_EVIDENCE_GAP": str(0 if eligible else goal),
+            "PRIVATE_REVIEW_TECHNICAL_REVIEW": str(goal if eligible else 0),
+            "PRIVATE_REVIEW_CONTEXT_REVIEW": "0",
+            "PRIVATE_REVIEW_NO_TECHNICAL_NEED_PROVEN": "0",
+            "PRIVATE_HINT_STATE": "READY", "PRIVATE_HINT_HINTS": "0",
+            "PRIVATE_HINT_SUPPRESSED": "0", "PRIVATE_HINT_READY": "0",
             **overrides}
 
 
@@ -80,35 +82,65 @@ class NativeHandoffTests(unittest.TestCase):
         self.assertEqual(result["preparation"]["review_workload"]["technical_review"], 100)
         self.assertEqual(result["preparation"]["website_hint_review"]["ready"], 0)
         for changes in (
-            {"PRIVATE_REVIEW_WORKLOAD": "{}"},
-            {"PRIVATE_REVIEW_WORKLOAD": json.dumps({"evidence_gap": 0, "technical_review": 101,
-                  "context_review": 0, "no_technical_need_proven": 0})},
-            {"PRIVATE_REVIEW_WORKLOAD": json.dumps({"evidence_gap": 0, "technical_review": 100,
-                  "context_review": False, "no_technical_need_proven": 0})},
-            {"PRIVATE_HINT_REVIEW": '{"state":"READY","hints":2,"suppressed":1,"ready":2}'},
-            {"PRIVATE_HINT_REVIEW": '{"state":"READY","hints":26,"suppressed":0,"ready":26}'},
-            {"PRIVATE_HINT_REVIEW": '{"state":"READY","hints":0,"suppressed":0,"ready":0,"name":"fixture.invalid"}'},
-            {"PRIVATE_HINT_REVIEW": '{"state":"BLOCKED"}'},
+            {"PRIVATE_REVIEW_EVIDENCE_GAP": ""},
+            {"PRIVATE_REVIEW_TECHNICAL_REVIEW": "101"},
+            {"PRIVATE_REVIEW_CONTEXT_REVIEW": False},
+            {"PRIVATE_REVIEW_CONTEXT_REVIEW": "false"},
+            {"PRIVATE_REVIEW_CONTEXT_REVIEW": "0\nsecret=value"},
+            {"PRIVATE_REVIEW_CONTEXT_REVIEW": "00"},
+            {"PRIVATE_HINT_HINTS": "2", "PRIVATE_HINT_SUPPRESSED": "1", "PRIVATE_HINT_READY": "2"},
+            {"PRIVATE_HINT_HINTS": "26", "PRIVATE_HINT_READY": "26"},
+            {"PRIVATE_HINT_STATE": "fixture.invalid"},
+            {"PRIVATE_HINT_STATE": "BLOCKED"},
         ):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 build_receipt(event(100), environment(100, **changes))
         partial = build_receipt(event(100), environment(100, PRIVATE_READBACK_STATE="PARTIAL",
-                                  PRIVATE_HINT_REVIEW='{"state":"BLOCKED"}'))
+                                  PRIVATE_HINT_STATE="BLOCKED", PRIVATE_HINT_HINTS="",
+                                  PRIVATE_HINT_SUPPRESSED="", PRIVATE_HINT_READY=""))
         self.assertEqual(partial["handoff_state"], "PARTIAL")
         self.assertEqual(partial["preparation"]["website_hint_review"], {"state":"BLOCKED"})
+
+    def test_scalar_output_roundtrip_and_missing_output_fails_closed(self):
+        workload = {"evidence_gap":90, "technical_review":0, "context_review":0,
+                    "no_technical_need_proven":0}
+        hints = {"state":"READY", "hints":25, "suppressed":0, "ready":25}
+        fields = summary_output_fields(workload, hints, 90, "PARTIAL")
+        self.assertEqual(len(fields), 9)
+        self.assertTrue(all(value.isdecimal() or value in {"PARTIAL", "READY"}
+                            for value in fields.values()))
+        env = environment(90, **{"PRIVATE_" + k.upper():v for k,v in fields.items()
+                                  if k != "state"})
+        result = build_receipt(event(90), env)
+        self.assertEqual(result["verified_lead_batch"], "COMPLETE")
+        self.assertEqual(result["preparation"]["review_workload"], workload)
+        self.assertEqual(result["preparation"]["website_hint_review"], hints)
+        for key in fields:
+            if key == "state":
+                continue
+            missing = dict(env)
+            missing["PRIVATE_" + key.upper()] = ""
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                build_receipt(event(90), missing)
+        for bad in (dict(workload, unexpected="private data"),
+                    dict(workload, evidence_gap=True), dict(workload, evidence_gap=91)):
+            with self.assertRaises(ValueError):
+                summary_output_fields(bad, hints, 90, "PARTIAL")
+        with self.assertRaises(ValueError):
+            summary_output_fields(workload, dict(hints, name="private data"), 90, "PARTIAL")
 
     def test_research_only_90_and_eligible_size_without_source_release(self):
         for goal in (90, 100, 200, 300):
             env = environment(goal, RESULT_TECHNICAL_SEO="skipped", RESULT_UX_BOOKING="skipped",
                               PRIVATE_READBACK_STATE="PARTIAL",
-                              PRIVATE_REVIEW_WORKLOAD=json.dumps({"evidence_gap":goal,
-                                  "technical_review":0,"context_review":0,"no_technical_need_proven":0}))
+                              PRIVATE_REVIEW_EVIDENCE_GAP=str(goal),
+                              PRIVATE_REVIEW_TECHNICAL_REVIEW="0")
             result = build_receipt(event(goal), env)
             self.assertEqual(result["verified_lead_batch"], "COMPLETE")
             self.assertEqual(result["handoff_state"], "PARTIAL")
             self.assertEqual(result["preparation"]["technical_evidence_source"], "NOT_RUN")
-            env["PRIVATE_REVIEW_WORKLOAD"] = json.dumps({"evidence_gap":0,
-                                  "technical_review":0,"context_review":0,"no_technical_need_proven":goal})
+            env["PRIVATE_REVIEW_EVIDENCE_GAP"] = "0"
+            env["PRIVATE_REVIEW_NO_TECHNICAL_NEED_PROVEN"] = str(goal)
             with self.assertRaisesRegex(ValueError, "unperformed_audit_claim"):
                 build_receipt(event(goal), env)
         with self.assertRaises(ValueError):
