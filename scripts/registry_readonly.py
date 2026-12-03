@@ -4,7 +4,7 @@ import os
 import re
 from urllib.parse import quote
 
-from dedupe_preflight import load_registry_values, candidate_identity
+from dedupe_preflight import load_registry_values, candidate_identity, DomainOverlapIndex
 from historical_v2 import read_production_state
 
 REGISTRY_ID = "1p4vZnCdcex9zpTAV-ssebXqZcBS2TU6KfXwS-4d2iSI"
@@ -120,7 +120,7 @@ def load_discovery_snapshot(session=None, *, current_run=None):
     if not values or values[0] != LEAD_HISTORY_HEADERS:
         raise RuntimeError("lead_history_headers_invalid")
     history = []
-    names, domains, emails = set(), set(), set()
+    names, domains, emails = set(), DomainOverlapIndex(), set()
     for number, raw in enumerate(values[1:], start=2):
         if not isinstance(raw, list) or len(raw) > len(LEAD_HISTORY_HEADERS):
             raise RuntimeError("lead_history_invalid_row")
@@ -134,9 +134,8 @@ def load_discovery_snapshot(session=None, *, current_run=None):
                                        "email": email, "official_url": source})
         if not identity["domains"] or not identity["emails"] or not identity["company"]:
             raise RuntimeError("lead_history_identity_missing")
-        from dedupe_preflight import domains_match
         if (identity["company"] in names or email.casefold() in emails or
-                any(domains_match(d, known) for d in identity["domains"] for known in domains)):
+                any(domains.matches(d) for d in identity["domains"])):
             raise RuntimeError("lead_history_duplicate_identity")
         names.add(identity["company"])
         domains.update(identity["domains"])

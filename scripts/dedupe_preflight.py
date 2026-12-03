@@ -76,6 +76,38 @@ def domains_match(left: str, right: str) -> bool:
     return left == right or left.endswith("." + right) or right.endswith("." + left)
 
 
+class DomainOverlapIndex:
+    """Index the existing exact/parent/subdomain relation for validation only.
+
+    Sibling hosts remain distinct. No public suffix heuristics, URL rewriting,
+    additional normalization or changes to first-match/HMAC discovery logic.
+    """
+    def __init__(self):
+        self._exact = set()
+        self._ancestors = set()
+
+    @staticmethod
+    def _suffixes(domain):
+        yield domain
+        for i, character in enumerate(domain):
+            if character == "." and i + 1 < len(domain):
+                yield domain[i + 1:]
+
+    def matches(self, domain):
+        return bool(domain) and (
+            domain in self._ancestors or
+            any(suffix in self._exact for suffix in self._suffixes(domain)))
+
+    def add(self, domain):
+        if domain:
+            self._exact.add(domain)
+            self._ancestors.update(self._suffixes(domain))
+
+    def update(self, domains):
+        for domain in domains:
+            self.add(domain)
+
+
 def split_values(value: object) -> list[str]:
     if isinstance(value, (list, tuple, set)):
         raw = [str(item) for item in value]
