@@ -35,7 +35,8 @@ class PrivateUXHandoffTests(unittest.TestCase):
         self.assertNotIn("ahrefs",self.job.lower())
         self.assertNotIn("smtp",self.job.lower())
         self.assertNotIn("send_mail",self.job.lower())
-        self.assertIn("  no-website-hints:",self.workflow)
+        self.assertNotIn("  no-website-hints:",self.workflow)
+        self.assertIn("steps.command.outputs.no_website_result",self.workflow)
 
 if __name__=="__main__":
     unittest.main()
