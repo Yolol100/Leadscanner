@@ -7,6 +7,11 @@
 4. Candidates = hints. Alleen nieuwe bewezen leads atomair privé in Approved, WebsiteEvidence, LeadHistory; overeenkomende readback per batch. Tel uitsluitend verified_with_detail/verified_activity_only; exact doel + readback = complete, anders partial/blocked.
 5. Hergebruik alleen bestaande geverifieerde bewijsverwijzing uit eigen geautoriseerde werkstroom (identiteit, eigenaar, bron, datum, status, readback). Geen nieuwe lead of write door hergebruik; geen tweede register of fallback naar andere scope. Oude/onbewezen verwijzing is hint. Geen koopintentie/contacttoestemming afleiden.
 
+## Registerbetekenis en overdracht
+- Approved = laatste atomair opgeslagen deelbatch (maximaal 100), niet het cumulatieve zoekdoel. LeadHistory + WebsiteEvidence = duurzaam runbewijs. Tel een volledig doel uitsluitend via hun exacte run- en bewijsjoin.
+- Tijdens de huidige, geserialiseerde eigenaaropdracht: vergelijk Approved met de laatste aaneengesloten LeadHistory-deelbatch (zelfde run-ID en registratietijd). Een ontbrekende of gewijzigde rij blokkeert de vervolgroute. Historische reviews vergelijken niet met een later vervangen snapshot.
+- Gebruik per overdrachtsfase dezelfde verse suppressie-/history-readback voor verificatie en hints. Geen cache tussen jobs/runs, geen automatische reparatie of retry van een onzekere write.
+
 ## Zoekregels en meting
 - Behoud een ondersteunde Overture `basic_category`; gebruik alleen een exact ondersteunde `taxonomy.primary` als de basiscategorie onbekend is. Geen taxonomy-alternates of willekeurige hierarchy-items; brancheconflict = overslaan.
 - Eén primaire hint per domein; parent/subdomein telt als duplicaat. Alleen bij onbewezen homepage-identiteit maximaal één anders genaamde hint op exact hetzelfde domein, binnen hetzelfde budget en met volledige historische uitsluiting. Geen alternatief na robots-, HTTP-, sluitings- of e-mailproblemen.
@@ -22,7 +27,8 @@ Na exacte geverifieerde owner VERIFIED_GOAL-batch:
 Cherry Picking, Be Prepared, Liquidation Method en AI Trust Audit zijn uitsluitend labels voor deze bestaande controles, geen geverifieerde cursusinhoud.
 Geen extra netwerkaanvragen, velden of geplande hercontrole zonder bewezen noodzaak.
 
-## Google en ChatGPT Bedrijfsprofiel (releasekandidaat)
+## Google en ChatGPT Bedrijfsprofiel (uitgesteld — BLOCKED_PROVIDER)
+Automatische profielcontroles blijven NOT_RUN; [PR #1846](https://github.com/Yolol100/Leadscanner/pull/1846) is een afzonderlijk concept. Geen nieuwe bronproeven of activering zonder nieuwe expliciete eigenaaropdracht en vrijgave. Onderstaande classificatie beschrijft de bestaande offline module, geen actieve productieroute.
 `scripts/profile_evidence.py` classificeert uitsluitend offline aangeleverd bewijs; geen live provider, private schemawijziging of geactiveerde caller. SEO controleert per platform actuele officiële toelating (land/type/branche), exact bedrijf/vestiging/domein, toegestane bron, datum en bewijs. Google Search/Maps alleen via geautoriseerde publieke route; geen scraping/paid API. ChatGPT geen Business Hub-extractie; alleen toegestane publieke of eigenaar-geautoriseerde waarneming. Afzonderlijke eligibility: POTENTIALLY_ELIGIBLE / INELIGIBLE / UNKNOWN.
 - NOT_RUN: niet gecontroleerd; UNKNOWN: geblokkeerd, conflict, onbewezen match/bron.
 - NOT_FOUND: geslaagde begrensde zoekcheck zonder match, geen bewijs afwezigheid.

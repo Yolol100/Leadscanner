@@ -181,18 +181,17 @@ def owner_goal():
 
 def main(hint_pool=None):
     try:
-        from approved_handoff import _read_history
         from fast_website_evidence import _read
         from private_candidate_handoff import SHEET_ID
-        from registry_readonly import authorized_session, load_discovery_suppressions
+        from registry_readonly import authorized_session, load_discovery_snapshot
 
         run_id, goal = owner_goal()
         conn = authorized_session()
         base = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID
-        history = _read_history(conn, base)
+        # One fresh suppression/history snapshot, including the latest Approved
+        # subbatch. Do not match this run against itself.
+        all_suppressions, history = load_discovery_snapshot(session=conn, current_run=run_id)
         evidence = _read(conn, "WebsiteEvidence!A1:N2200")
-        # Re-read suppression sources; do not match this run against itself.
-        all_suppressions = load_discovery_suppressions(session=conn)
         previous = [r for r in all_suppressions if not (
             r.get("source") == "LeadHistory" and
             r.get("first_seen_run") == os.environ["GITHUB_RUN_ID"] and
