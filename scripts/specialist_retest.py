@@ -44,8 +44,15 @@ def select_gaps(history, evidence, audits, suppressions):
             raise RuntimeError("retest_unexpected_gap")
         counts[key] += 1
         gaps.setdefault(row[1], {})[row[3]] = reason
-    if counts != EXPECTED or len(gaps) != 45:
+    if (counts != EXPECTED or len(gaps) != 45 or any(
+            v not in ({SEO: "robots_cross_origin"},
+                      {SEO: "invalid_origin", UX: "invalid_official_url"})
+            for v in gaps.values())):
         raise RuntimeError("retest_scope_changed")
+    cohort_rows = [r for r in history[1:] if r[0] == RUN_ID]
+    cohort_keys = {"Approved:" + _digest(r[1:4])[:24] for r in cohort_rows}
+    snapshot = _digest([cohort_rows, [r for r in evidence[1:] if r[0] in cohort_keys],
+                        [r for r in audits[1:] if r[0] == RUN_ID]])
     if len(suppressions) < 2:
         raise RuntimeError("retest_suppressions_incomplete")
     targets = []
@@ -66,7 +73,7 @@ def select_gaps(history, evidence, audits, suppressions):
         proof = proofs[key]
         targets.append(dict(record_key=key, source_sha256=proof[3], company=row[1],
                             url=row[2], email=row[3], branch=proof[7],
-                            gaps=gaps[key], suppressed=blocked))
+                            gaps=gaps[key], suppressed=blocked, snapshot=snapshot))
     if len(targets) != 45:
         raise RuntimeError("retest_binding_incomplete")
     return targets

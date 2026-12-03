@@ -85,3 +85,53 @@ class RetestTests(unittest.TestCase):
             other.assert_not_called()
         with self.assertRaises(ValueError):
             cmd.parse_command(cmd.PREFIX2+"RETEST_SPECIALISTS_999:r-"+"a"*32)
+
+
+class RetestSelectionTests(unittest.TestCase):
+    def fixture(self):
+        import json
+        from test_private_preparation_readback import sample
+        from specialist_retest import RUN_ID
+        from dedupe_preflight import candidate_identity
+        h,e,a=sample(100,include_design=True)
+        for row in h[1:]:
+            row[0]=RUN_ID
+        for row in a[1:]:
+            row[0]=RUN_ID
+        for i in range(45):
+            seo=a[1+2*i]
+            seo[5]="NIET_VERIFIEERBAAR"
+            seo[6]=json.dumps({"reason":"robots_cross_origin" if i<38 else "invalid_origin"})
+            if i>=38:
+                ux=a[2+2*i]
+                ux[5]="NOT_RUN"
+                ux[6]=json.dumps({"reason":"invalid_official_url"})
+        suppression=[dict(source="LeadHistory",row_number=i,first_seen_run=RUN_ID,
+                          status="verified_lead",identity=candidate_identity(dict(
+                          company=r[1],website=r[2],email=r[3],official_url=r[4])))
+                     for i,r in enumerate(h[1:],2)]
+        return h,e,a,suppression
+
+    def test_exact_45_targets_52_gaps_and_snapshot(self):
+        from specialist_retest import select_gaps
+        h,e,a,s=self.fixture()
+        selected=select_gaps(h,e,a,s)
+        self.assertEqual(len(selected),45)
+        self.assertEqual(sum(len(r["gaps"]) for r in selected),52)
+        self.assertFalse(any(r["suppressed"] for r in selected))
+        self.assertEqual(len({r["snapshot"] for r in selected}),1)
+        e[1][9]='{"changed":true}'
+        self.assertNotEqual(select_gaps(h,e,a,s),selected)
+
+    def test_missing_binding_or_extra_suppression_fails_closed(self):
+        from specialist_retest import select_gaps
+        h,e,a,s=self.fixture()
+        with self.assertRaisesRegex(RuntimeError,"retest_own_history_missing"):
+            select_gaps(h,e,a,s[1:])
+        other=dict(s[0],source="Other",status="opt_out")
+        targets=select_gaps(h,e,a,s+[other])
+        self.assertTrue(targets[0]["suppressed"])
+        self.assertFalse(targets[1]["suppressed"])
+        a.pop()
+        with self.assertRaisesRegex(RuntimeError,"retest_baseline_changed"):
+            select_gaps(h,e,a,s)

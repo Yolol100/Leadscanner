@@ -52,7 +52,9 @@ jobs:
         env:
           CHECK_ONLY: ${{ github.event.comment.body == 'LEADS_CHAT_V1:CHECK' }}
           CANARY_ONLY: ${{ github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' }}
+          RETEST_ONLY: ${{ startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:') }}
         run: |
+          if [ "$RETEST_ONLY" = "true" ]; then CANARY_ONLY=true; fi
           if [ "$CHECK_ONLY" = "true" ] || [ "$CANARY_ONLY" = "true" ]; then
             python3 -m pip install -r requirements-evidence.txt
           else
