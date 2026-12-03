@@ -76,5 +76,30 @@ class LeadAuditHandoffTests(unittest.TestCase):
             h[1][5] = "draft_queued"
             verify_private_batch(h, e, "1234567", 1)
 
+    def test_alias_across_runs_blocks(self):
+        h, e = rows(1)
+        h.append(["9999999", "Other name", "https://www.test-0.invalid/",
+                  "contact@test-0.invalid", "https://www.test-0.invalid/",
+                  "verified_lead", "", "2026-11-21T12:00:00Z"])
+        with self.assertRaisesRegex(RuntimeError, "handoff_duplicate_identity"):
+            verify_private_batch(h, e, "1234567", 1)
+
+    def test_source_url_conflict_blocks(self):
+        h, e = rows(1)
+        e[1][8] = "https://unrelated.invalid/contact"
+        with self.assertRaisesRegex(RuntimeError, "handoff_evidence_mismatch"):
+            verify_private_batch(h, e, "1234567", 1)
+
+    def test_invalid_evidence_timestamp_and_json_block(self):
+        for index, value in ((11, "unknown"), (9, "not-json")):
+            h, e = rows(1)
+            e[1][index] = value
+            with self.assertRaisesRegex(RuntimeError, "handoff_evidence_format_invalid"):
+                verify_private_batch(h, e, "1234567", 1)
+
+    def test_500_exact(self):
+        h, e = rows(500)
+        self.assertEqual(verify_private_batch(h, e, "1234567", 500), 500)
+
 if __name__ == "__main__":
     unittest.main()
