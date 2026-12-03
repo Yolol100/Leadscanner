@@ -175,18 +175,10 @@ jobs:
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/probe/profile-presence-exa-20261204' && github.run_attempt == 1
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: Yolol100/seochecker
-          ref: 686df3122f3399eff0638e6b3b41c27603f0abe7
-          path: .test-seochecker
-          persist-credentials: false
-      - name: Reuse pinned robots-respecting SEO evidence for public institutional controls
-        env:
-          PYTHONPATH: .test-seochecker/scripts
-        run: timeout 150s python3 tests/probe_first_party_profile_hints.py
+      - name: One anonymous access-gate control of documented zero-price Resolution API
+        run: timeout 40s python3 tests/probe_maps_resolution_access.py
