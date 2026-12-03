@@ -13,7 +13,7 @@ import re
 from datetime import datetime
 from urllib.parse import quote, urlsplit
 
-from dedupe_preflight import normalize_company, normalize_domain, normalize_email, domains_match, match_candidate
+from dedupe_preflight import normalize_company, normalize_domain, normalize_email, DomainOverlapIndex, match_candidate
 
 HISTORY_COLUMNS = ("first_seen_run", "company", "website", "email",
                    "source_url", "status", "draft_id", "recorded_at")
@@ -51,7 +51,7 @@ def verify_private_batch(history, evidence, run_id, goal):
             official[row[0]] = row
 
     # Check individual identities across runs, not just a combined digest.
-    seen_names, seen_domains, seen_emails = set(), set(), set()
+    seen_names, seen_domains, seen_emails = set(), DomainOverlapIndex(), set()
     identities = set()
     count = 0
     for row in history[1:]:
@@ -64,7 +64,7 @@ def verify_private_batch(history, evidence, run_id, goal):
             if not all((name, domain, mail)):
                 raise RuntimeError("handoff_history_incomplete")
             if (name in seen_names or mail in seen_emails or
-                    any(domains_match(domain, known) for known in seen_domains)):
+                    seen_domains.matches(domain)):
                 raise RuntimeError("handoff_duplicate_identity")
             seen_names.add(name)
             seen_domains.add(domain)
@@ -181,18 +181,17 @@ def owner_goal():
 
 def main(hint_pool=None):
     try:
-        from approved_handoff import _read_history
         from fast_website_evidence import _read
         from private_candidate_handoff import SHEET_ID
-        from registry_readonly import authorized_session, load_discovery_suppressions
+        from registry_readonly import authorized_session, load_discovery_snapshot
 
         run_id, goal = owner_goal()
         conn = authorized_session()
         base = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID
-        history = _read_history(conn, base)
+        # One fresh suppression/history snapshot, including the latest Approved
+        # subbatch. Do not match this run against itself.
+        all_suppressions, history = load_discovery_snapshot(session=conn, current_run=run_id)
         evidence = _read(conn, "WebsiteEvidence!A1:N2200")
-        # Re-read suppression sources; do not match this run against itself.
-        all_suppressions = load_discovery_suppressions(session=conn)
         previous = [r for r in all_suppressions if not (
             r.get("source") == "LeadHistory" and
             r.get("first_seen_run") == os.environ["GITHUB_RUN_ID"] and

@@ -175,10 +175,11 @@ class FinalizationTests(unittest.TestCase):
                                                   "GITHUB_OUTPUT": str(output)}), \
                          patch("lead_audit_handoff.owner_goal", return_value=("1234567", goal)), \
                          patch("registry_readonly.authorized_session", return_value=Mock()), \
-                         patch("registry_readonly.load_discovery_suppressions", return_value=registry), \
-                         patch("approved_handoff._read_history", return_value=history), \
+                         patch("registry_readonly.load_discovery_snapshot",
+                               return_value=(registry, history)) as snapshot, \
                          patch("fast_website_evidence._read", return_value=evidence):
                         self.assertEqual(main(pool), 0)
+                        snapshot.assert_called_once_with(session=unittest.mock.ANY, current_run="1234567")
                     result = output.read_text()
                     self.assertIn("ready=" + ("true" if count == goal else "false"), result)
                     self.assertIn("no_website_result=" + expected, result)
@@ -197,8 +198,7 @@ class FinalizationTests(unittest.TestCase):
         with patch.dict(os.environ, {"GITHUB_RUN_ID": "1234567", "GITHUB_OUTPUT": ""}), \
              patch("lead_audit_handoff.owner_goal", return_value=("1234567", 1)), \
              patch("registry_readonly.authorized_session", return_value=Mock()), \
-             patch("registry_readonly.load_discovery_suppressions", return_value=[]), \
-             patch("approved_handoff._read_history", return_value=history), \
+             patch("registry_readonly.load_discovery_snapshot", return_value=([], history)), \
              patch("fast_website_evidence._read", return_value=evidence):
             self.assertEqual(main(pool), 1)
         pool.save_after_verified_readback.assert_not_called()

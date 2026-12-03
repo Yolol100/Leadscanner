@@ -4,7 +4,7 @@ import os
 import re
 from urllib.parse import quote
 
-from dedupe_preflight import load_registry_values, candidate_identity
+from dedupe_preflight import load_registry_values, candidate_identity, DomainOverlapIndex
 from historical_v2 import read_production_state
 
 REGISTRY_ID = "1p4vZnCdcex9zpTAV-ssebXqZcBS2TU6KfXwS-4d2iSI"
@@ -85,14 +85,42 @@ def validate_approved_snapshot(approved, history):
         seen.add(tuple(row[1:4]))
 
 
-def load_discovery_suppressions(session=None):
+def require_current_approved_batch(approved, history, run_id):
+    """Require the last atomic subbatch, not the cumulative owner-run total.
+
+    Only use during the current serialized owner run; historical reads must
+    not compare against a later replacement of the rolling Approved view.
+    Inputs are already validated by load_discovery_snapshot.
+    """
+    from approved_handoff import MAX
+    if not isinstance(run_id, str) or not re.fullmatch(r"[0-9]{1,20}", run_id):
+        raise RuntimeError("approved_snapshot_run_invalid")
+    if not any(row[0] == run_id for row in history[1:]):
+        return 0
+    last = history[-1]
+    if last[0] != run_id or last[5] != "verified_lead" or not last[7]:
+        raise RuntimeError("approved_snapshot_not_current")
+    start = len(history) - 1
+    while (start > 1 and history[start - 1][0] == run_id
+           and history[start - 1][7] == last[7]):
+        start -= 1
+    expected = history[start:]
+    if (not 1 <= len(expected) <= MAX
+            or any(row[5] != "verified_lead" for row in expected)
+            or [row[:5] for row in approved[1:]] != [row[:5] for row in expected]):
+        raise RuntimeError("approved_latest_batch_mismatch")
+    return len(expected)
+
+
+def load_discovery_snapshot(session=None, *, current_run=None):
+    """Read complete suppression state and its exact history once per stage."""
     session = session if session is not None else authorized_session()
     baseline = load_suppressions(session=session)
     values = read_values(session, LEAD_HISTORY_ID, LEAD_HISTORY_TAB)
     if not values or values[0] != LEAD_HISTORY_HEADERS:
         raise RuntimeError("lead_history_headers_invalid")
     history = []
-    names, domains, emails = set(), set(), set()
+    names, domains, emails = set(), DomainOverlapIndex(), set()
     for number, raw in enumerate(values[1:], start=2):
         if not isinstance(raw, list) or len(raw) > len(LEAD_HISTORY_HEADERS):
             raise RuntimeError("lead_history_invalid_row")
@@ -106,9 +134,8 @@ def load_discovery_suppressions(session=None):
                                        "email": email, "official_url": source})
         if not identity["domains"] or not identity["emails"] or not identity["company"]:
             raise RuntimeError("lead_history_identity_missing")
-        from dedupe_preflight import domains_match
         if (identity["company"] in names or email.casefold() in emails or
-                any(domains_match(d, known) for d in identity["domains"] for known in domains)):
+                any(domains.matches(d) for d in identity["domains"])):
             raise RuntimeError("lead_history_duplicate_identity")
         names.add(identity["company"])
         domains.update(identity["domains"])
@@ -116,7 +143,10 @@ def load_discovery_suppressions(session=None):
         history.append({"identity": identity, "status": status, "row_number": number,
                         "source": "LeadHistory", "first_seen_run": run_id})
 
-    validate_approved_snapshot(read_values(session, LEAD_HISTORY_ID, "Approved"), values)
+    approved = read_values(session, LEAD_HISTORY_ID, "Approved")
+    validate_approved_snapshot(approved, values)
+    if current_run is not None:
+        require_current_approved_batch(approved, values, current_run)
 
     # DraftQueue is another persistent private source of used businesses.
     # Important for manually prepared drafts not yet in LeadHistory.
@@ -141,4 +171,9 @@ def load_discovery_suppressions(session=None):
         if not identity["company"] or not identity["domains"] or not identity["emails"]:
             raise RuntimeError("draft_queue_registry_identity_missing")
         history.append({"identity": identity, "status": "draft_queued", "row_number": number})
-    return baseline + history
+    return baseline + history, values
+
+
+def load_discovery_suppressions(session=None):
+    # Preserve the existing discovery/historical review interface.
+    return load_discovery_snapshot(session=session)[0]

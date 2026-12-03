@@ -189,10 +189,9 @@ def prepare_hint_summary(rows, registry, run_id, expected_added):
 
 def main():
     try:
-        from approved_handoff import _read_history
         from fast_website_evidence import _read
         from private_candidate_handoff import SHEET_ID
-        from registry_readonly import authorized_session, load_discovery_suppressions
+        from registry_readonly import authorized_session, load_discovery_snapshot
         from urllib.parse import quote
 
         event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text("utf-8"))
@@ -204,7 +203,8 @@ def main():
             raise RuntimeError("readback_owner_gate_invalid")
         conn = authorized_session()
         base = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID
-        history = _read_history(conn, base)
+        # A fresh snapshot for this stage only, shared with the hint review.
+        registry, history = load_discovery_snapshot(session=conn, current_run=run_id)
         evidence = _read(conn, "WebsiteEvidence!A1:N2200")
         audits = []
         specialist_results = (os.environ.get("RESULT_TECHNICAL_SEO"),
@@ -231,7 +231,7 @@ def main():
             try:
                 receipt["website_hint_review"] = prepare_hint_summary(
                     read_tab(conn, base, "NoWebsiteHints!A1:H10000"),
-                    load_discovery_suppressions(session=conn), run_id,
+                    registry, run_id,
                     int(os.environ.get("EXPECTED_NO_WEBSITE_ADDED", "")))
                 receipt["website_hint_review"]["state"] = "READY"
             except Exception:

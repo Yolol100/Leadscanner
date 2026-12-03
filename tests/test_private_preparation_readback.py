@@ -98,13 +98,13 @@ class PreparationReadbackTests(unittest.TestCase):
                        "RESULT_TECHNICAL_SEO": "skipped", "RESULT_UX_BOOKING": "skipped"}
                 with patch.dict(os.environ, env), \
                      patch("registry_readonly.authorized_session", return_value=conn), \
-                     patch("approved_handoff._read_history", return_value=h), \
+                     patch("registry_readonly.load_discovery_snapshot", return_value=([], h)) as snapshot, \
                      patch("fast_website_evidence._read", return_value=e), \
-                     patch("registry_readonly.load_discovery_suppressions", return_value=[]), \
                      patch("no_website_priority._read", return_value=[]), \
                      patch("private_preparation_readback.prepare_hint_summary",
                            return_value={"hints":0,"suppressed":0,"ready":0}):
                     self.assertEqual(main(), 0)
+                    snapshot.assert_called_once_with(session=conn, current_run="1234567")
                 conn.get.assert_not_called()
                 conn.post.assert_not_called()
                 output = output_path.read_text(encoding="utf-8")
