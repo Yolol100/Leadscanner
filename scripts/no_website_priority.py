@@ -135,6 +135,7 @@ class HintPool:
     def __init__(self, rows):
         self.ids, self.names = _hint_keys(rows)
         self.items = []
+        self.failed = False
 
     @classmethod
     def load(cls):
@@ -145,7 +146,7 @@ class HintPool:
 
     @property
     def needs_more(self):
-        return len(self.items) < MAX_HINTS
+        return not self.failed and len(self.items) < MAX_HINTS
 
     def capture(self, rows, registry):
         from dedupe_preflight import normalize_company
@@ -164,6 +165,8 @@ class HintPool:
     def save_after_verified_readback(self, run_id, fresh_registry):
         from dedupe_preflight import match_candidate
         from private_candidate_handoff import SHEET_ID, authorized_writer
+        if self.failed:
+            raise RuntimeError("private_no_site_collection_failed")
         if not isinstance(fresh_registry, list) or len(fresh_registry) < 2:
             raise RuntimeError("private_no_site_suppression_unavailable")
         hints = [item for item in self.items if not match_candidate(
