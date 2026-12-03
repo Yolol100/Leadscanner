@@ -16,7 +16,7 @@ import re
 from lead_audit_handoff import _digest, verify_private_batch
 from dedupe_preflight import normalize_domain
 from leads_chat_command import requested_goal, validate
-from chatgpt_followup_receipt import SPECIALIST_GOALS
+from chatgpt_followup_receipt import SPECIALIST_GOALS, summary_output_fields
 
 AUDIT_COLUMNS = ("run_id", "record_key", "source_sha256", "checker",
                  "checked_at", "status", "findings_json")
@@ -241,14 +241,13 @@ def main():
             receipt["website_hint_review"] = {"state": "NOT_RUN"}
             receipt["state"] = "PARTIAL"
         # Print aggregate counts only. Never serialize private records or errors.
+        fields = summary_output_fields(receipt["review_workload"],
+                                       receipt["website_hint_review"], goal, receipt["state"])
         output = os.environ.get("GITHUB_OUTPUT")
         if output:
             with open(output, "a", encoding="utf-8") as stream:
-                stream.write("state=" + receipt["state"] + "\n")
-                stream.write("workload=" + json.dumps(receipt["review_workload"],
-                    sort_keys=True, separators=(",", ":")) + "\n")
-                stream.write("hint_review=" + json.dumps(receipt["website_hint_review"],
-                    sort_keys=True, separators=(",", ":")) + "\n")
+                for key, value in fields.items():
+                    stream.write(key + "=" + value + "\n")
         print("PRIVATE_PREPARATION_READBACK=" + json.dumps(receipt, sort_keys=True, separators=(",", ":")))
         return 0
     except Exception:

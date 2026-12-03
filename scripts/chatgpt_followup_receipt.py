@@ -17,39 +17,66 @@ RESULTS = frozenset({"success", "failure", "cancelled", "skipped"})
 SPECIALIST_GOALS = frozenset({100, 200, 300})
 
 
-def _read_counts(value):
-    # Workflow outputs are data, never trusted arbitrary strings.
-    if not isinstance(value, str) or len(value) > 1024:
-        raise ValueError("handoff_counts_invalid")
-    result = json.loads(value)
-    if not isinstance(result, dict):
-        raise ValueError("handoff_counts_invalid")
-    return result
+WORKLOAD_KEYS = ("evidence_gap", "technical_review", "context_review",
+                 "no_technical_need_proven")
+HINT_KEYS = ("hints", "suppressed", "ready")
 
 
-def preparation_summary(env, goal, readback):
-    workload = _read_counts(env.get("PRIVATE_REVIEW_WORKLOAD", ""))
-    keys = {"evidence_gap", "technical_review", "context_review", "no_technical_need_proven"}
-    if (set(workload) != keys or
-            any(type(n) is not int or n < 0 or n > goal for n in workload.values()) or
-            sum(workload.values()) != goal):
+def validate_summary(workload, hints, goal, readback):
+    """Accept only anonymous, exact counts and closed status values."""
+    if (type(goal) is not int or not 1 <= goal <= 1000
+            or readback not in {"READY", "PARTIAL"}
+            or not isinstance(workload, dict) or set(workload) != set(WORKLOAD_KEYS)
+            or any(type(n) is not int or not 0 <= n <= goal for n in workload.values())
+            or sum(workload.values()) != goal):
         raise ValueError("handoff_workload_invalid")
-    eligible = goal in SPECIALIST_GOALS
-    audit_skipped = (env.get("RESULT_TECHNICAL_SEO") == "skipped" and
-                     env.get("RESULT_UX_BOOKING") == "skipped")
-    if (not eligible or audit_skipped) and (workload["evidence_gap"] != goal or readback != "PARTIAL"):
-        raise ValueError("handoff_unperformed_audit_claim")
-    hints = _read_counts(env.get("PRIVATE_HINT_REVIEW", ""))
+    if not isinstance(hints, dict):
+        raise ValueError("handoff_hint_review_invalid")
     if hints.get("state") == "READY":
-        if (set(hints) != {"state", "hints", "suppressed", "ready"} or
+        if (set(hints) != {"state", *HINT_KEYS} or
                 any(type(hints[k]) is not int or not 0 <= hints[k] <= 25
-                    for k in ("hints", "suppressed", "ready")) or
+                    for k in HINT_KEYS) or
                 hints["ready"] + hints["suppressed"] != hints["hints"]):
             raise ValueError("handoff_hint_review_invalid")
     elif set(hints) != {"state"} or hints["state"] not in {"BLOCKED", "NOT_RUN"}:
         raise ValueError("handoff_hint_review_invalid")
     if readback == "READY" and (workload["evidence_gap"] or hints["state"] != "READY"):
         raise ValueError("handoff_preparation_conflict")
+
+
+def summary_output_fields(workload, hints, goal, readback):
+    # No arbitrary strings, JSON blobs, secrets or identity fields leave the
+    # readback job. Never disable or work around GitHub's secret masking.
+    validate_summary(workload, hints, goal, readback)
+    fields = {"state": readback}
+    fields.update(("review_" + k, str(workload[k])) for k in WORKLOAD_KEYS)
+    fields["hint_state"] = hints["state"]
+    if hints["state"] == "READY":
+        fields.update(("hint_" + k, str(hints[k])) for k in HINT_KEYS)
+    return fields
+
+
+def _count(value):
+    if not isinstance(value, str) or not re.fullmatch(r"0|[1-9][0-9]{0,3}", value):
+        raise ValueError("handoff_count_invalid")
+    return int(value)
+
+
+def preparation_summary(env, goal, readback):
+    workload = {k: _count(env.get("PRIVATE_REVIEW_" + k.upper(), ""))
+                for k in WORKLOAD_KEYS}
+    hints = {"state": env.get("PRIVATE_HINT_STATE", "")}
+    if hints["state"] == "READY":
+        hints.update((k, _count(env.get("PRIVATE_HINT_" + k.upper(), "")))
+                     for k in HINT_KEYS)
+    elif any(env.get("PRIVATE_HINT_" + k.upper(), "") != "" for k in HINT_KEYS):
+        raise ValueError("handoff_hint_review_invalid")
+    validate_summary(workload, hints, goal, readback)
+    eligible = goal in SPECIALIST_GOALS
+    audit_skipped = (env.get("RESULT_TECHNICAL_SEO") == "skipped" and
+                     env.get("RESULT_UX_BOOKING") == "skipped")
+    if (not eligible or audit_skipped) and (workload["evidence_gap"] != goal or readback != "PARTIAL"):
+        raise ValueError("handoff_unperformed_audit_claim")
     return {"review_workload": workload, "website_hint_review": hints,
             "technical_evidence_source": "OpportunityAudits" if eligible and not audit_skipped else "NOT_RUN",
             "activity_evidence_source": "WebsiteEvidence",

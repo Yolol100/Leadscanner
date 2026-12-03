@@ -29,6 +29,20 @@ class PrivateUXHandoffTests(unittest.TestCase):
         self.assertIn("RESULT_TECHNICAL_SEO: ${{ needs.technical-seo.result }}", self.workflow)
         self.assertIn("RESULT_UX_BOOKING: ${{ needs.ux-booking.result }}", self.workflow)
 
+    def test_reporting_contract_uses_only_fixed_scalar_outputs(self):
+        from chatgpt_followup_receipt import WORKLOAD_KEYS, HINT_KEYS
+        fields = ["review_" + k for k in WORKLOAD_KEYS] + ["hint_state"] + [
+                  "hint_" + k for k in HINT_KEYS]
+        for key in fields:
+            self.assertIn("      " + key + ": ${{ steps.readback.outputs." + key + " }}", self.workflow)
+            self.assertIn("PRIVATE_" + key.upper() +
+                          ": ${{ needs.private-preparation-readback.outputs." + key + " }}",
+                          self.workflow)
+        self.assertNotIn("PRIVATE_REVIEW_WORKLOAD:", self.workflow)
+        self.assertNotIn("PRIVATE_HINT_REVIEW:", self.workflow)
+        self.assertNotIn("workload: ${{ steps.readback.outputs.workload }}", self.workflow)
+        self.assertNotIn("hint_review: ${{ steps.readback.outputs.hint_review }}", self.workflow)
+
     def test_owner_only_and_pinned_exact_sources(self):
         self.assertIn("github.event.issue.number == 1720",self.job)
         self.assertIn("github.event.comment.user.login == 'Yolol100'",self.job)
