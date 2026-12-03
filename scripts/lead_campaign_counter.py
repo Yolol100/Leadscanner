@@ -6,7 +6,6 @@ Use the exact existing LeadHistory and WebsiteEvidence identity/provenance.
 from __future__ import annotations
 
 from datetime import datetime
-from urllib.parse import quote
 
 from approved_handoff import _read_history
 from fast_website_evidence import COLUMNS, _digest, _read
@@ -56,6 +55,7 @@ def verified_count(since_utc, *, session=None, run_id=None, capacity_goal=None):
         raise RuntimeError("campaign_evidence_headers_invalid")
 
     official = {}
+    allowed_statuses = CONFIRMED | {MANUAL}
     for line in raw[1:]:
         if len(line) != len(COLUMNS):
             raise RuntimeError("campaign_evidence_row_invalid")
@@ -65,7 +65,7 @@ def verified_count(since_utc, *, session=None, run_id=None, capacity_goal=None):
         key = rec["record_key"]
         if key in official:
             raise RuntimeError("campaign_evidence_duplicate_key")
-        if rec["status"] not in CONFIRMED | {MANUAL}:
+        if rec["status"] not in allowed_statuses:
             raise RuntimeError("campaign_evidence_unknown_status")
         official[key] = rec
 
