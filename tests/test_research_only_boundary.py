@@ -20,6 +20,13 @@ class ResearchOnlyBoundary(unittest.TestCase):
                 self.assertIn("load_discovery_suppressions", body)
             else:
                 self.assertNotIn("  schedule:", body)
+    def test_standalone_hints_remain_inactive_in_production(self):
+        workflow=(ROOT/".github/workflows/leads-chat-command.yml").read_text()
+        self.assertIn("!startsWith(github.event.comment.body, 'LEADS_CHAT_V2:NO_WEBSITE_HINTS_25:')",workflow)
+        self.assertNotIn("STANDALONE_NO_WEBSITE:",workflow)
+        self.assertNotIn("needs.execute.outputs.no_website_ready",workflow)
+        self.assertIn("needs.execute.outputs.verified_batch_ready == 'true'",workflow)
+
     def test_no_legacy_writers_remain(self):
         for filename in ("myhost_draft.py", "draft_management.py", "draft_trigger.py", "draft_revision.py", "sync450_openings.py", "private_imap_archive.py"):
             with self.subTest(filename=filename):
