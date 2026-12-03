@@ -20,6 +20,15 @@ class ResearchOnlyBoundary(unittest.TestCase):
                 self.assertIn("load_discovery_suppressions", body)
             else:
                 self.assertNotIn("  schedule:", body)
+    def test_all_discovery_writers_share_one_queue(self):
+        for name in ("fresh-leads.yml", "leads-chat-command.yml"):
+            body = (ROOT / ".github/workflows" / name).read_text()
+            self.assertIn("group: leads-chat-command", body)
+            self.assertIn("cancel-in-progress: false", body)
+            self.assertIn("queue: max", body)
+        self.assertNotIn("group: leads-private-candidates",
+                         (ROOT / ".github/workflows/fresh-leads.yml").read_text())
+
     def test_standalone_hints_remain_inactive_in_production(self):
         workflow=(ROOT/".github/workflows/leads-chat-command.yml").read_text()
         self.assertIn("!startsWith(github.event.comment.body, 'LEADS_CHAT_V2:NO_WEBSITE_HINTS_25:')",workflow)
