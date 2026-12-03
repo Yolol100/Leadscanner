@@ -135,10 +135,43 @@ jobs:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
 
+  # Read existing evidence only; no additional website visits or sheet writes.
+  private-preparation-readback:
+    needs: [execute, no-website-hints, technical-seo, ux-booking]
+    if: >-
+      always() &&
+      needs.execute.result == 'success' &&
+      needs.execute.outputs.verified_batch_ready == 'true' &&
+      github.event_name == 'issue_comment' &&
+      github.event.issue.number == 1720 &&
+      !github.event.issue.pull_request &&
+      github.event.comment.user.login == 'Yolol100' &&
+      startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      state: ${{ steps.readback.outputs.state }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install -r requirements-evidence.txt
+      - name: Validate existing private specialist coverage
+        id: readback
+        env:
+          PYTHONPATH: scripts
+          EXPECTED_LEAD_GOAL: ${{ needs.execute.outputs.verified_batch_goal }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
+        run: python3 scripts/private_preparation_readback.py
+
   # Anonymous handoff only. Native ChatGPT, not this runner, researches the
   # verified private cohort after readback. Never inject lead identities.
   chatgpt-followup-handoff:
-    needs: [execute, no-website-hints, technical-seo, ux-booking]
+    needs: [execute, no-website-hints, technical-seo, ux-booking, private-preparation-readback]
     if: >-
       always() &&
       github.event_name == 'issue_comment' &&
@@ -162,4 +195,6 @@ jobs:
           RESULT_NO_WEBSITE_HINTS: ${{ needs.no-website-hints.result }}
           RESULT_TECHNICAL_SEO: ${{ needs.technical-seo.result }}
           RESULT_UX_BOOKING: ${{ needs.ux-booking.result }}
+          RESULT_PRIVATE_READBACK: ${{ needs.private-preparation-readback.result }}
+          PRIVATE_READBACK_STATE: ${{ needs.private-preparation-readback.outputs.state }}
         run: python3 scripts/chatgpt_followup_receipt.py
