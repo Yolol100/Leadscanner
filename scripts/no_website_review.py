@@ -218,7 +218,7 @@ def classify_review(task, receipt, registry, *, now=None):
     return _result("UNKNOWN", "UNRESOLVED", kinds)
 
 
-def load_private_review(run_id, goal, *, session=None):
+def load_private_review(run_id, goal=None, *, session=None):
     """Existing private proof and fresh suppression; only read-only Sheets GETs."""
     from approved_handoff import _read_history
     from fast_website_evidence import _read as read_evidence
@@ -244,7 +244,7 @@ def load_private_review(run_id, goal, *, session=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-id", required=True)
-    parser.add_argument("--goal", type=int, required=True)
+    parser.add_argument("--goal", type=int, help="Exact verified goal; omit only for an authenticated standalone hint run")
     parser.add_argument("--private-review", action="store_true",
                         help="interactive private terminal only; no persisted evidence")
     args = parser.parse_args(argv)
