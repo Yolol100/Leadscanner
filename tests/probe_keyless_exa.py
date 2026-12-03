@@ -7,6 +7,7 @@ import http.client
 import json
 import os
 import re
+from time import monotonic
 from urllib.parse import urlsplit
 
 HOST = "mcp.exa.ai"
@@ -35,7 +36,7 @@ def decode_response(raw, content_type, request_id):
                 messages.append(json.loads(data))
     else:
         messages = [json.loads(raw)]
-    matches = [m for m in messages if isinstance(m, dict) and m.get("id") == request_id]
+    matches = [m for m in messages if isinstance(m, dict) and type(m.get("id")) is int and m.get("id") == request_id]
     if len(matches) != 1 or "error" in matches[0] or "result" not in matches[0]:
         raise ProbeError("rpc_error_or_missing_result")
     return matches[0]["result"]
@@ -135,11 +136,15 @@ def main():
         print("EXA_KEYLESS_PROBE=BLOCKED environment")
         return 1
     completed = hits = google_hints = chatgpt_hints = 0
+    elapsed = []
+    started = monotonic()
     try:
         client = Client()
         client.initialize()
         for query, domain in CONTROLS:
+            query_start = monotonic()
             urls = client.search(query)
+            elapsed.append(round((monotonic() - query_start) * 1000))
             completed += 1
             hits += any(p.hostname in {domain, "www." + domain} for p in urls)
             google_hints += any((p.hostname in {"google.com", "www.google.com", "google.nl", "www.google.nl"}
@@ -149,6 +154,7 @@ def main():
         state = "PASS" if hits == len(CONTROLS) else "PARTIAL"
         print(f"EXA_KEYLESS_PROBE={state} queries={completed} official_host_hits={hits} "
               f"google_url_hints={google_hints} chatgpt_domain_hints={chatgpt_hints} "
+              f"max_query_ms={max(elapsed)} total_ms={round((monotonic()-started)*1000)} "
               "verified_profiles=0 private_writes=0 paid_calls=0 production_acceptance=false")
         return 0 if state == "PASS" else 1
     except Exception as exc:
