@@ -50,3 +50,41 @@ De bestaande eigenaar-workflow levert een anonieme vervolgreceipt via `chatgpt-f
 
 ## Grenzen
 Geen dagelijkse scan, automatische hercontrole, Google Maps als actieve scannerprovider, betaalde SEO/Maps API's (0 units), accountclaim, CRM, prijs, video, mail/draft/IMAP/SMTP, contactautomatisering, reservering, druktechniek of openbare prospectgegevens/secrets. Behoud historie, noodzakelijke terugvalcode en herstelbestanden; wijzig/verwijder pas na referentiecheck en regressies. Alleen echte run met private readback bewijst productie; NOT_RUN is geen PASS.
+
+
+## Voorstel: dienstenchecklist en kwalificatie van bevestigde klantvragen (NIET ACTIEF)
+
+Dit is een niet-uitvoerbaar wijzigingsvoorstel. Het huidige Project Leads-manifest en commerciële bronbeleid, secties 6, 12 en 14, blijven leidend. Leadscanner blijft beperkt tot onderzoek en geverifieerde private readback; bestaande leadgegevens, uitsluitingen, jobs, bronpins en providerrechten worden niet gewijzigd. Geen numerieke koopscore, commerciële ranking of automatische classificatie van de gevonden prospectlijst. Geen nieuwe tabel, CRM, provider, planning, persoonsgegevens of contactactie.
+
+### Dienstenchecklist buiten de scanner
+
+Gebruik uitsluitend rechtmatig beschikbare, bevestigde klantvragen of expliciet geautoriseerde bestaande klantdossiers via webactueel-workflow. Beoordeel per dienstrichting: BEVESTIGD, ONBEKEND, NIET_PASSEND of NIET_UITGEVOERD, met bron/datum en korte zakelijke toelichting. Een publiek signaal bewijst geen klantvraag.
+
+| Bestaande dienstrichting | Bevestigde klantvraag / bestaande vakbevinding |
+| --- | --- |
+| Website | Gewenste verbetering van presentatie, structuur of mobiel gebruik |
+| Webshop | Gewenste verbetering van product-, winkelwagen- of bestelervaring |
+| SEO/lokale vindbaarheid | Bevestigde behoefte aan vindbaarheid; onderbouwde SEO- of profielbevinding |
+| Conversie/gebruiksgemak | Gewenste verbetering van contact, aanvragen, afspraken of reserveringen |
+
+Bedrijfsprofielen en AI-vindbaarheid zijn geen nieuwe standaardproducten. Gebruik alleen afzonderlijk toegestane specialistische bevindingen. Onbekende profielstatus of platformtoelating blijft ONBEKEND/NIET_UITGEVOERD. Kies na menselijke beoordeling de kleinste haalbare dienst of geen aanbod. Prijzen, tijd, kosten en contracten blijven afzonderlijk onder de bestaande commerciële bron.
+
+### Optionele 1–5 beoordelingsschaal voor intakevolledigheid (concept)
+
+Deze schaal meet uitsluitend hoe volledig een vrijwillige klantvraag is onderbouwd, niet kans op verkoop, verwachte omzet of commerciële waarde van een ongevraagd prospect. De niveaus zijn ordinaal; niet optellen, omrekenen naar conversiepercentages of gebruiken om koude bedrijven te rangschikken.
+
+1. Vraag nog onvoldoende afgebakend.
+2. Gewenste uitkomst door klant bevestigd.
+3. Beoogde dienst en afbakening bevestigd.
+4. Ook haalbaarheid, benodigde toegang, planning en verantwoordelijke beoordeeld.
+5. Alle toepasselijke intakevoorwaarden aantoonbaar compleet, inclusief overeengekomen vervolg en benodigde toestemming.
+
+ONBEKEND blijft apart; geen score bij ontbrekende rechtmatige grondslag of onbevestigde identiteit. Een lage score is geen afwijzing. Een hoge score is geen koopkans, omzetvoorspelling, contactrecht of uitvoeringsvrijgave.
+
+### Route en vrijgave
+
+Leadscanner -> bestaande exacte private readback -> controller ontvangt bestaande bewijsverwijzing -> eventuele afzonderlijke, geautoriseerde klantintake en specialistische beoordeling. Geen automatisch vervolgonderzoek of scorejob in Leadscanner. Een ongevraagde prospect, onbewezen websitehint, uitgesloten record of onzekere toestemming wordt nooit omgezet in een gekwalificeerde intake. De 500 reeds gevonden bedrijven worden niet opnieuw onderzocht of gescoord door dit voorstel.
+
+Bronnen: actieve commerciële bron (secties 6 en 14), https://drive.google.com/file/d/1gb_ThUS2nkKmTO-bn8UFRz2kTzfIu5cE/view ; HubSpot, https://knowledge.hubspot.com/scoring/build-lead-scores (fit versus werkelijk engagement, geen bewezen conversiepercentage uit een score); Adobe Marketo, https://business.adobe.com/products/marketo/lead-management.html (gedrag en bedrijfskenmerken zijn afzonderlijke input, geen bewijs voor onze conversiekans). Geen provider wordt toegevoegd.
+
+Acceptatie van een eventuele toekomstige uitbreiding: afzonderlijk besluit over scope en grondslag; versievaste, gecoördineerde bron- en skillreview; aantoonbare rechten; uitsluitend fictieve tests voor onzekerheden, ontbrekende bron, uitgesloten records en nul outreach/writes; behoud huidige workflow en rollback. Een test of voorstel is geen productieactivering. Geen merge of wijziging van actieve bronnen op basis van dit document.
