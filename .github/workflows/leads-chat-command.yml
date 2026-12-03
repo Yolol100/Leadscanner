@@ -13,6 +13,7 @@ jobs:
       verified_batch_ready: ${{ steps.command.outputs.ready }}
       verified_batch_goal: ${{ steps.command.outputs.goal }}
       no_website_result: ${{ steps.command.outputs.no_website_result }}
+      no_website_added: ${{ steps.command.outputs.no_website_added }}
     # GitHub issue_comment workflows run from the default branch only.
     # Never run private credential steps for PRs, third-party users or issues.
     # Retired standalone command: only the existing verified route captures hints.
@@ -116,6 +117,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       state: ${{ steps.readback.outputs.state }}
+      workload: ${{ steps.readback.outputs.workload }}
+      hint_review: ${{ steps.readback.outputs.hint_review }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -129,6 +132,8 @@ jobs:
         env:
           PYTHONPATH: scripts
           EXPECTED_LEAD_GOAL: ${{ needs.execute.outputs.verified_batch_goal }}
+          RESULT_NO_WEBSITE_HINTS: ${{ needs.execute.outputs.no_website_result || 'skipped' }}
+          EXPECTED_NO_WEBSITE_ADDED: ${{ needs.execute.outputs.no_website_added }}
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
         run: python3 scripts/private_preparation_readback.py
@@ -162,4 +167,6 @@ jobs:
           RESULT_UX_BOOKING: ${{ needs.ux-booking.result }}
           RESULT_PRIVATE_READBACK: ${{ needs.private-preparation-readback.result }}
           PRIVATE_READBACK_STATE: ${{ needs.private-preparation-readback.outputs.state }}
+          PRIVATE_REVIEW_WORKLOAD: ${{ needs.private-preparation-readback.outputs.workload }}
+          PRIVATE_HINT_REVIEW: ${{ needs.private-preparation-readback.outputs.hint_review }}
         run: python3 scripts/chatgpt_followup_receipt.py
