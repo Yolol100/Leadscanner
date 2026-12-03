@@ -29,20 +29,31 @@ def sample(n, *, include_design=False):
 
 
 class PreparationReadbackTests(unittest.TestCase):
-    def test_large_run_no_duplicate_crawl(self):
-        h, e, a = sample(500)
-        report = coverage(h, e, a, "1234567", 500)
-        self.assertEqual(report["state"], "READY")
-        self.assertEqual(report["review_workload"], {"evidence_gap":0, "technical_review":500,
-                         "context_review":0, "no_technical_need_proven":0})
-        self.assertEqual(report["audit_coverage"][CHECKERS[0]]["confirmed"], 500)
-        self.assertFalse(report["audit_coverage"][CHECKERS[1]]["applicable"])
+    def test_large_and_90_lead_research_runs_do_not_imply_audit_success(self):
+        for goal in (90, 500):
+            h, e = rows(goal)
+            report = coverage(h, e, [], "1234567", goal)
+            self.assertEqual(report["state"], "PARTIAL")
+            self.assertEqual(report["verified"], goal)
+            self.assertEqual(report["review_workload"], {"evidence_gap":goal, "technical_review":0,
+                             "context_review":0, "no_technical_need_proven":0})
+            for checker in CHECKERS:
+                self.assertFalse(report["audit_coverage"][checker]["applicable"])
+                self.assertEqual(report["audit_coverage"][checker]["confirmed"], 0)
+                self.assertEqual(report["audit_coverage"][checker]["not_run"], goal)
         self.assertEqual(report["website_requests"], 0)
         self.assertEqual(report["sheet_writes"], 0)
         self.assertFalse(report["production_acceptance"])
         self.assertNotIn(".invalid", json.dumps(report))
         self.assertEqual(report["google_profile"], "NOT_RUN")
         self.assertEqual(report["chatgpt_profile"], "NOT_RUN")
+
+    def test_candidate_goal_without_authorized_audits_stays_partial(self):
+        h, e = rows(100)
+        report = coverage(h, e, [], "1234567", 100)
+        self.assertEqual(report["verified"], 100)
+        self.assertEqual(report["state"], "PARTIAL")
+        self.assertEqual(report["review_workload"]["evidence_gap"], 100)
 
     def test_missing_or_uncertain_is_partial(self):
         h, e, a = sample(100, include_design=True)
@@ -63,14 +74,14 @@ class PreparationReadbackTests(unittest.TestCase):
         self.assertEqual(report["google_profile"], "NOT_RUN")
 
     def test_unprepared_or_forged_confirmed_evidence_not_ready(self):
-        h, e, a = sample(1)
+        h, e, a = sample(100, include_design=True)
         facts = json.loads(a[1][6])
         del facts["review_actions"]
         a[1][6] = json.dumps(facts)
-        self.assertEqual(coverage(h, e, a, "1234567", 1)["state"], "PARTIAL")
+        self.assertEqual(coverage(h, e, a, "1234567", 100)["state"], "PARTIAL")
         a[1][6] = '{"fixture":true}'
         with self.assertRaisesRegex(RuntimeError, "confirmed_seo_payload"):
-            coverage(h, e, a, "1234567", 1)
+            coverage(h, e, a, "1234567", 100)
 
     def test_workload_prioritizes_gaps_and_never_counts_a_record_twice(self):
         h, e, a = sample(100, include_design=True)
@@ -117,18 +128,18 @@ class PreparationReadbackTests(unittest.TestCase):
         for column, value in ((2, "wrong"), (1, "Approved:unknown"),
                               (4, "2026-11-21T12:00:00Z"), (5, "invented"),
                               (6, "{}"), (6, "[]")):
-            h, e, a = sample(1)
+            h, e, a = sample(100, include_design=True)
             a[1][column] = value
             with self.subTest(column=column, value=value), self.assertRaises((ValueError, RuntimeError)):
-                coverage(h, e, a, "1234567", 1)
-        h, e, a = sample(1)
+                coverage(h, e, a, "1234567", 100)
+        h, e, a = sample(100, include_design=True)
         a.append(list(a[1]))
         with self.assertRaisesRegex(RuntimeError, "readback_audit_binding_invalid"):
-            coverage(h, e, a, "1234567", 1)
+            coverage(h, e, a, "1234567", 100)
 
     def test_other_run_not_counted(self):
-        h, e, a = sample(1)
+        h, e, a = sample(100, include_design=True)
         a[1][0] = "999"
-        result = coverage(h, e, a, "1234567", 1)
+        result = coverage(h, e, a, "1234567", 100)
         self.assertEqual(result["state"], "PARTIAL")
         self.assertEqual(result["audit_coverage"][CHECKERS[0]]["missing"], 1)
