@@ -3,7 +3,7 @@ import json
 import unittest
 
 from test_lead_audit_handoff import rows
-from private_preparation_readback import AUDIT_COLUMNS, CHECKERS, coverage
+from private_preparation_readback import AUDIT_COLUMNS, CHECKERS, coverage, prepare_hint_summary
 
 
 def sample(n, *, include_design=False):
@@ -33,6 +33,8 @@ class PreparationReadbackTests(unittest.TestCase):
         h, e, a = sample(500)
         report = coverage(h, e, a, "1234567", 500)
         self.assertEqual(report["state"], "READY")
+        self.assertEqual(report["review_workload"], {"evidence_gap":0, "technical_review":500,
+                         "context_review":0, "no_technical_need_proven":0})
         self.assertEqual(report["audit_coverage"][CHECKERS[0]]["confirmed"], 500)
         self.assertFalse(report["audit_coverage"][CHECKERS[1]]["applicable"])
         self.assertEqual(report["website_requests"], 0)
@@ -69,6 +71,42 @@ class PreparationReadbackTests(unittest.TestCase):
         a[1][6] = '{"fixture":true}'
         with self.assertRaisesRegex(RuntimeError, "confirmed_seo_payload"):
             coverage(h, e, a, "1234567", 1)
+
+    def test_workload_prioritizes_gaps_and_never_counts_a_record_twice(self):
+        h, e, a = sample(100, include_design=True)
+        for index in (1, 3):
+            facts = json.loads(a[index][6])
+            facts["review_actions"] = ["NO_TECHNICAL_NEED_PROVEN"]
+            facts["title_present"] = True
+            a[index][6] = json.dumps(facts)
+            ux = json.loads(a[index+1][6])
+            ux["confirmed_render_issues"] = []
+            if index == 3:
+                ux["potential_improvements_manual_review"] = []
+            a[index+1][6] = json.dumps(ux)
+        a[5][5] = "NIET_VERIFIEERBAAR"
+        report = coverage(h, e, a, "1234567", 100)
+        self.assertEqual(report["review_workload"], {"evidence_gap":1, "technical_review":97,
+                         "context_review":1, "no_technical_need_proven":1})
+        self.assertEqual(report["state"], "PARTIAL")
+
+    def test_hint_count_readback_and_fresh_suppression(self):
+        from test_no_website_review import hint, registry
+        from no_website_priority import HEADERS
+        from dedupe_preflight import candidate_identity
+        reg = registry({"identity":candidate_identity({"lead_id":"old"}),
+                        "status":"sent","row_number":4})
+        rows = [list(HEADERS), hint("new","New fixture"), hint("old","Old fixture")]
+        self.assertEqual(prepare_hint_summary(rows, reg, "123", 2),
+                         {"hints":2,"suppressed":1,"ready":1})
+        self.assertEqual(prepare_hint_summary([list(HEADERS)], reg, "123", 0),
+                         {"hints":0,"suppressed":0,"ready":0})
+        with self.assertRaises(RuntimeError):
+            prepare_hint_summary(rows, reg, "123", 1)
+        with self.assertRaises(ValueError):
+            prepare_hint_summary(rows, [], "123", 2)
+        with self.assertRaises(ValueError):
+            prepare_hint_summary(rows, reg, "123", 26)
 
     def test_exact_batch_required(self):
         h, e, a = sample(1)

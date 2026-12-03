@@ -169,6 +169,7 @@ def main(hint_pool=None):
                 stream.write("ready=" + ("true" if ready else "false") + "\n")
                 stream.write("goal=" + str(goal) + "\n")
                 stream.write("no_website_result=" + hint_result + "\n")
+                stream.write("no_website_added=" + str(added) + "\n")
         print("LEAD_AUDIT_HANDOFF=" + ("ready" if ready else "partial") +
               " verified=" + str(count) + " target=" + str(goal))
         return 0

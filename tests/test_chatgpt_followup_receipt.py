@@ -20,6 +20,9 @@ def environment(goal=10, **overrides):
             "RESULT_TECHNICAL_SEO": "success",
             "RESULT_UX_BOOKING": "success" if goal in (100,200,300) else "skipped",
             "RESULT_PRIVATE_READBACK": "success", "PRIVATE_READBACK_STATE": "READY",
+            "PRIVATE_REVIEW_WORKLOAD": json.dumps({"evidence_gap": 0, "technical_review": goal,
+                   "context_review": 0, "no_technical_need_proven": 0}),
+            "PRIVATE_HINT_REVIEW": json.dumps({"state": "READY", "hints": 0, "suppressed": 0, "ready": 0}),
             **overrides}
 
 
@@ -62,6 +65,28 @@ class NativeHandoffTests(unittest.TestCase):
                         {"PRIVATE_READBACK_STATE": ""}):
             self.assertEqual(build_receipt(event(), environment(**changes))["handoff_state"], "BLOCKED")
         self.assertEqual(build_receipt(event(), environment(PRIVATE_READBACK_STATE="PARTIAL"))["handoff_state"], "PARTIAL")
+
+    def test_preparation_summary_is_anonymous_exact_and_bounded(self):
+        result = build_receipt(event(), environment())
+        self.assertEqual(result["preparation"]["review_workload"]["technical_review"], 10)
+        self.assertEqual(result["preparation"]["website_hint_review"]["ready"], 0)
+        for changes in (
+            {"PRIVATE_REVIEW_WORKLOAD": "{}"},
+            {"PRIVATE_REVIEW_WORKLOAD": json.dumps({"evidence_gap": 0, "technical_review": 11,
+                  "context_review": 0, "no_technical_need_proven": 0})},
+            {"PRIVATE_REVIEW_WORKLOAD": json.dumps({"evidence_gap": 0, "technical_review": 10,
+                  "context_review": False, "no_technical_need_proven": 0})},
+            {"PRIVATE_HINT_REVIEW": '{"state":"READY","hints":2,"suppressed":1,"ready":2}'},
+            {"PRIVATE_HINT_REVIEW": '{"state":"READY","hints":26,"suppressed":0,"ready":26}'},
+            {"PRIVATE_HINT_REVIEW": '{"state":"READY","hints":0,"suppressed":0,"ready":0,"name":"fixture.invalid"}'},
+            {"PRIVATE_HINT_REVIEW": '{"state":"BLOCKED"}'},
+        ):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                build_receipt(event(), environment(**changes))
+        partial = build_receipt(event(), environment(PRIVATE_READBACK_STATE="PARTIAL",
+                                  PRIVATE_HINT_REVIEW='{"state":"BLOCKED"}'))
+        self.assertEqual(partial["handoff_state"], "PARTIAL")
+        self.assertEqual(partial["preparation"]["website_hint_review"], {"state":"BLOCKED"})
 
     def test_bad_source_wrong_owner_and_non_goal_commands_rejected(self):
         for key, value in (("GITHUB_SHA","unsafe"), ("GITHUB_RUN_ID","0"),

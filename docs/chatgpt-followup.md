@@ -8,6 +8,10 @@ Controller: webactueel-workflow. Gebruik het bestaande privéregister, de live P
 - SEOchecker legt tijdens de bestaande HTML-parse technische review-acties en first-party Maps-/markup-hints vast in bestaande OpportunityAudits JSON; Designchecker levert eigen bevestigde browserissues en waarschuwingen. Geen extra discovery of dubbele classificatie; specialistische browser- en SEO-metingen behouden hun eigen bewijsgrenzen. Geen commerciële score.
 - De read-only private preparation gate controleert run/key/SHA/tijd/status/werkelijke payload, telt unieke evidence-tags en dekking, en geeft anonieme READY/PARTIAL/BLOCKED door. Geen nieuwe provider of leadidentiteit in GitHub-log. READY is alleen voor toepasselijk bewijs, geen verkoop- of productie-Go.
 
+## Voorbereiding vanuit de bestaande eindcontrole
+
+De anonieme `CHATGPT_CONTINUATION` bevat één gecontroleerde werklastverdeling: bewijs ontbreekt, technisch reviewpunt, contextreview of geen technische noodzaak aangetoond. Iedere geverifieerde lead telt één keer. Dezelfde readback controleert het exacte aantal opgeslagen websitehints en de actuele historische uitsluitingen; nul hints is geldig, ontbrekend bewijs blijft PARTIAL/BLOCKED. De controller zoekt uitsluitend relevante bestaande bewijsrijen in OpportunityAudits, WebsiteEvidence en NoWebsiteHints. Geen nieuwe audit, zoekronde, register of commerciële score. Profiel- en websitezoekbewijs blijft NOT_RUN zonder toegestane bron; geen claim of verzending.
+
 ## Wat ChatGPT nog doet
 
 Lees exact dezelfde run/receipt en bestaande private bewijsverwijzingen; gebruik de voorbereide review-acties. Controleer uitsluitend onzekerheden met toegestane openbare bronnen, actuele eligibility, volledige suppressies en exacte bedrijfsidentiteit. Websitezoekcontrole en echte Google/ChatGPT-profielstatus blijven NOT_RUN zonder bewezen provider en rechten. Eerste-partij Maps-link is alleen een hint; ontbrekend Overture-websiteveld bewijst geen afwezigheid. Geen Google Maps scraping, Tavily voor ongewenste acquisitie, Business Hub extractie, betaalde API of profielclaim. Zie [zoekcontract](lead-only-scope.md).
