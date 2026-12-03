@@ -42,7 +42,8 @@ EXTRA_REGION_SETS = {
 def fill_verified(region, keywords, radius_km, *, target=100,
                   discoverer=discover, verifier=None, collect_evidence=False,
                   load_registry=load_discovery_suppressions,
-                  max_site_checks=MAX_SITE_CHECKS, mail_domain_check=None):
+                  max_site_checks=MAX_SITE_CHECKS, mail_domain_check=None,
+                  hint_pool=None):
     if (not isinstance(region, str) or not 2 <= len(region.strip()) <= 100
             or not isinstance(keywords, list) or not 1 <= len(keywords) <= 8
             or not 0.5 <= radius_km <= 30 or not isinstance(target, int)
@@ -129,6 +130,7 @@ def fill_verified(region, keywords, radius_km, *, target=100,
         for centre in regions:
             if len(approved) == target or counts["sites_checked"] >= max_site_checks:
                 break
+            capture_hints = hint_pool is not None and hint_pool.needs_more
             try:
                 scan_start = time.monotonic()
                 with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
@@ -136,6 +138,7 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                         region=centre, bbox=None, radius_km=radius_km,
                         keywords=keywords, max_results=MAX_PER_REGION,
                         require_website=True, probe_websites=False,
+                        **({"include_website_hints": True} if capture_hints else {}),
                     )
                 discovery_seconds += time.monotonic() - scan_start
             except Exception:
@@ -144,6 +147,11 @@ def fill_verified(region, keywords, radius_km, *, target=100,
             if not isinstance(result, dict) or not isinstance(result.get("candidates"), list):
                 raise RuntimeError("verified_fill_discovery_shape_invalid")
             counts["regions_scanned"] += 1
+            if capture_hints:
+                try:
+                    hint_pool.capture(result.get("website_not_listed"), registry)
+                except Exception:
+                    hint_pool.failed = True
             hints = result["candidates"][:MAX_PER_REGION]
             counts["source_hints"] += len(hints)
             counts["regions_with_hints"] += bool(hints)
@@ -310,7 +318,7 @@ def _verify_with_one_pass_evidence(row, *, diagnostic=None, mail_domain_check=No
     return actual
 
 
-def _single():
+def _single(*, hint_pool=None):
     try:
         region = os.getenv("REGION", "Nederland").strip() or "Nederland"
         words = [x.strip() for x in re.split(r"[,;]", os.getenv("KEYWORDS", "vakbedrijven"))
@@ -347,7 +355,8 @@ def _single():
             result = fill_verified(region, words, radius, target=target,
                                    collect_evidence=True,
                                    max_site_checks=limit,
-                                   mail_domain_check=mail_domain_route)
+                                   mail_domain_check=mail_domain_route,
+                                   **({"hint_pool": hint_pool} if hint_pool is not None else {}))
             saved = 0
             extra = {"source_rows": 0, "captured_without_refetch": 0,
                      "verified_with_detail": 0, "verified_activity_only": 0,
@@ -422,6 +431,18 @@ def main():
     if not since or not 1 <= goal <= 1000:
         return 1
     try:
+        owner_run = os.getenv("GITHUB_EVENT_NAME") == "issue_comment"
+        hint_pool = None
+        if owner_run:
+            from lead_audit_handoff import owner_goal, main as finalize
+            from no_website_priority import HintPool
+            _, event_goal = owner_goal()
+            if event_goal != goal:
+                raise RuntimeError("owner_goal_mismatch")
+            try:
+                hint_pool = HintPool.load()
+            except Exception:
+                print("PRIVATE_NO_SITE_HINTS_PREFLIGHT=blocked")
         left = remaining(since, goal=goal)
         no_progress = 0
         for n in range(MAX_AUTO_BATCHES):
@@ -430,11 +451,11 @@ def main():
                                   "requested": goal, "emails_sent": 0,
                                   "mailbox_writes": 0, "public_identities": 0},
                                  sort_keys=True))
-                return 0
+                return finalize(hint_pool) if owner_run else 0
             if time.monotonic() - started >= MAX_AUTO_SECONDS:
                 break
             os.environ["REGION"] = AUTO_REGIONS[n % len(AUTO_REGIONS)]
-            status = _single()
+            status = _single(hint_pool=hint_pool) if hint_pool is not None else _single()
             if status == 1:  # System, credential or source-integrity failure.
                 return 1
             updated = remaining(since, goal=goal)  # Fresh private readback.
@@ -448,8 +469,8 @@ def main():
                           "reason": "" if done else "bounded_sources_or_time",
                           "emails_sent": 0, "mailbox_writes": 0,
                           "public_identities": 0}, sort_keys=True))
-        # A valid partial is not a broken GitHub job. Never call it complete.
-        return 0
+        # One final readback and hint append, never on a partial cohort.
+        return finalize(hint_pool) if owner_run else 0
     except Exception:
         print(json.dumps({"status": "blocked",
                           "reason": "campaign_progress_unavailable",
