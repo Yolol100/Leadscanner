@@ -52,7 +52,7 @@ jobs:
         env:
           CHECK_ONLY: ${{ github.event.comment.body == 'LEADS_CHAT_V1:CHECK' }}
           CANARY_ONLY: ${{ github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' }}
-          EMAIL_ONLY: ${{ startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_HOME_RECHECK_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_FRESH_AUDIT_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_GAP_RETEST_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_GAP_RESUME_2097:') }}
+          EMAIL_ONLY: ${{ startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_HOME_RECHECK_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_FRESH_AUDIT_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_GAP_RETEST_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_GAP_RESUME_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_PROOF_CANARY_2097:') }}
           RETEST_ONLY: ${{ startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_UX_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:CAPTURE_UX_EVIDENCE_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:FINAL_UX_DIAG_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:DIAGNOSE_ALTERNATE_HOMEPAGE_47144650987:') }}
         run: |
           if [ "$RETEST_ONLY" = "true" ] || [ "$EMAIL_ONLY" = "true" ]; then CANARY_ONLY=true; fi
@@ -80,7 +80,7 @@ jobs:
           path: seochecker
           persist-credentials: false
       - name: Checkout pinned UX canary code
-        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_UX_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:CAPTURE_UX_EVIDENCE_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:DIAGNOSE_ALTERNATE_HOMEPAGE_47144650987:')
+        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_UX_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:CAPTURE_UX_EVIDENCE_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:DIAGNOSE_ALTERNATE_HOMEPAGE_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_PROOF_CANARY_2097:')
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Yolol100/Designchecker
@@ -96,12 +96,12 @@ jobs:
           path: designchecker
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_UX_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:CAPTURE_UX_EVIDENCE_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:FINAL_UX_DIAG_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:DIAGNOSE_ALTERNATE_HOMEPAGE_47144650987:')
+        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_UX_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:CAPTURE_UX_EVIDENCE_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:FINAL_UX_DIAG_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:DIAGNOSE_ALTERNATE_HOMEPAGE_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_PROOF_CANARY_2097:')
         with:
           node-version: '22.23.2'
           package-manager-cache: false
       - name: Prepare existing locked browser runtime for one rehearsal
-        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_UX_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:CAPTURE_UX_EVIDENCE_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:FINAL_UX_DIAG_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:DIAGNOSE_ALTERNATE_HOMEPAGE_47144650987:')
+        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_UX_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:CAPTURE_UX_EVIDENCE_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:FINAL_UX_DIAG_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:DIAGNOSE_ALTERNATE_HOMEPAGE_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_PROOF_CANARY_2097:')
         working-directory: designchecker
         run: |
           npm ci --ignore-scripts --no-audit --no-fund

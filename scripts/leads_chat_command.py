@@ -27,6 +27,7 @@ EMAIL_HOME_MODE = "EMAIL_HOME_RECHECK_2097"
 EMAIL_FRESH_MODE = "EMAIL_FRESH_AUDIT_2097"
 EMAIL_GAP_MODE = "EMAIL_GAP_RETEST_2097"
 EMAIL_GAP_RESUME_MODE = "EMAIL_GAP_RESUME_2097"
+EMAIL_PROOF_CANARY_MODE = "EMAIL_PROOF_CANARY_2097"
 REGIONAL_VERIFIED = {
     "VERIFIED_REGION_01": "Rotterdam",
     "VERIFIED_REGION_02": "Amsterdam",
@@ -58,7 +59,7 @@ EXTRA_VERIFIED = {
     "VERIFIED_EXTRA_50": "Extra opvolging",
     "VERIFIED_EXTRA_50_ALT": "Extra vervolg",
 }
-REQUIRES_ID = frozenset({RETEST_MODE, ALTERNATE_MODE, UX_GAP_MODE, UX_EVIDENCE_MODE, UX_FINAL_MODE, EMAIL_HOME_MODE, EMAIL_FRESH_MODE, EMAIL_GAP_MODE, EMAIL_GAP_RESUME_MODE, "EVIDENCE", "HINTS_10", "HINTS_30", "HINTS_50", "HINTS_100", "VERIFIED_100"}) | REVIEW_MODES | REGIONAL_VERIFIED.keys() | EXTRA_VERIFIED.keys()
+REQUIRES_ID = frozenset({RETEST_MODE, ALTERNATE_MODE, UX_GAP_MODE, UX_EVIDENCE_MODE, UX_FINAL_MODE, EMAIL_HOME_MODE, EMAIL_FRESH_MODE, EMAIL_GAP_MODE, EMAIL_GAP_RESUME_MODE, EMAIL_PROOF_CANARY_MODE, "EVIDENCE", "HINTS_10", "HINTS_30", "HINTS_50", "HINTS_100", "VERIFIED_100"}) | REVIEW_MODES | REGIONAL_VERIFIED.keys() | EXTRA_VERIFIED.keys()
 # Legacy discovery syntax remains parseable for historical idempotency checks.
 # Only exact-goal requests may start new discovery through the production entrypoint.
 RETIRED_SEARCH_MODES = frozenset({"HINTS_10", "HINTS_30", "HINTS_50", "HINTS_100",
@@ -66,7 +67,7 @@ RETIRED_SEARCH_MODES = frozenset({"HINTS_10", "HINTS_30", "HINTS_50", "HINTS_100
 REQUEST_RE = re.compile(r"r-[0-9a-f]{32}\Z")
 MAX_COMMENT_PAGES = 20
 MODES = frozenset({
-    RETEST_MODE, ALTERNATE_MODE, UX_GAP_MODE, UX_EVIDENCE_MODE, UX_FINAL_MODE, EMAIL_HOME_MODE, EMAIL_FRESH_MODE, EMAIL_GAP_MODE, EMAIL_GAP_RESUME_MODE, "CHECK", "CHECK_SPECIALISTS", "EVIDENCE", "HINTS_10", "HINTS_30",
+    RETEST_MODE, ALTERNATE_MODE, UX_GAP_MODE, UX_EVIDENCE_MODE, UX_FINAL_MODE, EMAIL_HOME_MODE, EMAIL_FRESH_MODE, EMAIL_GAP_MODE, EMAIL_GAP_RESUME_MODE, EMAIL_PROOF_CANARY_MODE, "CHECK", "CHECK_SPECIALISTS", "EVIDENCE", "HINTS_10", "HINTS_30",
     "HINTS_50", "HINTS_100", "VERIFIED_100",
 }) | REVIEW_MODES | REGIONAL_VERIFIED.keys() | EXTRA_VERIFIED.keys()
 
@@ -189,7 +190,7 @@ def authorize_once(event: dict, comments: list[dict], *, attempt: int = 1) -> bo
             previous_ux_evidence = previous_ux_evidence or previous_mode == UX_EVIDENCE_MODE
             previous_email_fresh = previous_email_fresh or previous_mode == EMAIL_FRESH_MODE
             previous_email_gap = previous_email_gap or previous_mode == EMAIL_GAP_MODE
-            if mode in {RETEST_MODE, ALTERNATE_MODE, UX_GAP_MODE, UX_EVIDENCE_MODE, UX_FINAL_MODE, EMAIL_GAP_MODE} and previous_mode == mode:
+            if mode in {RETEST_MODE, ALTERNATE_MODE, UX_GAP_MODE, UX_EVIDENCE_MODE, UX_FINAL_MODE, EMAIL_GAP_MODE, EMAIL_PROOF_CANARY_MODE} and previous_mode == mode:
                 return False
         if previous_id == request_id:
             if body == current["body"] and (row.get("user") or {}).get("login") == OWNER:
@@ -197,7 +198,7 @@ def authorize_once(event: dict, comments: list[dict], *, attempt: int = 1) -> bo
             raise RuntimeError("command_request_id_conflict")
     if mode == EMAIL_GAP_MODE:
         return previous_email_fresh
-    if mode == EMAIL_GAP_RESUME_MODE:
+    if mode in {EMAIL_GAP_RESUME_MODE, EMAIL_PROOF_CANARY_MODE}:
         return previous_email_fresh and previous_email_gap
     if mode == UX_EVIDENCE_MODE:
         return previous_ux_retest
@@ -241,6 +242,10 @@ def execute(mode: str, *, event=None) -> None:
         return
     if mode in {EMAIL_GAP_MODE, EMAIL_GAP_RESUME_MODE}:
         from email_publication_gap_retest import run_for_owner
+        run_for_owner(event)
+        return
+    if mode == EMAIL_PROOF_CANARY_MODE:
+        from email_proof_canary import run_for_owner
         run_for_owner(event)
         return
     if mode == "CHECK_SPECIALISTS":
