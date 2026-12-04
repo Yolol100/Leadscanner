@@ -47,6 +47,13 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(verifier.published_addresses(self.page("<p>info@fixture.invalid.</p>")),
                          {"info@fixture.invalid"})
 
+    def test_long_unbroken_text_and_contact_tokens(self):
+        long_token = "a" * 250000
+        text = long_token + " info@fixture-brand.invalid https://fixture-brand.invalid www.fixture-brand.invalid Fixture Brand"
+        clean = verifier.identity_text_without_contacts(text)
+        self.assertEqual(clean, long_token + " Fixture Brand")
+        self.assertFalse(verifier.identity_words_match("Fixture Brand", verifier.identity_text_without_contacts("info@fixture-brand.invalid")))
+
     def test_hidden_void_does_not_hide_later_visible_content(self):
         p = self.page('<img hidden alt="No"><p>Fixture Brand info@fixture.invalid</p>')
         self.assertTrue(audit.address_observed(p,"info@fixture.invalid"))
@@ -55,7 +62,7 @@ class EvidenceTests(unittest.TestCase):
 class NetworkTests(unittest.TestCase):
     def test_reject_nonunicast_and_special_ports(self):
         for url in ("http://224.0.0.1/", "http://[ff02::1]/",
-                    "http://[fec0::1]/", "https://fixture.invalid:8080/"):
+                    "http://[fec0::1]/", "https://fixture.invalid:8080/", "https://fixture.invalid:0/"):
             self.assertFalse(is_public_http_url(url,resolver=resolver_for(["93.184.216.34"])))
         self.assertFalse(is_public_http_url("https://fixture.invalid/",
                      resolver=resolver_for(["93.184.216.34", "224.0.0.1"])))

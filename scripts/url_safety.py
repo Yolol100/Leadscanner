@@ -42,7 +42,7 @@ def is_public_http_url(value: object, *, resolver=None) -> bool:
 
     try:
         parsed = urlparse(text)
-        port = parsed.port or (443 if parsed.scheme.casefold() == "https" else 80)
+        port = parsed.port if parsed.port is not None else (443 if parsed.scheme.casefold() == "https" else 80)
     except (TypeError, ValueError):
         return False
 

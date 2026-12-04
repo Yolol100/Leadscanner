@@ -146,7 +146,14 @@ ACCESS_CHALLENGE = re.compile(
 
 
 def identity_text_without_contacts(text):
-    return re.sub(r"(?:https?://|www\.)\S+|\S+@\S+", " ", text, flags=re.I)
+    # Single pass over whitespace-separated tokens; never quadratic regex
+    # backtracking across a long unbroken token without an email address.
+    clean = []
+    for token in text.split():
+        lowered = token.casefold()
+        if "@" not in token and "http://" not in lowered and "https://" not in lowered and "www." not in lowered:
+            clean.append(token)
+    return " ".join(clean)
 
 
 class PublicHTML(HTMLParser):
