@@ -24,6 +24,7 @@ UX_GAP_MODE = "RETEST_UX_47232331910"
 UX_EVIDENCE_MODE = "CAPTURE_UX_EVIDENCE_47232331910"
 UX_FINAL_MODE = "FINAL_UX_DIAG_47232331910"
 EMAIL_HOME_MODE = "EMAIL_HOME_RECHECK_2097"
+EMAIL_FRESH_MODE = "EMAIL_FRESH_AUDIT_2097"
 REGIONAL_VERIFIED = {
     "VERIFIED_REGION_01": "Rotterdam",
     "VERIFIED_REGION_02": "Amsterdam",
@@ -55,7 +56,7 @@ EXTRA_VERIFIED = {
     "VERIFIED_EXTRA_50": "Extra opvolging",
     "VERIFIED_EXTRA_50_ALT": "Extra vervolg",
 }
-REQUIRES_ID = frozenset({RETEST_MODE, ALTERNATE_MODE, UX_GAP_MODE, UX_EVIDENCE_MODE, UX_FINAL_MODE, EMAIL_HOME_MODE, "EVIDENCE", "HINTS_10", "HINTS_30", "HINTS_50", "HINTS_100", "VERIFIED_100"}) | REVIEW_MODES | REGIONAL_VERIFIED.keys() | EXTRA_VERIFIED.keys()
+REQUIRES_ID = frozenset({RETEST_MODE, ALTERNATE_MODE, UX_GAP_MODE, UX_EVIDENCE_MODE, UX_FINAL_MODE, EMAIL_HOME_MODE, EMAIL_FRESH_MODE, "EVIDENCE", "HINTS_10", "HINTS_30", "HINTS_50", "HINTS_100", "VERIFIED_100"}) | REVIEW_MODES | REGIONAL_VERIFIED.keys() | EXTRA_VERIFIED.keys()
 # Legacy discovery syntax remains parseable for historical idempotency checks.
 # Only exact-goal requests may start new discovery through the production entrypoint.
 RETIRED_SEARCH_MODES = frozenset({"HINTS_10", "HINTS_30", "HINTS_50", "HINTS_100",
@@ -63,7 +64,7 @@ RETIRED_SEARCH_MODES = frozenset({"HINTS_10", "HINTS_30", "HINTS_50", "HINTS_100
 REQUEST_RE = re.compile(r"r-[0-9a-f]{32}\Z")
 MAX_COMMENT_PAGES = 20
 MODES = frozenset({
-    RETEST_MODE, ALTERNATE_MODE, UX_GAP_MODE, UX_EVIDENCE_MODE, UX_FINAL_MODE, EMAIL_HOME_MODE, "CHECK", "CHECK_SPECIALISTS", "EVIDENCE", "HINTS_10", "HINTS_30",
+    RETEST_MODE, ALTERNATE_MODE, UX_GAP_MODE, UX_EVIDENCE_MODE, UX_FINAL_MODE, EMAIL_HOME_MODE, EMAIL_FRESH_MODE, "CHECK", "CHECK_SPECIALISTS", "EVIDENCE", "HINTS_10", "HINTS_30",
     "HINTS_50", "HINTS_100", "VERIFIED_100",
 }) | REVIEW_MODES | REGIONAL_VERIFIED.keys() | EXTRA_VERIFIED.keys()
 
@@ -222,6 +223,10 @@ def execute(mode: str, *, event=None) -> None:
         return
     if mode == EMAIL_HOME_MODE:
         from email_homepage_recheck import run_for_owner
+        run_for_owner(event)
+        return
+    if mode == EMAIL_FRESH_MODE:
+        from email_publication_audit import run_for_owner
         run_for_owner(event)
         return
     if mode == "CHECK_SPECIALISTS":
