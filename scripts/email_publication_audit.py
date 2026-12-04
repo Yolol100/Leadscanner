@@ -50,9 +50,6 @@ GET_REASONS = {"url_not_public", "redirect_rejected", "http_access_denied",
 REASONS |= {prefix + reason for prefix in ("homepage_", "contact_") for reason in GET_REASONS}
 REASONS |= {"homepage_redirect_policy_blocked", "contact_redirect_policy_blocked"}
 REASONS |= {"robots_" + reason for reason in ROBOTS_FAILURES}
-EXACT_MAIL = re.compile(
-    r"(?<![a-z0-9._%+-])[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,63}(?![a-z0-9_+-])",
-    re.I)
 CONTACT = re.compile(r"contact|over[-_]?ons|about", re.I)
 
 
