@@ -58,6 +58,23 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - name: Verify isolated mobile and desktop publication snapshots
         run: timeout 120s node scripts/publication_visibility.mjs --self-test .test-designchecker
+      - name: Verify actual Python to Chromium stdin contract
+        env:
+          PYTHONPATH: scripts
+        run: |
+          timeout 120s python3 - <<'PY'
+          from pathlib import Path
+          from email_proof_canary import browser_preflight, render_browser
+          root = Path.cwd()
+          browser_preflight(root, root / ".test-designchecker")
+          views, skipped = render_browser([
+              {"html":"\ufffd"*400000,"email":"info@fixture.invalid"},
+              {"html":"<p>Caf\u00e9 info@fixture.invalid</p>","email":"info@fixture.invalid"}
+          ], root, root / ".test-designchecker")
+          assert skipped == 1 and not views[0]["mobile"]["observed"]
+          assert views[1]["mobile"]["visible"] and views[1]["desktop"]["visible"]
+          print("PROOF_STDIN_FIXTURE=PASS unicode=true oversized_unobserved=true")
+          PY
   source-smoke:
     # Exercise public providers on the same runner image as production.
     if: >-
