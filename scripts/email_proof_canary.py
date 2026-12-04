@@ -21,6 +21,9 @@ from verify_official_lead import identity_words_match, identity_text_without_con
 
 MODE = "EMAIL_PROOF_CANARY_2097"
 RECOVERY_MODE = "EMAIL_PROOF_RECOVERY_2097"
+BENCHMARK_MODE = "EMAIL_IDENTITY_BENCHMARK_2097"
+BENCHMARK_SOURCE_RUN = 47327642919
+BENCHMARK_SOURCE_SHA = "a103a309082119e8de2ddfb4fc63cdae96ca5cf0"
 FAILED_RUN = 47325420254
 DUPLICATE_RUN = 47325422158
 PREVIOUS_SHA = "aa34e21d2a5b927959b19931b94a24376746d020"
@@ -89,6 +92,7 @@ SAFE_FAILURES = frozenset({
     "proof_canary_browser_count", "proof_canary_browser_unavailable",
     "proof_canary_browser_timeout", "proof_canary_browser_json",
     "proof_canary_recovery_history", "proof_canary_browser_preflight",
+    "identity_benchmark_history", "identity_benchmark_sample",
     "registry_credentials_missing", "registry_auth_invalid",
     "registry_read_failed", "private_evidence_sheet_read_failed",
     "private_evidence_sheet_shape_invalid", "email_gap_original_incomplete",
@@ -125,7 +129,7 @@ def verify_failed_source(fetch):
 
 
 def fetch_run(run):
-    if run not in {FAILED_RUN, DUPLICATE_RUN}:
+    if run not in {FAILED_RUN, DUPLICATE_RUN, BENCHMARK_SOURCE_RUN}:
         raise RuntimeError("proof_canary_recovery_history")
     token = os.environ.get("GITHUB_TOKEN", "")
     if not token:
@@ -228,12 +232,54 @@ def choose_sample(records, original, follow):
             + eligible["homepage_identity_unverified"][:2])
 
 
-def select_sample(history, audits):
+def _completed_source(history, audits):
     records, cohort, original, pending = gap.select(history, audits)
     follow = gap.readback(records, cohort, original, pending, audits, gap.SOURCE_RUN, None)
     if len(follow) != gap.MAX_SCOPE:
         raise RuntimeError("proof_canary_incomplete_followup")
-    return choose_sample(records, original, follow)
+    return records, original, follow
+
+
+def select_sample(history, audits):
+    return choose_sample(*_completed_source(history, audits))
+
+
+def choose_benchmark(records, original, follow):
+    """Fixed disjoint sample, not a search for successful examples."""
+    prior = {r["record_key"] for r in choose_sample(records, original, follow)}
+    effective = dict(original)
+    effective.update(follow)
+    groups = {
+        "contact_gap": [r for r in records if r["record_key"] not in prior
+                        and effective[r["record_key"]]["status"] == "BLOCKED"
+                        and effective[r["record_key"]]["reason"] == "contact_identity_address_unconfirmed"],
+        "homepage_gap": [r for r in records if r["record_key"] not in prior
+                         and effective[r["record_key"]]["status"] == "BLOCKED"
+                         and effective[r["record_key"]]["reason"] == "homepage_identity_unverified"],
+        "historical_positive": [r for r in records if r["record_key"] not in prior
+                                and effective[r["record_key"]]["status"] == "PUBLISHED"],
+    }
+    chosen = [dict(r, benchmark_role=role) for role,n in
+              (("contact_gap",2),("homepage_gap",1),("historical_positive",2))
+              for r in groups[role][:n]]
+    if (len(chosen)!=5 or len({r["record_key"] for r in chosen})!=5
+            or any(r["record_key"] in prior for r in chosen)):
+        raise RuntimeError("identity_benchmark_sample")
+    return chosen
+
+
+def select_benchmark(history, audits):
+    return choose_benchmark(*_completed_source(history, audits))
+
+
+def verify_benchmark_source(fetch):
+    receipt = fetch(BENCHMARK_SOURCE_RUN)
+    if (not isinstance(receipt,dict) or receipt.get("id")!=BENCHMARK_SOURCE_RUN
+            or receipt.get("head_sha")!=BENCHMARK_SOURCE_SHA
+            or receipt.get("event")!="issue_comment" or receipt.get("run_attempt")!=1
+            or receipt.get("status")!="completed" or receipt.get("conclusion")!="success"):
+        raise RuntimeError("identity_benchmark_history")
+
 
 
 def validate_view(view):
@@ -245,11 +291,11 @@ def validate_view(view):
 
 
 def run_sample(load, browser, *, observe=base.inspect, suppression_check=base.suppressed,
-               progress=lambda stage, started, completed: None):
+               progress=lambda stage, started, completed: None, benchmark=False):
     progress("source_preflight",0,0)
     initial = load()
     history, suppressions, audits = initial
-    sample = select_sample(history, audits)
+    sample = (select_benchmark if benchmark else select_sample)(history, audits)
     if len(sample) != 5 or len({r["record_key"] for r in sample}) != 5:
         raise RuntimeError("proof_canary_sample_invalid")
 
@@ -262,6 +308,10 @@ def run_sample(load, browser, *, observe=base.inspect, suppression_check=base.su
     locked()
     denied = [suppression_check(r,suppressions) for r in sample]
     counts = Counter()
+    strata = {}
+    shadow = Counter()
+    if benchmark:
+        from identity_diagnostic import corroborated_labels, matches_labels
     snapshots = []
     observed_records = 0
     metadata_evidence = 0
@@ -269,10 +319,17 @@ def run_sample(load, browser, *, observe=base.inspect, suppression_check=base.su
     for record, blocked in zip(sample, denied):
         progress("source_readback",observed_records,observed_records)
         locked()
+        role = record.get("benchmark_role") if benchmark else None
+        if benchmark:
+            group = strata.setdefault(role, Counter())
+            group["selected"] += 1
         if blocked:
             counts["SUPPRESSED"] += 1
+            if benchmark:
+                group["SUPPRESSED"] += 1
             continue
         captured = {}
+        candidates = []
         def capture(label, html, page):
             if label not in {"homepage","contact"} or label in captured:
                 raise RuntimeError("proof_canary_capture_invalid")
@@ -281,11 +338,35 @@ def run_sample(load, browser, *, observe=base.inspect, suppression_check=base.su
             identity = base.independent_identity(page,record["company"])
             address = base.address_observed(page,record["email"])
             captured[label] = (html if address else "", text_only, identity, address)
+            if benchmark:
+                from verify_official_lead import norm, CLOSED_NOTICE, ACCESS_CHALLENGE
+                content = norm(" ".join(page.texts))
+                if CLOSED_NOTICE.search(content) or ACCESS_CHALLENGE.search(content):
+                    return
+                labels = corroborated_labels(html,page,record["website"])
+                found = matches_labels(labels,record["company"])
+                candidates.append((found,identity,address))
+                # Reuse the exact same page; no additional HTTP requests.
+                # Different company labels are negative challenge cases, not
+                # independently adjudicated legal-identity ground truth.
+                for other in sample:
+                    if other["record_key"] == record["record_key"] or norm(other["company"]) == norm(record["company"]):
+                        continue
+                    shadow["mismatched_name_checks"] += 1
+                    if matches_labels(labels,other["company"]):
+                        shadow["mismatched_name_signals"] += 1
         progress("site_observation",observed_records+1,observed_records)
         result = observe(record, contact_identity_fallback=True, evidence_observer=capture)
         progress("site_result_validation",observed_records+1,observed_records)
         base.validate_result(record,result)
         counts[result["status"]] += 1
+        if benchmark:
+            group[result["status"]] += 1
+            group["captured_identity_pages"] += len(candidates)
+            group["baseline_identity"] += int(any(old for _,old,_ in candidates))
+            group["schema_signal"] += int(any(found for found,_,_ in candidates))
+            group["extra_identity_signal"] += int(any(found and not old for found,old,_ in candidates))
+            group["extra_identity_with_exact_address"] += int(any(found and not old and address for found,old,address in candidates))
         observed_records += 1
         logical_pages += result["pages"]
         if any(identity and not text for _,text,identity,_ in captured.values()):
@@ -322,7 +403,7 @@ def run_sample(load, browser, *, observe=base.inspect, suppression_check=base.su
             neither+=1
     progress("final_readback",observed_records,observed_records)
     locked()
-    return dict(scope=5, inspected=observed_records, outcomes=dict(counts),
+    receipt = dict(scope=5, inspected=observed_records, outcomes=dict(counts),
                 extra_metadata_identity_observations=metadata_evidence,
                 logical_page_attempts=logical_pages, snapshot_pages=len(snapshots),
                 inline_visible_both=both, inline_visible_one=one,
@@ -331,12 +412,18 @@ def run_sample(load, browser, *, observe=base.inspect, suppression_check=base.su
                 discovery_calls=0, paid_calls=0, emails_sent=0,
                 private_writes=0, production_acceptance=False,
                 source_readback="PASS")
+    if benchmark:
+        receipt.update(identity_benchmark=True, strata={k:dict(v) for k,v in strata.items()},
+                       mismatched_name_checks=shadow["mismatched_name_checks"],
+                       mismatched_name_signals=shadow["mismatched_name_signals"],
+                       candidate_promotions=0, independently_adjudicated_labels=0)
+    return receipt
 
 
 def run_for_owner(event):
     from leads_chat_command import validate
     mode = validate(event,event_name=os.environ.get("GITHUB_EVENT_NAME",""))
-    if mode not in {MODE, RECOVERY_MODE} or os.environ.get("GITHUB_RUN_ATTEMPT")!="1":
+    if mode not in {MODE, RECOVERY_MODE, BENCHMARK_MODE} or os.environ.get("GITHUB_RUN_ATTEMPT")!="1":
         raise RuntimeError("proof_canary_owner_gate")
     from registry_readonly import authorized_session, load_discovery_snapshot
     from fast_website_evidence import _read
@@ -361,12 +448,14 @@ def run_for_owner(event):
         with redirect_stdout(StringIO()),redirect_stderr(StringIO()):
             if mode == RECOVERY_MODE:
                 verify_failed_source(fetch_run)
+            if mode == BENCHMARK_MODE:
+                verify_benchmark_source(fetch_run)
             progress("browser_preflight",0,0)
             workspace=Path(os.environ["GITHUB_WORKSPACE"])
             browser_preflight(workspace, workspace/"designchecker")
             progress("registry_auth",0,0)
             conn=PacedRegistrySession(authorized_session())
-            receipt=run_sample(load,browser,progress=progress)
+            receipt=run_sample(load,browser,progress=progress,benchmark=mode==BENCHMARK_MODE)
             receipt.update(registry_reads=conn.requests,
                            registry_peak_65_seconds=conn.peak_window,
                            snapshot_size_skips=snapshot_skips,
@@ -379,4 +468,5 @@ def run_for_owner(event):
               registry_peak_65_seconds=conn.peak_window if conn is not None else 0,
               private_writes=0),sort_keys=True,separators=(",",":")))
         raise RuntimeError("proof_canary_failed") from None
-    print("EMAIL_PROOF_CANARY="+json.dumps(receipt,sort_keys=True,separators=(",",":")))
+    marker = "EMAIL_IDENTITY_BENCHMARK=" if mode == BENCHMARK_MODE else "EMAIL_PROOF_CANARY="
+    print(marker+json.dumps(receipt,sort_keys=True,separators=(",",":")))
