@@ -29,6 +29,7 @@ TOTAL = 2097
 CHUNK = 50
 CANARY = 10
 WORKERS = 8
+MIN_CHECKPOINT_INTERVAL = 45
 DEADLINE = 320 * 60
 STATUS = {"PUBLISHED", "NOT_OBSERVED", "BLOCKED", "SUPPRESSED"}
 REASONS = {
@@ -37,7 +38,7 @@ REASONS = {
     "historical_suppression", "input_not_allowed", "source_domain_conflict",
     "url_not_public", "robots_unavailable", "robots_disallowed",
     "homepage_unavailable", "contact_unavailable", "official_closure_notice",
-    "homepage_identity_unverified", "access_challenge",
+    "homepage_identity_unverified", "access_challenge", "html_parse_unavailable",
 }
 GET_REASONS = {"url_not_public", "redirect_rejected", "http_access_denied",
                "http_rate_limited", "http_server_error", "http_not_found",
@@ -191,7 +192,10 @@ def inspect(record, *, session_factory=None):
             if not guarded.final_url or not site_shape(guarded.final_url, host):
                 return None, "", label + "_redirect_rejected"
             page = PublicHTML()
-            page.feed(html)
+            try:
+                page.feed(html)
+            except (ValueError, AssertionError):
+                return None, "", "html_parse_unavailable"
             return page, guarded.final_url, ""
 
         page, actual, failure = page_at(home, "homepage")
@@ -202,7 +206,11 @@ def inspect(record, *, session_factory=None):
             return result("BLOCKED", "official_closure_notice", actual, 1)
         if re.search(r"\b(?:verify you are human|checking your browser|just a moment|access denied)\b", content):
             return result("BLOCKED", "access_challenge", actual, 1)
-        if not identity_words_match(record["company"], content):
+        # Address and URL tokens are not independent evidence of the company.
+        # Strip them before invoking the existing conservative name matcher.
+        identity_text = re.sub(r"(?:https?://|www\.)\S+|\S+@\S+", " ",
+                               " ".join(page.texts), flags=re.I)
+        if not identity_words_match(record["company"], identity_text):
             return result("BLOCKED", "homepage_identity_unverified", actual, 1)
         if address_observed(page, email):
             return result("PUBLISHED", "exact_homepage_address", actual, 1)
@@ -301,7 +309,8 @@ def receipt(completed, total, checked_this_run):
 
 
 def run_audit(load, store, execution, *, capacity, total=TOTAL,
-              observe=inspect, suppression_check=suppressed, deadline=None, report=None):
+              observe=inspect, suppression_check=suppressed, deadline=None, report=None,
+              checkpoint_interval=0):
     valid_run(execution)
     deadline = deadline if deadline is not None else time.monotonic() + DEADLINE
     original = load()
@@ -340,6 +349,7 @@ def run_audit(load, store, execution, *, capacity, total=TOTAL,
     while pending:
         if time.monotonic() + 120 >= deadline:
             break
+        checkpoint_start = time.monotonic()
         locked()
         size = CANARY if not completed else CHUNK
         batch = pending[:size]
@@ -363,6 +373,12 @@ def run_audit(load, store, execution, *, capacity, total=TOTAL,
         pending = pending[len(batch):]
         if report is not None:
             report(receipt(completed, total, len(completed)-initial_count))
+        # Bound Sheets API read/write pressure even when all sites are suppressed.
+        if pending and checkpoint_interval > 0:
+            delay = max(0, checkpoint_interval - (time.monotonic() - checkpoint_start))
+            if time.monotonic() + delay + 120 >= deadline:
+                break
+            time.sleep(delay)
     return receipt(completed, total, len(completed)-initial_count)
 
 
@@ -400,5 +416,6 @@ def run_for_owner(event):
 
     with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
         capacity = private_grid_capacity(conn, base, {"OpportunityAudits": (10000, 7)})["OpportunityAudits"]
-        summary = run_audit(load, store, run, capacity=capacity, report=report)
+        summary = run_audit(load, store, run, capacity=capacity, report=report,
+                            checkpoint_interval=MIN_CHECKPOINT_INTERVAL)
     print("EMAIL_FRESH_AUDIT=" + json.dumps(summary, sort_keys=True, separators=(",", ":")))
