@@ -20,6 +20,8 @@ PREFIX2 = "LEADS_CHAT_V2:"
 REVIEW_MODES = frozenset(f"REVIEW_EVIDENCE_{i}" for i in range(1, 6))
 RETEST_MODE = "RETEST_SPECIALISTS_47144650987"
 ALTERNATE_MODE = "DIAGNOSE_ALTERNATE_HOMEPAGE_47144650987"
+UX_GAP_MODE = "RETEST_UX_47232331910"
+EMAIL_HOME_MODE = "EMAIL_HOME_RECHECK_2097"
 REGIONAL_VERIFIED = {
     "VERIFIED_REGION_01": "Rotterdam",
     "VERIFIED_REGION_02": "Amsterdam",
@@ -51,7 +53,7 @@ EXTRA_VERIFIED = {
     "VERIFIED_EXTRA_50": "Extra opvolging",
     "VERIFIED_EXTRA_50_ALT": "Extra vervolg",
 }
-REQUIRES_ID = frozenset({RETEST_MODE, ALTERNATE_MODE, "EVIDENCE", "HINTS_10", "HINTS_30", "HINTS_50", "HINTS_100", "VERIFIED_100"}) | REVIEW_MODES | REGIONAL_VERIFIED.keys() | EXTRA_VERIFIED.keys()
+REQUIRES_ID = frozenset({RETEST_MODE, ALTERNATE_MODE, UX_GAP_MODE, EMAIL_HOME_MODE, "EVIDENCE", "HINTS_10", "HINTS_30", "HINTS_50", "HINTS_100", "VERIFIED_100"}) | REVIEW_MODES | REGIONAL_VERIFIED.keys() | EXTRA_VERIFIED.keys()
 # Legacy discovery syntax remains parseable for historical idempotency checks.
 # Only exact-goal requests may start new discovery through the production entrypoint.
 RETIRED_SEARCH_MODES = frozenset({"HINTS_10", "HINTS_30", "HINTS_50", "HINTS_100",
@@ -59,7 +61,7 @@ RETIRED_SEARCH_MODES = frozenset({"HINTS_10", "HINTS_30", "HINTS_50", "HINTS_100
 REQUEST_RE = re.compile(r"r-[0-9a-f]{32}\Z")
 MAX_COMMENT_PAGES = 20
 MODES = frozenset({
-    RETEST_MODE, ALTERNATE_MODE, "CHECK", "CHECK_SPECIALISTS", "EVIDENCE", "HINTS_10", "HINTS_30",
+    RETEST_MODE, ALTERNATE_MODE, UX_GAP_MODE, EMAIL_HOME_MODE, "CHECK", "CHECK_SPECIALISTS", "EVIDENCE", "HINTS_10", "HINTS_30",
     "HINTS_50", "HINTS_100", "VERIFIED_100",
 }) | REVIEW_MODES | REGIONAL_VERIFIED.keys() | EXTRA_VERIFIED.keys()
 
@@ -174,7 +176,7 @@ def authorize_once(event: dict, comments: list[dict], *, attempt: int = 1) -> bo
             continue
         if (row.get("user") or {}).get("login") == OWNER:
             previous_retest = previous_retest or previous_mode == RETEST_MODE
-            if mode in {RETEST_MODE, ALTERNATE_MODE} and previous_mode == mode:
+            if mode in {RETEST_MODE, ALTERNATE_MODE, UX_GAP_MODE} and previous_mode == mode:
                 return False
         if previous_id == request_id:
             if body == current["body"] and (row.get("user") or {}).get("login") == OWNER:
@@ -194,6 +196,14 @@ def execute(mode: str, *, event=None) -> None:
         return
     if mode == ALTERNATE_MODE:
         from specialist_alternate_homepage import run_for_owner
+        run_for_owner(event)
+        return
+    if mode == UX_GAP_MODE:
+        from specialist_ux_gap_retest import run_for_owner
+        run_for_owner(event)
+        return
+    if mode == EMAIL_HOME_MODE:
+        from email_homepage_recheck import run_for_owner
         run_for_owner(event)
         return
     if mode == "CHECK_SPECIALISTS":
