@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ipaddress
 import socket
+from dataclasses import dataclass
 from urllib.parse import urlparse
 
 
@@ -24,60 +25,68 @@ def _is_global_ip(value: str) -> bool:
         return (ip.is_global and not ip.is_multicast and not ip.is_reserved
                 and not ip.is_unspecified and not ip.is_loopback
                 and not ip.is_link_local and not ip.is_private
-                and not getattr(ip, "is_site_local", False))
+                and not getattr(ip, "is_site_local", False)
+                and not (ip.version == 6 and (ip.ipv4_mapped is not None
+                    or ip.sixtofour is not None or ip.teredo is not None
+                    or ip in ipaddress.ip_network("64:ff9b::/96")
+                    or ip in ipaddress.ip_network("64:ff9b:1::/48"))))
     except ValueError:
         return False
 
 
-def is_public_http_url(value: object, *, resolver=None) -> bool:
-    """Return True only for HTTP(S) URLs whose resolved addresses are public.
+@dataclass(frozen=True)
+class PublicEndpoint:
+    scheme: str
+    hostname: str
+    port: int
+    addresses: tuple[str, ...]
 
-    This blocks direct private/local IPs, local-only hostnames, credentials in URLs,
-    and DNS answers that point at non-global addresses. Call this before every
-    outbound request, including redirect targets.
+
+def resolve_public_endpoint(value: object, *, resolver=None):
+    """Resolve once and retain the exact approved numeric endpoints.
+
+    Every answer must be a public unicast address. Return no endpoint for
+    ambiguous, private, transition, scoped, proxy-like or malformed targets.
     """
     text = str(value or "").strip()
-    if not text:
-        return False
-
+    if not text or "\\" in text or any(ord(ch) <= 32 or ord(ch) == 127 for ch in text):
+        return None
     try:
         parsed = urlparse(text)
-        port = parsed.port if parsed.port is not None else (443 if parsed.scheme.casefold() == "https" else 80)
+        scheme = parsed.scheme.casefold()
+        port = parsed.port if parsed.port is not None else (443 if scheme == "https" else 80)
     except (TypeError, ValueError):
-        return False
-
-    if parsed.scheme.casefold() not in {"http", "https"} or port not in {80, 443}:
-        return False
+        return None
+    if scheme not in {"http", "https"} or port not in {80, 443}:
+        return None
     if parsed.username is not None or parsed.password is not None:
-        return False
-
-    host = (parsed.hostname or "").strip().casefold().rstrip(".")
-    if not host or "%" in host:
-        return False
-    if host == "localhost" or any(host.endswith(suffix) for suffix in _BLOCKED_HOST_SUFFIXES):
-        return False
-
+        return None
+    host = (parsed.hostname or "").casefold().rstrip(".")
+    if not host or "%" in host or host == "localhost" or any(
+            host.endswith(suffix) for suffix in _BLOCKED_HOST_SUFFIXES):
+        return None
     try:
         literal = ipaddress.ip_address(host)
     except ValueError:
         literal = None
     if literal is not None:
-        return _is_global_ip(str(literal))
-
+        return PublicEndpoint(scheme, str(literal), port, (str(literal),)) if _is_global_ip(str(literal)) else None
     try:
         ascii_host = host.encode("idna").decode("ascii")
-    except UnicodeError:
-        return False
+        answers = (resolver or socket.getaddrinfo)(ascii_host, port, type=socket.SOCK_STREAM)
+        addresses = set()
+        for answer in answers:
+            if len(answer) < 5 or not answer[4] or not _is_global_ip(answer[4][0]):
+                return None
+            addresses.add(str(ipaddress.ip_address(answer[4][0])))
+    except (OSError, UnicodeError, ValueError, TypeError, IndexError):
+        return None
+    if not addresses:
+        return None
+    ordered = tuple(sorted(addresses, key=lambda x: (ipaddress.ip_address(x).version, ipaddress.ip_address(x))))
+    return PublicEndpoint(scheme, ascii_host, port, ordered)
 
-    resolver = resolver or socket.getaddrinfo
-    try:
-        answers = resolver(ascii_host, port, type=socket.SOCK_STREAM)
-    except (OSError, socket.gaierror):
-        return False
 
-    addresses = {
-        str(answer[4][0])
-        for answer in answers
-        if len(answer) >= 5 and answer[4] and answer[4][0]
-    }
-    return bool(addresses) and all(_is_global_ip(address) for address in addresses)
+def is_public_http_url(value: object, *, resolver=None) -> bool:
+    """Cheap URL/DNS gate. Actual public GETs also pin the approved address."""
+    return resolve_public_endpoint(value, resolver=resolver) is not None

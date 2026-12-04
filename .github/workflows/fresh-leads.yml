@@ -45,6 +45,19 @@ jobs:
         env:
           PYTHONPATH: scripts:.test-seochecker/scripts:.test-designchecker/scripts
         run: python3 tests/integration_specialist_chain.py
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22.23.2'
+          package-manager-cache: false
+      - name: Prepare locked offline browser for publication fixtures
+        working-directory: .test-designchecker
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          bash scripts/prepare-lead-browser.sh
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      - name: Verify isolated mobile and desktop publication snapshots
+        run: timeout 120s node scripts/publication_visibility.mjs --self-test .test-designchecker
   source-smoke:
     # Exercise public providers on the same runner image as production.
     if: >-

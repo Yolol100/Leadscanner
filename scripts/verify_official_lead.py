@@ -13,6 +13,7 @@ import unicodedata
 
 import requests
 from url_safety import is_public_http_url
+from public_http_transport import public_get
 
 AGENT = "WebactueelLeadscanner/1.0 (+https://andrewbaeten.nl)"
 # Limit HTML to 1 MB to accommodate legitimate larger first-party pages.
@@ -260,7 +261,7 @@ def _get(url, host, session, *, diagnostic=None, policy=True, robots_base=None):
         if robots_base is not None and not robots_allows(policy, robots_base, url):
             return reject("robots_disallowed_redirect")
         try:
-            response = session.get(url, timeout=TIMEOUT, headers={"User-Agent": AGENT},
+            response = public_get(session, url, timeout=TIMEOUT, headers={"User-Agent": AGENT},
                                    allow_redirects=False, stream=True)
             try:
                 if response.status_code in {301, 302, 303, 307, 308}:
@@ -379,13 +380,13 @@ def _robots_policy(base_url, session, *, diagnostic=None):
 
     host = urlsplit(base_url).hostname
     url = urlsplit(base_url)
-    robots_url = f"{url.scheme}://{host}/robots.txt"
+    robots_url = urlunsplit((url.scheme, url.netloc, "/robots.txt", "", ""))
     # Preserve the existing same-site HTTPS-only robots redirect rule.
     for _ in range(3):
         if not _safe_same_site(robots_url, host):
             return reject("url_not_public")
         try:
-            response = session.get(robots_url, timeout=TIMEOUT, stream=True,
+            response = public_get(session, robots_url, timeout=TIMEOUT, stream=True,
                                    headers={"User-Agent": AGENT},
                                    allow_redirects=False)
             try:
@@ -402,7 +403,11 @@ def _robots_policy(base_url, session, *, diagnostic=None):
                     robots_url = target
                     continue
                 if response.status_code == 404:
-                    return True
+                    if _origin(base_url) == _origin(robots_url):
+                        return True
+                    empty = ConservativeRobots([], {_origin(base_url), _origin(robots_url)})
+                    empty.parse([])
+                    return empty
                 if response.status_code in {401, 403}:
                     return reject("http_access_denied")
                 if response.status_code == 429:
