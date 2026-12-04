@@ -17,7 +17,14 @@ _BLOCKED_HOST_SUFFIXES = (
 
 def _is_global_ip(value: str) -> bool:
     try:
-        return ipaddress.ip_address(str(value).split("%", 1)[0]).is_global
+        raw = str(value)
+        if "%" in raw:
+            return False
+        ip = ipaddress.ip_address(raw)
+        return (ip.is_global and not ip.is_multicast and not ip.is_reserved
+                and not ip.is_unspecified and not ip.is_loopback
+                and not ip.is_link_local and not ip.is_private
+                and not getattr(ip, "is_site_local", False))
     except ValueError:
         return False
 
@@ -39,7 +46,7 @@ def is_public_http_url(value: object, *, resolver=None) -> bool:
     except (TypeError, ValueError):
         return False
 
-    if parsed.scheme.casefold() not in {"http", "https"}:
+    if parsed.scheme.casefold() not in {"http", "https"} or port not in {80, 443}:
         return False
     if parsed.username is not None or parsed.password is not None:
         return False
@@ -55,7 +62,7 @@ def is_public_http_url(value: object, *, resolver=None) -> bool:
     except ValueError:
         literal = None
     if literal is not None:
-        return literal.is_global
+        return _is_global_ip(str(literal))
 
     try:
         ascii_host = host.encode("idna").decode("ascii")
