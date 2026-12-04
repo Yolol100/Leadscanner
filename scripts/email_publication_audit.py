@@ -21,6 +21,7 @@ from verify_official_lead import (
     AGENT, GENERAL, MAIL_RE, CLOSED_NOTICE, PublicHTML, identity_words_match, ROBOTS_FAILURES,
     norm, _get, _robots_policy, _safe_same_site, _same_site_shape,
     robots_allows, published_addresses, identity_text_without_contacts,
+    public_get,
 )
 
 MODE = "EMAIL_FRESH_AUDIT_2097"
@@ -129,7 +130,7 @@ class GuardedSession:
                 or not robots_allows(self.policy, self.robots_base, url)):
             self.blocked = True
             raise requests.RequestException("audit_page_policy_blocked")
-        response = self.session.get(url, **kwargs)
+        response = public_get(self.session, url, **kwargs)
         if response.status_code == 200:
             self.final_url = url
         return response
@@ -207,7 +208,7 @@ def independent_identity(page, company):
     return site == {target} and logos == {target}
 
 
-def inspect(record, *, session_factory=None, contact_identity_fallback=False):
+def inspect(record, *, session_factory=None, contact_identity_fallback=False, evidence_observer=None):
     """Public HTML observation only. No SMTP, alternate domain, or identity search."""
     import requests
     email = record["email"]
@@ -252,6 +253,8 @@ def inspect(record, *, session_factory=None, contact_identity_fallback=False):
                 page.feed(html)
             except (ValueError, AssertionError):
                 return None, "", "html_parse_unavailable"
+            if evidence_observer is not None:
+                evidence_observer(label, html, page)
             return page, guarded.final_url, ""
 
         page, actual, failure = page_at(home, "homepage")
