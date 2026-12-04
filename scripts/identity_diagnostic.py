@@ -118,25 +118,25 @@ def labels(nodes):
     return names
 
 
-def organization_signal(html, page, record):
+def corroborated_labels(html, page, website):
+    """Parse each captured page once; return only internally bound labels."""
     if not isinstance(html,str) or len(html)>1_000_000:
-        return False
-    expected=origin(record.get("website"))
-    target=_brand_name(record.get("company"))
-    if expected is None or not target or not identity_words_match(target,target):
-        return False
+        return frozenset()
+    expected=origin(website)
+    if expected is None:
+        return frozenset()
     parser=OrganizationHTML()
     try:
         parser.feed(html)
         parser.close()
         if parser.invalid or parser.active:
-            return False
+            return frozenset()
         candidates=[]
         for block in parser.blocks:
             value=json.loads(block,object_pairs_hook=no_duplicate_keys,parse_constant=reject_constant)
             roots=value if isinstance(value,list) else [value]
             if len(roots)>32:
-                return False
+                return frozenset()
             for root in roots:
                 if not isinstance(root,dict):
                     continue
@@ -145,7 +145,7 @@ def organization_signal(html, page, record):
                     continue
                 graph=root.get("@graph",[])
                 if not isinstance(graph,list) or len(graph)>64:
-                    return False
+                    return frozenset()
                 # Only the root node and its direct @graph nodes. No nested
                 # offers, reviews, person, publisher or agency traversals.
                 for node in [root]+graph:
@@ -156,21 +156,30 @@ def organization_signal(html, page, record):
                     if root_organization(node,expected):
                         candidates.append(node)
                         if len(candidates)>24:
-                            return False
+                            return frozenset()
         names=labels(candidates)
         if names is None or len(names)!=1:
-            return False
+            return frozenset()
         brand,registered=next(iter(names))
-        if target not in {brand,registered}:
-            return False
         # Require two separate, explicit brand declarations. They are still
         # self-declared and not independent legal proof. No fuzzy match.
         sites={_brand_name(v) for v in getattr(page,"site_names",[])}
         logos={_brand_name(v,logo=True) for v in getattr(page,"logo_names",[])}
         if (sites and sites!={brand}) or (logos and logos!={brand}):
-            return False
+            return frozenset()
         text=identity_text_without_contacts(" ".join(page.texts))
         visible_phrase=(" "+brand+" ") in (" "+_brand_name(text)+" ")
-        return (sites=={brand} and logos=={brand}) or (visible_phrase and (sites=={brand} or logos=={brand}))
+        supported = ((sites=={brand} and logos=={brand})
+                     or (visible_phrase and (sites=={brand} or logos=={brand})))
+        return frozenset({brand,registered}) if supported else frozenset()
     except (ValueError,TypeError,AssertionError,RecursionError,UnicodeError):
-        return False
+        return frozenset()
+
+
+def matches_labels(labels, company):
+    target = _brand_name(company)
+    return bool(target and target in labels and identity_words_match(target,target))
+
+
+def organization_signal(html, page, record):
+    return matches_labels(corroborated_labels(html,page,record.get("website")),record.get("company"))

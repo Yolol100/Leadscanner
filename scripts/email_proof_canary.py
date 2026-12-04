@@ -311,7 +311,7 @@ def run_sample(load, browser, *, observe=base.inspect, suppression_check=base.su
     strata = {}
     shadow = Counter()
     if benchmark:
-        from identity_diagnostic import organization_signal
+        from identity_diagnostic import corroborated_labels, matches_labels
     snapshots = []
     observed_records = 0
     metadata_evidence = 0
@@ -343,18 +343,17 @@ def run_sample(load, browser, *, observe=base.inspect, suppression_check=base.su
                 content = norm(" ".join(page.texts))
                 if CLOSED_NOTICE.search(content) or ACCESS_CHALLENGE.search(content):
                     return
-                found = organization_signal(html, page, record)
+                labels = corroborated_labels(html,page,record["website"])
+                found = matches_labels(labels,record["company"])
                 candidates.append((found,identity,address))
                 # Reuse the exact same page; no additional HTTP requests.
                 # Different company labels are negative challenge cases, not
                 # independently adjudicated legal-identity ground truth.
-                from verify_official_lead import norm as normalize
                 for other in sample:
-                    if other["record_key"] == record["record_key"] or normalize(other["company"]) == normalize(record["company"]):
+                    if other["record_key"] == record["record_key"] or norm(other["company"]) == norm(record["company"]):
                         continue
                     shadow["mismatched_name_checks"] += 1
-                    wrong = dict(record,company=other["company"])
-                    if organization_signal(html,page,wrong):
+                    if matches_labels(labels,other["company"]):
                         shadow["mismatched_name_signals"] += 1
         progress("site_observation",observed_records+1,observed_records)
         result = observe(record, contact_identity_fallback=True, evidence_observer=capture)

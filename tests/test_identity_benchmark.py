@@ -93,13 +93,15 @@ class BenchmarkTests(unittest.TestCase):
             evidence_observer("homepage",raw,page)
             return audit.result("BLOCKED","homepage_identity_unverified",SITE,1)
         state=(["fixture"],[],[])
-        with patch.object(proof,"select_benchmark",return_value=sample):
+        with patch.object(proof,"select_benchmark",return_value=sample), \
+                patch.object(ident,"corroborated_labels",wraps=ident.corroborated_labels) as parse:
             out=proof.run_sample(lambda:copy.deepcopy(state),lambda batch:[
                 proof.unobserved_view() for _ in batch],observe=observe,
                 suppression_check=lambda r,s:False,benchmark=True)
         self.assertEqual(out["outcomes"],{"BLOCKED":5})
         self.assertEqual(out["strata"]["contact_gap"]["extra_identity_with_exact_address"],1)
         self.assertEqual(out["mismatched_name_checks"],20)
+        self.assertEqual(parse.call_count,5)
         # A mismatched-name check can recognize the known label when the
         # synthetic page is deliberately reused for other records. Never
         # convert the resulting signal into an approval.
