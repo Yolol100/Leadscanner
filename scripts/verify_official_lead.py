@@ -136,7 +136,31 @@ def category(row):
     return CATEGORIES.get(value)
 
 
+# HTML-only evidence, not a browser rendering. Explicitly hidden or inert
+# content never supplies text, identity, links or addresses.
+PUBLIC_MAIL = re.compile(
+    r"(?<![a-z0-9._%+-])[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,63}(?![a-z0-9_+-]|\.[a-z0-9])",
+    re.I)
+ACCESS_CHALLENGE = re.compile(
+    r"\b(?:verify you are human|checking your browser|just a moment|access denied)\b")
+
+
+def identity_text_without_contacts(text):
+    # Single pass over whitespace-separated tokens; never quadratic regex
+    # backtracking across a long unbroken token without an email address.
+    clean = []
+    for token in text.split():
+        lowered = token.casefold()
+        if "@" not in token and "http://" not in lowered and "https://" not in lowered and "www." not in lowered:
+            clean.append(token)
+    return " ".join(clean)
+
+
 class PublicHTML(HTMLParser):
+    VOID_TAGS = frozenset({"area", "base", "br", "col", "embed", "hr", "img",
+                           "input", "link", "meta", "param", "source", "track", "wbr"})
+    NON_PROOF_TAGS = frozenset({"script", "style", "template", "noscript", "textarea", "select"})
+
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.texts = []
@@ -145,35 +169,58 @@ class PublicHTML(HTMLParser):
         self.named_links = []
         self._active_mail = None
         self._active_text = []
+        self._hidden = []
         self._ignore = 0
+
+    @classmethod
+    def _hidden_element(cls, tag, attrs):
+        css = re.sub(r"\s+", "", attrs.get("style") or "").casefold()
+        return (tag in cls.NON_PROOF_TAGS or "hidden" in attrs or "inert" in attrs
+                or (attrs.get("aria-hidden") or "").strip().casefold() == "true"
+                or bool(re.search(r"(?:^|;)(?:display:none|visibility:hidden|visibility:collapse)(?:!important)?(?:;|$)", css)))
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
-        if tag in {"script", "style"}:
-            self._ignore += 1
+        if self._ignore or self._hidden_element(tag, attrs):
+            if tag not in self.VOID_TAGS:
+                self._hidden.append(tag)
+                self._ignore = len(self._hidden)
+            return
         if tag == "a":
             href = (attrs.get("href") or "").strip()
-            if href.startswith("mailto:"):
-                address = unquote(href[7:].split("?")[0]).strip().lower()
-                self.mailto.append(address)
-                self._active_mail = address
-                self._active_text = []
+            if href[:7].casefold() == "mailto:":
+                address = unquote(href[7:].split("?")[0]).strip().casefold()
+                if MAIL_RE.fullmatch(address):
+                    self.mailto.append(address)
+                    self._active_mail = address
+                    self._active_text = []
             elif href:
                 self.links.append(href)
 
     def handle_endtag(self, tag):
+        if self._ignore:
+            if tag in self._hidden:
+                # Close only a matching hidden subtree. Malformed markup may
+                # conservatively hide extra text, never release hidden children.
+                index = len(self._hidden) - 1 - self._hidden[::-1].index(tag)
+                del self._hidden[index:]
+                self._ignore = len(self._hidden)
+            return
         if tag == "a" and self._active_mail:
             self.named_links.append((self._active_mail, " ".join(self._active_text).strip()))
             self._active_mail = None
             self._active_text = []
-        if tag in {"script", "style"} and self._ignore:
-            self._ignore -= 1
 
     def handle_data(self, data):
         if not self._ignore:
             self.texts.append(data)
             if self._active_mail:
                 self._active_text.append(data)
+
+
+def published_addresses(page):
+    return ({address.casefold() for address in page.mailto if MAIL_RE.fullmatch(address)}
+            | {m.group(0).casefold() for m in PUBLIC_MAIL.finditer(" ".join(page.texts))})
 
 
 def _same_site_shape(url, host):
@@ -194,7 +241,7 @@ def _safe_same_site(url, host):
     return _same_site_shape(url, host) and is_public_http_url(url)
 
 
-def _get(url, host, session, *, diagnostic=None):
+def _get(url, host, session, *, diagnostic=None, policy=True, robots_base=None):
     """One bounded official HTML retrieval with private-only failure categories.
 
     Preserve DNS/SSRF, same-site redirects, response size, and exact MIME
@@ -210,12 +257,17 @@ def _get(url, host, session, *, diagnostic=None):
     for _ in range(3):
         if not _safe_same_site(url, host):
             return reject("url_not_public")
+        if robots_base is not None and not robots_allows(policy, robots_base, url):
+            return reject("robots_disallowed_redirect")
         try:
             response = session.get(url, timeout=TIMEOUT, headers={"User-Agent": AGENT},
                                    allow_redirects=False, stream=True)
             try:
                 if response.status_code in {301, 302, 303, 307, 308}:
-                    target = urljoin(url, response.headers.get("Location", ""))
+                    try:
+                        target = urljoin(url, response.headers.get("Location", ""))
+                    except (ValueError, TypeError):
+                        return reject("redirect_rejected")
                     if not _safe_same_site(target, host):
                         return reject("redirect_rejected")
                     url = target
@@ -253,6 +305,69 @@ ROBOTS_FAILURES = frozenset({
     "http_rate_limited", "http_server_error", "http_unavailable", "size_limit",
     "malformed", "request_timeout", "network_unavailable",
 })
+
+
+def _origin(url):
+    try:
+        p = urlsplit(url)
+        return (p.scheme.lower(), (p.hostname or "").lower(),
+                p.port or (443 if p.scheme == "https" else 80))
+    except (ValueError, TypeError):
+        return None
+
+
+def robots_allows(policy, original, target):
+    """A fetched policy is scoped to its original/delegated HTTP origins."""
+    origin = _origin(target)
+    origins = getattr(policy, "verified_origins", None)
+    if not isinstance(origins, frozenset):
+        origins = frozenset({_origin(original)})
+    return (origin is not None and origin in origins
+            and (policy is True or (policy is not None and policy.can_fetch(AGENT, target))))
+
+
+class ConservativeRobots(RobotFileParser):
+    """Extra deny-only guard against ambiguous wildcard/group precedence.
+
+    Never override a denial from RobotFileParser. Check the literal prefix of
+    applicable Disallow rules too, conservatively blocking ambiguous patterns.
+    This deliberately may deny more paths than an RFC longest-match parser.
+    """
+    def __init__(self, directives, origins):
+        super().__init__()
+        self.verified_origins = frozenset(origins)
+        self.rules = []
+        agents = []
+        has_rule = False
+        for key, value in directives:
+            if key == "user-agent":
+                if has_rule:
+                    agents = []
+                    has_rule = False
+                agents.append(value.casefold())
+            elif key in {"allow", "disallow"}:
+                has_rule = True
+                if key == "disallow" and value and agents:
+                    self.rules.append((tuple(agents), value))
+
+    def can_fetch(self, useragent, url):
+        if not super().can_fetch(useragent, url):
+            return False
+        product = useragent.split("/", 1)[0].casefold()
+        try:
+            parsed = urlsplit(url)
+            raw_path = (parsed.path or "/") + ("?" + parsed.query if parsed.query else "")
+            path = unquote(raw_path)
+        except (ValueError, TypeError):
+            return False
+        for agents, rule in self.rules:
+            if any(agent == "*" or agent in product for agent in agents):
+                # A prefix before the first wildcard/end-anchor is a
+                # superset of matching requests; overblocking is intentional.
+                prefix = re.split(r"[*$]", rule, maxsplit=1)[0]
+                if raw_path.startswith(prefix) or path.startswith(unquote(prefix)):
+                    return False
+        return True
 
 
 def _robots_policy(base_url, session, *, diagnostic=None):
@@ -325,7 +440,7 @@ def _robots_policy(base_url, session, *, diagnostic=None):
                             not all(key == "sitemap" and value
                                     for key, value in directives))):
                     return reject("malformed")
-                parser = RobotFileParser()
+                parser = ConservativeRobots(directives, {_origin(base_url), _origin(robots_url)})
                 try:
                     parser.parse(content.splitlines())
                 except (ValueError, TypeError, UnicodeError):
@@ -403,7 +518,8 @@ def verify_official_site(row, *, session=requests, expected_email=None,
     if policy is not True and not policy.can_fetch(AGENT, url):
         return reject("robots_disallowed")
     homepage_causes = []
-    html = _get(url, host, session, diagnostic=homepage_causes.append)
+    html = _get(url, host, session, diagnostic=homepage_causes.append,
+                policy=policy, robots_base=url)
     if html is None:
         # The extra subtype is a fixed token from _get(), not provider text.
         return reject("homepage_" + (homepage_causes[-1]
@@ -414,17 +530,16 @@ def verify_official_site(row, *, session=requests, expected_email=None,
     content = norm(" ".join(page.texts))
     if CLOSED_NOTICE.search(content):
         return reject("official_closure_notice")
+    if ACCESS_CHALLENGE.search(content):
+        return reject("access_challenge")
     # Do not accept one shared word when the hinted brand has several.
-    if not identity_words_match(name, content):
+    if not identity_words_match(name, identity_text_without_contacts(" ".join(page.texts))):
         return reject("homepage_identity_unverified")
     if is_blocked_place(norm(name), norm(row.get("category_hint"))):
         return reject("place_blocked")
     if not any(word in content for word in BRANCH_PROOF[mapping[1]]):
         return reject("homepage_activity_unverified")
-    candidates = list(page.mailto)
-    candidates.extend(x.lower() for x in re.findall(
-        r"(?<![a-z0-9._%+-])[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,63}", 
-        " ".join(page.texts), re.I))
+    candidates = sorted(published_addresses(page))
     source_by_email = {email: url for email in candidates}
     # Reverification-only fast path: the exact previously selected email is
     # already visibly published on this official homepage. Reuse the captured
@@ -462,19 +577,18 @@ def verify_official_site(row, *, session=requests, expected_email=None,
     for dest in links[:1]:
         if policy is not True and not policy.can_fetch(AGENT, dest):
             continue  # Homepage contact may already be independently published.
-        inner = _get(dest, host, session)
+        inner = _get(dest, host, session, policy=policy, robots_base=url)
         if inner is not None:
             sub = PublicHTML()
             sub.feed(inner)
             if collect_evidence:
                 evidence_pages.append((dest, " ".join(sub.texts)))
-            discovered = list(sub.mailto)
-            discovered.extend(x.lower() for x in re.findall(
-                r"(?<![a-z0-9._%+-])[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,63}",
-                " ".join(sub.texts), re.I))
+            discovered = sorted(published_addresses(sub))
             candidates.extend(discovered)
             if CLOSED_NOTICE.search(norm(" ".join(sub.texts))):
                 return reject("official_closure_notice")
+            if ACCESS_CHALLENGE.search(norm(" ".join(sub.texts))):
+                return reject("access_challenge")
             source_by_email.update({email: dest for email in discovered})
     published = sorted({x for x in candidates if MAIL_RE.fullmatch(x)})
     general = [x for x in published if x.split("@")[0] in GENERAL]

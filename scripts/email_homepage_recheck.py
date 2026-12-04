@@ -136,7 +136,7 @@ def inspect_homepage(record):
     import requests
     from verify_official_lead import (PublicHTML, _robots_policy, _get,
         _safe_same_site, AGENT, norm, CLOSED_NOTICE, identity_words_match,
-        BRANCH_PROOF)
+        BRANCH_PROOF, published_addresses, identity_text_without_contacts, ACCESS_CHALLENGE)
 
     def result(status, source, reason):
         return [status, datetime.now(timezone.utc).isoformat(), source, reason]
@@ -154,19 +154,19 @@ def inspect_homepage(record):
             if policy is None or (policy is not True and not policy.can_fetch(AGENT, home)):
                 return result("BLOCKED_HOME", "", "robots_not_permitted")
             reasons = []
-            html = _get(home, p.hostname, session, diagnostic=reasons.append)
+            html = _get(home, p.hostname, session, diagnostic=reasons.append,
+                        policy=policy, robots_base=home)
             if html is None:
                 return result("BLOCKED_HOME", "", "homepage_unavailable")
         page = PublicHTML()
         page.feed(html)
         visible = " ".join(page.texts)
         content = norm(visible)
-        if (CLOSED_NOTICE.search(content) or not identity_words_match(record["company"], content)
+        if (CLOSED_NOTICE.search(content) or ACCESS_CHALLENGE.search(content)
+                or not identity_words_match(record["company"], identity_text_without_contacts(visible))
                 or not any(word in content for word in BRANCH_PROOF[record["branch"]])):
             return result("BLOCKED_HOME", "", "official_identity_or_activity_unconfirmed")
-        published = {m.casefold() for m in page.mailto}
-        published.update(m.casefold() for m in re.findall(
-            r"(?<![a-z0-9._%+-])[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,63}", visible, re.I))
+        published = published_addresses(page)
         if record["email"].casefold() in published:
             return result("CONFIRMED_HOME", home, "exact_published_address")
         return result("NOT_CONFIRMED_HOME", home, "exact_address_not_observed")

@@ -20,6 +20,7 @@ from email_homepage_recheck import suppressed
 from verify_official_lead import (
     AGENT, GENERAL, MAIL_RE, CLOSED_NOTICE, PublicHTML, identity_words_match, ROBOTS_FAILURES,
     norm, _get, _robots_policy, _safe_same_site, _same_site_shape,
+    robots_allows, published_addresses, identity_text_without_contacts,
 )
 
 MODE = "EMAIL_FRESH_AUDIT_2097"
@@ -109,24 +110,23 @@ def result(status, reason, source="", pages=0):
 
 
 def address_observed(page, email):
-    found = {x.casefold() for x in page.mailto}
-    found.update(m.group(0).casefold() for m in EXACT_MAIL.finditer(" ".join(page.texts)))
-    return email.casefold() in found
+    return email.casefold() in published_addresses(page)
 
 
 class GuardedSession:
     """Enforce robots for every redirected page, not only the initial path."""
-    def __init__(self, session, policy, host):
+    def __init__(self, session, policy, host, robots_base=None):
         self.session = session
         self.policy = policy
         self.host = host
+        self.robots_base = robots_base or "https://" + host + "/"
         self.final_url = ""
         self.blocked = False
 
     def get(self, url, **kwargs):
         import requests
         if (not site_shape(url, self.host)
-                or (self.policy is not True and not self.policy.can_fetch(AGENT, url))):
+                or not robots_allows(self.policy, self.robots_base, url)):
             self.blocked = True
             raise requests.RequestException("audit_page_policy_blocked")
         response = self.session.get(url, **kwargs)
@@ -165,7 +165,7 @@ class PublicationHTML(PublicHTML):
     def handle_starttag(self, tag, attrs):
         fields = dict(attrs)
         # Do not turn embedded script/style or arbitrary metadata into proof.
-        if not self._ignore:
+        if not self._ignore and not self._hidden_element(tag, fields):
             if tag == "meta" and (fields.get("property") or "").casefold() == "og:site_name":
                 value = (fields.get("content") or "").strip()
                 if value and len(value) <= 200 and len(self.site_names) < 16:
@@ -192,8 +192,7 @@ def _brand_name(value, *, logo=False):
 
 
 def independent_identity(page, company):
-    identity_text = re.sub(r"(?:https?://|www\.)\S+|\S+@\S+", " ",
-                           " ".join(page.texts), flags=re.I)
+    identity_text = identity_text_without_contacts(" ".join(page.texts))
     if identity_words_match(company, identity_text):
         return True
     # Conservative extra evidence: exact full registered brand (minus legal
@@ -235,7 +234,7 @@ def inspect(record, *, session_factory=None, contact_identity_fallback=False):
             return result("BLOCKED", "robots_" + reason)
         if policy is not True and not policy.can_fetch(AGENT, home):
             return result("BLOCKED", "robots_disallowed")
-        guarded = GuardedSession(session, policy, host)
+        guarded = GuardedSession(session, policy, host, home)
 
         def page_at(url, label):
             guarded.final_url = ""
