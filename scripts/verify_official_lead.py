@@ -315,6 +315,16 @@ def _robots_policy(base_url, session, *, diagnostic=None):
                             re.match(r"^[A-Za-z][A-Za-z0-9_-]*\s*:", line)
                             for line in significant))):
                     return reject("malformed")
+                directives = [(line.split(":",1)[0].strip().casefold(),
+                               line.split(":",1)[1].strip()) for line in significant]
+                # Do not treat arbitrary colon-delimited error messages or
+                # ungrouped directives as a legitimate empty policy.
+                agents = [value for key, value in directives if key == "user-agent"]
+                if (any(not value for value in agents)
+                        or (significant and not agents and
+                            not all(key == "sitemap" and value
+                                    for key, value in directives))):
+                    return reject("malformed")
                 parser = RobotFileParser()
                 try:
                     parser.parse(content.splitlines())

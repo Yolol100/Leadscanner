@@ -72,7 +72,7 @@ class RobotsTests(unittest.TestCase):
 
     def test_200_html_or_invalid_bytes_never_allow(self):
         for data in [b"<!DOCTYPE html><html>Access denied</html>",
-                     b"Verify you are human", b"\xff", b"User-agent: *\x00"]:
+                     b"Verify you are human", b"Access: denied", b"User-agent:", b"Disallow: /", b"\xff", b"User-agent: *\x00"]:
             policy,codes,_=self.run_case(self.response(200,data))
             self.assertIsNone(policy)
             self.assertEqual(codes,["malformed"])
@@ -134,7 +134,7 @@ class ResumeTests(unittest.TestCase):
     def test_resume_must_have_prior_commands_and_new_nonce(self):
         fresh=versioned_event(cmd.EMAIL_FRESH_MODE,request_id="r-"+"a"*32,comment_id=497)
         first=versioned_event(cmd.EMAIL_GAP_MODE,request_id="r-"+"b"*32,comment_id=498)
-        event=versioned_event(gap.RESUME_MODE)
+        event=versioned_event(gap.RESUME_MODE,request_id="r-"+"c"*32)
         self.assertFalse(cmd.authorize_once(event,[history_row(fresh),history_row(event)]))
         rows=[history_row(fresh),history_row(first),history_row(event)]
         self.assertTrue(cmd.authorize_once(event,rows))
