@@ -247,47 +247,88 @@ def _get(url, host, session, *, diagnostic=None):
             return reject("network_unavailable")
     return reject("redirect_limit")
 
-def _robots_policy(base_url, session):
+# Fixed categories only. No URLs, server body, exception text or identity.
+ROBOTS_FAILURES = frozenset({
+    "url_not_public", "redirect_rejected", "redirect_limit", "http_access_denied",
+    "http_rate_limited", "http_server_error", "http_unavailable", "size_limit",
+    "malformed", "request_timeout", "network_unavailable",
+})
+
+
+def _robots_policy(base_url, session, *, diagnostic=None):
     # Read once per site. Deny if unavailable, malformed or redirected unsafely.
+    def reject(code):
+        if diagnostic is not None:
+            diagnostic(code)
+        return None
+
     host = urlsplit(base_url).hostname
     url = urlsplit(base_url)
     robots_url = f"{url.scheme}://{host}/robots.txt"
-    # Sites with HTTP hints often redirect robots.txt to the HTTPS equivalent.
-    # Follow only same-site HTTPS robots redirects, never bypass the policy.
+    # Preserve the existing same-site HTTPS-only robots redirect rule.
     for _ in range(3):
         if not _safe_same_site(robots_url, host):
-            return None
+            return reject("url_not_public")
         try:
             response = session.get(robots_url, timeout=TIMEOUT, stream=True,
                                    headers={"User-Agent": AGENT},
                                    allow_redirects=False)
             try:
                 if response.status_code in {301, 302, 303, 307, 308}:
-                    target = urljoin(robots_url, response.headers.get("Location", ""))
-                    dest = urlsplit(target)
+                    try:
+                        target = urljoin(robots_url, response.headers.get("Location", ""))
+                        dest = urlsplit(target)
+                    except (ValueError, TypeError):
+                        return reject("redirect_rejected")
                     if (dest.scheme != "https" or dest.path != "/robots.txt"
                             or dest.query or dest.fragment
                             or not _safe_same_site(target, host)):
-                        return None
+                        return reject("redirect_rejected")
                     robots_url = target
                     continue
                 if response.status_code == 404:
                     return True
+                if response.status_code in {401, 403}:
+                    return reject("http_access_denied")
+                if response.status_code == 429:
+                    return reject("http_rate_limited")
+                if 500 <= response.status_code <= 599:
+                    return reject("http_server_error")
                 if response.status_code != 200:
-                    return None
+                    return reject("http_unavailable")
                 raw = bytearray()
                 for chunk in response.iter_content(chunk_size=16384):
                     raw.extend(chunk)
                     if len(raw) > 100_000:
-                        return None
+                        return reject("size_limit")
+                try:
+                    content = raw.decode("utf-8-sig", errors="strict")
+                except UnicodeDecodeError:
+                    return reject("malformed")
+                # A 200 HTML challenge, NUL, or non-robots response must not
+                # become an implicit allow-all policy. A valid empty or
+                # comment-only robots document retains its old behavior.
+                lines = [line.split("#", 1)[0].strip() for line in content.splitlines()]
+                significant = [line for line in lines if line]
+                if ("\x00" in content or any(line.startswith("<") for line in significant)
+                        or (significant and not all(
+                            re.match(r"^[A-Za-z][A-Za-z0-9_-]*\s*:", line)
+                            for line in significant))):
+                    return reject("malformed")
                 parser = RobotFileParser()
-                parser.parse(raw.decode("utf-8", errors="replace").splitlines())
+                try:
+                    parser.parse(content.splitlines())
+                except (ValueError, TypeError, UnicodeError):
+                    return reject("malformed")
                 return parser
             finally:
                 response.close()
+        except requests.Timeout:
+            return reject("request_timeout")
         except requests.RequestException:
-            return None
-    return None
+            return reject("network_unavailable")
+    return reject("redirect_limit")
+
 
 def _with_captured_pages(payload, pages, enabled):
     """Internal-only data: parsed official HTML used by the same successful check."""

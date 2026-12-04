@@ -18,7 +18,7 @@ from lead_audit_handoff import _digest, HISTORY_COLUMNS
 from specialist_ux_gap_evidence import _audit_index
 from email_homepage_recheck import suppressed
 from verify_official_lead import (
-    AGENT, GENERAL, MAIL_RE, CLOSED_NOTICE, PublicHTML, identity_words_match,
+    AGENT, GENERAL, MAIL_RE, CLOSED_NOTICE, PublicHTML, identity_words_match, ROBOTS_FAILURES,
     norm, _get, _robots_policy, _safe_same_site, _same_site_shape,
 )
 
@@ -47,6 +47,7 @@ GET_REASONS = {"url_not_public", "redirect_rejected", "http_access_denied",
                "network_unavailable", "redirect_limit"}
 REASONS |= {prefix + reason for prefix in ("homepage_", "contact_") for reason in GET_REASONS}
 REASONS |= {"homepage_redirect_policy_blocked", "contact_redirect_policy_blocked"}
+REASONS |= {"robots_" + reason for reason in ROBOTS_FAILURES}
 EXACT_MAIL = re.compile(
     r"(?<![a-z0-9._%+-])[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,63}(?![a-z0-9_+-])",
     re.I)
@@ -154,10 +155,57 @@ def contact_target(page, home, stored, host):
     return links[0] if links else None
 
 
+class PublicationHTML(PublicHTML):
+    """Keep explicit brand labels separate from the text/email proof."""
+    def __init__(self):
+        super().__init__()
+        self.site_names = []
+        self.logo_names = []
+
+    def handle_starttag(self, tag, attrs):
+        fields = dict(attrs)
+        # Do not turn embedded script/style or arbitrary metadata into proof.
+        if not self._ignore:
+            if tag == "meta" and (fields.get("property") or "").casefold() == "og:site_name":
+                value = (fields.get("content") or "").strip()
+                if value and len(value) <= 200 and len(self.site_names) < 16:
+                    self.site_names.append(value)
+            if tag == "img":
+                alt = (fields.get("alt") or "").strip()
+                marks = " ".join(fields.get(k) or "" for k in ("class", "id", "src"))
+                if (alt and len(alt) <= 200 and len(self.logo_names) < 16
+                        and re.search(r"(?<![a-z0-9])logo(?![a-z0-9])", marks, re.I)):
+                    self.logo_names.append(alt)
+        super().handle_starttag(tag, attrs)
+
+
+def _brand_name(value, *, logo=False):
+    # Full-name equality, not a fuzzy similarity or domain/email token match.
+    if not isinstance(value, str) or not value or "@" in value or re.search(
+            r"(?:https?://|www\.)", value, re.I):
+        return ""
+    text = norm(value)
+    if logo:
+        text = re.sub(r"\s+logo$", "", text).strip()
+    text = re.sub(r"\s+(?:b v|bv|v o f|vof)$", "", text).strip()
+    return text
+
+
 def independent_identity(page, company):
     identity_text = re.sub(r"(?:https?://|www\.)\S+|\S+@\S+", " ",
                            " ".join(page.texts), flags=re.I)
-    return identity_words_match(company, identity_text)
+    if identity_words_match(company, identity_text):
+        return True
+    # Conservative extra evidence: exact full registered brand (minus legal
+    # suffix), corroborated by two separate first-party brand declarations.
+    # A single meta tag, alt label, fuzzy name, generic company or conflicting
+    # label is insufficient. The existing publication test remains separate.
+    target = _brand_name(company)
+    if not target or not identity_words_match(target, target):
+        return False
+    site = {_brand_name(v) for v in getattr(page, "site_names", [])}
+    logos = {_brand_name(v, logo=True) for v in getattr(page, "logo_names", [])}
+    return site == {target} and logos == {target}
 
 
 def inspect(record, *, session_factory=None, contact_identity_fallback=False):
@@ -180,9 +228,11 @@ def inspect(record, *, session_factory=None, contact_identity_fallback=False):
         return result("BLOCKED", "input_not_allowed")
     with (session_factory or requests.Session)() as session:
         session.trust_env = False
-        policy = _robots_policy(home, session)
+        robot_reasons = []
+        policy = _robots_policy(home, session, diagnostic=robot_reasons.append)
         if policy is None:
-            return result("BLOCKED", "robots_unavailable")
+            reason = robot_reasons[-1] if robot_reasons and robot_reasons[-1] in ROBOTS_FAILURES else "unavailable"
+            return result("BLOCKED", "robots_" + reason)
         if policy is not True and not policy.can_fetch(AGENT, home):
             return result("BLOCKED", "robots_disallowed")
         guarded = GuardedSession(session, policy, host)
@@ -198,7 +248,7 @@ def inspect(record, *, session_factory=None, contact_identity_fallback=False):
                 return None, "", label + "_" + reason
             if not guarded.final_url or not site_shape(guarded.final_url, host):
                 return None, "", label + "_redirect_rejected"
-            page = PublicHTML()
+            page = PublicationHTML()
             try:
                 page.feed(html)
             except (ValueError, AssertionError):
