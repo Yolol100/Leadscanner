@@ -39,6 +39,7 @@ REASONS = {
     "url_not_public", "robots_unavailable", "robots_disallowed",
     "homepage_unavailable", "contact_unavailable", "official_closure_notice",
     "homepage_identity_unverified", "access_challenge", "html_parse_unavailable",
+    "contact_identity_address_unconfirmed",
 }
 GET_REASONS = {"url_not_public", "redirect_rejected", "http_access_denied",
                "http_rate_limited", "http_server_error", "http_not_found",
@@ -153,7 +154,13 @@ def contact_target(page, home, stored, host):
     return links[0] if links else None
 
 
-def inspect(record, *, session_factory=None):
+def independent_identity(page, company):
+    identity_text = re.sub(r"(?:https?://|www\.)\S+|\S+@\S+", " ",
+                           " ".join(page.texts), flags=re.I)
+    return identity_words_match(company, identity_text)
+
+
+def inspect(record, *, session_factory=None, contact_identity_fallback=False):
     """Public HTML observation only. No SMTP, alternate domain, or identity search."""
     import requests
     email = record["email"]
@@ -206,16 +213,18 @@ def inspect(record, *, session_factory=None):
             return result("BLOCKED", "official_closure_notice", actual, 1)
         if re.search(r"\b(?:verify you are human|checking your browser|just a moment|access denied)\b", content):
             return result("BLOCKED", "access_challenge", actual, 1)
-        # Address and URL tokens are not independent evidence of the company.
-        # Strip them before invoking the existing conservative name matcher.
-        identity_text = re.sub(r"(?:https?://|www\.)\S+|\S+@\S+", " ",
-                               " ".join(page.texts), flags=re.I)
-        if not identity_words_match(record["company"], identity_text):
+        home_identity = independent_identity(page, record["company"])
+        if not home_identity and not contact_identity_fallback:
             return result("BLOCKED", "homepage_identity_unverified", actual, 1)
-        if address_observed(page, email):
+        if home_identity and address_observed(page, email):
             return result("PUBLISHED", "exact_homepage_address", actual, 1)
-        dest = contact_target(page, actual, record["official_url"], host)
+        # An unverified homepage may only supply a currently linked contact
+        # page, never an unlinked historical URL or an alternative company.
+        stored = record["official_url"] if home_identity else ""
+        dest = contact_target(page, actual, stored, host)
         if not dest:
+            if not home_identity:
+                return result("BLOCKED", "homepage_identity_unverified", actual, 1)
             return result("NOT_OBSERVED", "homepage_only_no_contact_link", actual, 1)
         if policy is not True and not policy.can_fetch(AGENT, dest):
             return result("BLOCKED", "robots_disallowed", actual, 1)
@@ -227,6 +236,9 @@ def inspect(record, *, session_factory=None):
             return result("BLOCKED", "official_closure_notice", source, 2)
         if re.search(r"\b(?:verify you are human|checking your browser|just a moment|access denied)\b", content):
             return result("BLOCKED", "access_challenge", source, 2)
+        if not home_identity and not (independent_identity(sub, record["company"])
+                                      and address_observed(sub, email)):
+            return result("BLOCKED", "contact_identity_address_unconfirmed", source, 2)
         if address_observed(sub, email):
             return result("PUBLISHED", "exact_contact_address", source, 2)
         return result("NOT_OBSERVED", "exact_address_not_observed", source, 2)
