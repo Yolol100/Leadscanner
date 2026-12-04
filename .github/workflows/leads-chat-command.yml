@@ -52,7 +52,7 @@ jobs:
         env:
           CHECK_ONLY: ${{ github.event.comment.body == 'LEADS_CHAT_V1:CHECK' }}
           CANARY_ONLY: ${{ github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' }}
-          EMAIL_ONLY: ${{ startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_HOME_RECHECK_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_FRESH_AUDIT_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_GAP_RETEST_2097:') }}
+          EMAIL_ONLY: ${{ startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_HOME_RECHECK_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_FRESH_AUDIT_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_GAP_RETEST_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_GAP_RESUME_2097:') }}
           RETEST_ONLY: ${{ startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_UX_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:CAPTURE_UX_EVIDENCE_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:FINAL_UX_DIAG_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:DIAGNOSE_ALTERNATE_HOMEPAGE_47144650987:') }}
         run: |
           if [ "$RETEST_ONLY" = "true" ] || [ "$EMAIL_ONLY" = "true" ]; then CANARY_ONLY=true; fi
@@ -72,7 +72,7 @@ jobs:
           path: seochecker
           persist-credentials: false
       - name: Checkout the existing private append/readback helper for the historical email audit
-        if: startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_FRESH_AUDIT_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_GAP_RETEST_2097:')
+        if: startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_FRESH_AUDIT_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_GAP_RETEST_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_GAP_RESUME_2097:')
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Yolol100/seochecker
