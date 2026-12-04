@@ -174,8 +174,13 @@ def inspect_homepage(record):
         return result("BLOCKED_HOME", "", "bounded_homepage_check_failed")
 
 
-def run_batch(load, save, inspect=inspect_homepage, *, total=TOTAL,
-              first_confirmed=FIRST_CONFIRMED, limit=LIMIT):
+def baseline_digest(checkpoint):
+    """Pin ordered original observations; outcome columns do not change the pin."""
+    return _digest([list(row[:5]) for row in checkpoint])
+
+
+def run_batch(load, save, inspect=inspect_homepage, *, baseline_sha256,
+              total=TOTAL, first_confirmed=FIRST_CONFIRMED, limit=LIMIT):
     """Revalidate the whole checkpoint and fresh suppressions between chunks.
 
     A write is never retried automatically: uncertain writes require exact
@@ -183,10 +188,14 @@ def run_batch(load, save, inspect=inspect_homepage, *, total=TOTAL,
     """
     if type(limit) is not int or not 1 <= limit <= LIMIT:
         raise ValueError("email_checkpoint_batch_limit")
+    if not isinstance(baseline_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", baseline_sha256):
+        raise RuntimeError("email_checkpoint_baseline_pin_missing")
     original = load()
     history, evidence, suppressions, checkpoint = original
     records = bind(history, evidence, checkpoint, total=total,
                    first_confirmed=first_confirmed)
+    if baseline_digest(checkpoint) != baseline_sha256:
+        raise RuntimeError("email_checkpoint_baseline_pin_mismatch")
     pending = [r for r in records if r["first"] == "HOME_PENDING" and not r["state"]][:limit]
     processed = 0
     for offset in range(0, len(pending), CHUNK):
@@ -194,8 +203,11 @@ def run_batch(load, save, inspect=inspect_homepage, *, total=TOTAL,
             raise RuntimeError("email_checkpoint_changed")
         batch = pending[offset:offset+CHUNK]
 
+        # Complete every selected suppression binding before ANY site request.
+        blocked = {r["number"]: suppressed(r, original[2]) for r in batch}
+
         def check(record):
-            if suppressed(record, original[2]):
+            if blocked[record["number"]]:
                 return ["SUPPRESSED", datetime.now(timezone.utc).isoformat(),
                         "", "historical_suppression"]
             return inspect(record)
@@ -229,7 +241,8 @@ def run_batch(load, save, inspect=inspect_homepage, *, total=TOTAL,
     return dict(total=total, first_confirmed=first_confirmed,
                 checked_this_run=processed, remaining=counts["PENDING_HOME"],
                 totals=dict(counts), confirmed_publication=first_confirmed + counts["CONFIRMED_HOME"],
-                state="COMPLETE" if not counts["PENDING_HOME"] else "PARTIAL",
+                scan_state="COMPLETE" if not counts["PENDING_HOME"] else "PARTIAL",
+                verification_state="COMPLETE" if first_confirmed + counts["CONFIRMED_HOME"] == total else "PARTIAL",
                 discovery_calls=0, paid_calls=0, emails_sent=0,
                 permanent_register_writes=0, production_acceptance=False)
 
@@ -244,6 +257,11 @@ def run_for_owner(event):
     from lead_audit_handoff import private_grid_capacity
     from private_candidate_handoff import SHEET_ID, authorized_writer
 
+    # An owner-approved pin from the authentic private original checkpoint is
+    # mandatory across independent invocations. Never print the pin or source.
+    baseline = os.environ.get("LEAD_EMAIL_RECHECK_BASELINE_SHA256", "")
+    if not re.fullmatch(r"[0-9a-f]{64}", baseline):
+        raise RuntimeError("email_checkpoint_baseline_pin_missing")
     conn = authorized_session()
     base = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID
     capacity = private_grid_capacity(conn, base, {TAB: (2200, len(COLUMNS))})[TAB]
@@ -269,5 +287,5 @@ def run_for_owner(event):
                 raise RuntimeError("email_checkpoint_write_failed")
 
     with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
-        receipt = run_batch(load, save)
+        receipt = run_batch(load, save, baseline_sha256=baseline)
     print("EMAIL_HOME_RECHECK=" + json.dumps(receipt, sort_keys=True, separators=(",", ":")))
