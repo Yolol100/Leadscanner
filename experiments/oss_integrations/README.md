@@ -29,6 +29,24 @@ Final GitHub Actions run: [49293560661](https://github.com/Yolol100/Leadscanner/
 
 The Crawl4AI-to-OpenProspector test uses a synthetic Leadscanner-shaped fixture. It proves those two services can exchange evidence; it does not yet call the production Leadscanner application.
 
+
+## Offline four-stage handoff contract
+
+`pipeline.py` composes the four adapter contracts into one synthetic bundle. It does not send requests or write to any service:
+
+1. **OpenProspector:** merges fake provider responses into a `.invalid` fixture and records fixture attempts only.
+2. **Crawl4AI:** prepares one bounded HTTPS request only after official-site verification and historical-suppression checks. The synthetic resolver never performs DNS or network I/O.
+3. **Activepieces:** prepares an idempotent manual-review event; it does not dispatch a flow or create a schedule.
+4. **Twenty:** prepares a minimal CRM payload only after owner approval and an exact SHA-256 readback. Email and phone are deliberately excluded; no CRM write occurs.
+
+The returned bundle explicitly reports `network_requests=0`, `provider_calls=0`, `dispatched=false` and `written=false`. This is an end-to-end **contract test**, not proof of a live four-service workflow.
+
+Run it through the existing offline suite:
+
+```bash
+PYTHONPATH=scripts python3 -m unittest discover -s tests -p 'test_oss_integrations_lab.py' -v
+```
+
 ## What is not yet integrated
 
 - Leadscanner's experimental code does not yet call the external services in a normal lead workflow.

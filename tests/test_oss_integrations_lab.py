@@ -2,6 +2,7 @@
 import socket
 import unittest
 
+from experiments.oss_integrations.pipeline import prepare_integrated_pipeline
 from experiments.oss_integrations.policy import (
     DEFAULT_POLICY,
     LabPolicy,
@@ -137,6 +138,85 @@ class OpenSourceIntegrationLabTests(unittest.TestCase):
         )
         self.assertEqual(record["email"], "info@fixture.invalid")
         self.assertEqual(attempts[0]["status"], "skipped_no_gaps")
+
+
+class IntegratedPipelineContractTests(unittest.TestCase):
+    def fixture_lead(self):
+        return {
+            "company": "Fixture Company",
+            "website": "https://fixture.invalid/",
+            "branch": "experiment/open-source-integrations",
+            "status": "verified_website_and_email",
+            "email": "info@fixture.invalid",
+        }
+
+    def fixture_providers(self):
+        return [
+            {
+                "name": "provider-a",
+                "covers": ["email", "phone"],
+                "result": {"email": "replacement@fixture.invalid", "phone": ""},
+            },
+            {
+                "name": "provider-b",
+                "covers": ["phone", "industry"],
+                "result": {"phone": "0000000000", "industry": "fixture"},
+            },
+        ]
+
+    def prepare_bundle(self, **overrides):
+        args = {
+            "lead": self.fixture_lead(),
+            "provider_fixtures": self.fixture_providers(),
+            "essential_fields": ("phone", "industry"),
+            "run_id": "fixture-run-20261214",
+            "official_site_verified": True,
+            "suppressions_checked": True,
+            "owner_approved": True,
+            "private_readback_sha256": "a" * 64,
+        }
+        args.update(overrides)
+        return prepare_integrated_pipeline(**args)
+
+    def test_four_system_handoff_is_prepared_without_dispatch(self):
+        bundle = self.prepare_bundle()
+        self.assertEqual(bundle["mode"], "synthetic_offline_only")
+        self.assertEqual(bundle["network_requests"], 0)
+        self.assertEqual(bundle["provider_calls"], 0)
+        self.assertEqual(bundle["openprospector"]["record"]["phone"], "0000000000")
+        self.assertEqual(bundle["crawl4ai"]["request"]["urls"], ["https://fixture.invalid/"])
+        self.assertFalse(bundle["crawl4ai"]["dispatched"])
+        self.assertTrue(bundle["activepieces"]["event"]["requires_manual_approval"])
+        self.assertFalse(bundle["activepieces"]["event"]["production_action"])
+        self.assertFalse(bundle["activepieces"]["dispatched"])
+        self.assertEqual(bundle["twenty"]["record"]["company"], "Fixture Company")
+        self.assertNotIn("email", bundle["twenty"]["record"])
+        self.assertNotIn("phone", bundle["twenty"]["record"])
+        self.assertFalse(bundle["twenty"]["written"])
+
+    def test_pipeline_rejects_non_synthetic_website_and_email(self):
+        lead = self.fixture_lead()
+        lead["website"] = "https://example.com/"
+        with self.assertRaisesRegex(ValueError, "synthetic_fixture_website_required"):
+            self.prepare_bundle(lead=lead)
+        lead = self.fixture_lead()
+        lead["email"] = "info@example.com"
+        with self.assertRaisesRegex(ValueError, "synthetic_fixture_email_required"):
+            self.prepare_bundle(lead=lead)
+
+    def test_pipeline_rejects_live_capabilities_before_preparing_handoffs(self):
+        with self.assertRaisesRegex(RuntimeError, "oss_lab_policy_violation"):
+            self.prepare_bundle(policy=LabPolicy(network_enabled=True))
+
+    def test_pipeline_keeps_all_existing_approval_gates(self):
+        with self.assertRaisesRegex(ValueError, "official_site_not_verified"):
+            self.prepare_bundle(official_site_verified=False)
+        with self.assertRaisesRegex(ValueError, "historical_suppressions_not_checked"):
+            self.prepare_bundle(suppressions_checked=False)
+        with self.assertRaisesRegex(ValueError, "owner_approval_required"):
+            self.prepare_bundle(owner_approved=False)
+        with self.assertRaisesRegex(ValueError, "exact_private_readback_required"):
+            self.prepare_bundle(private_readback_sha256="missing")
 
 
 if __name__ == "__main__":
