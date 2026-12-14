@@ -21,7 +21,8 @@ CONTACT_RIGHTS_HEADERS = (
     "opt_out_offered_at_collection", "personal_data", "processing_basis",
     "lia_ref", "lia_status", "privacy_notice_status", "privacy_notice_url",
     "objection_status", "legal_review_status", "reviewed_by", "reviewed_at",
-    "decision", "reason",
+    "decision", "reason", "consent_scope", "consent_sender", "customer_scope",
+    "designation_status", "privacy_exception_ref",
 )
 
 OUTREACH_DRAFT_HEADERS = (
