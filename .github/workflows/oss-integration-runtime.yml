@@ -411,11 +411,8 @@ jobs:
           services:
             server:
               networks:
-                - default
                 - host-access
-              environment:
-                IS_EMAIL_VERIFICATION_REQUIRED: "false"
-                IS_WORKSPACE_CREATION_CAPTCHA_ENABLED: "false"
+                - default
           networks:
             default:
               internal: true
@@ -449,6 +446,11 @@ jobs:
             }
           done
           echo "Twenty server and worker ready"
+      - name: Seed disposable Twenty development workspace
+        run: |
+          cd "$RUNNER_TEMP/twenty-integrated/packages/twenty-docker"
+          docker compose -p oss-twenty-integrated exec -T server yarn command:prod workspace:seed:dev --light
+          echo "Temporary Apple development workspace seeded"
       - name: Verify Twenty host API route
         run: |
           curl --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:3000/healthz >/dev/null

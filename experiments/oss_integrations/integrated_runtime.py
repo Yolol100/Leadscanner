@@ -201,9 +201,23 @@ def activepieces_sign_up(base, run_id):
         timeout=30,
     )
     require_2xx(status, "activepieces_signup")
-    if not session.get("token") or not session.get("projectId"):
+    token = session.get("token")
+    project_id = session.get("projectId")
+    if not token:
         raise RuntimeError("activepieces_session_incomplete")
-    return {"token": session["token"], "project_id": session["projectId"]}
+    if not project_id:
+        status, platform = request_json(
+            "POST", base + "/platforms",
+            payload={"name": "Leadscanner OSS temporary platform"},
+            headers={"Authorization": "Bearer " + token},
+            timeout=30,
+        )
+        require_2xx(status, "activepieces_platform_create")
+        token = platform.get("token") or token
+        project_id = platform.get("projectId")
+    if not project_id:
+        raise RuntimeError("activepieces_project_missing")
+    return {"token": token, "project_id": project_id}
 
 
 def create_activepieces_flow(base, auth):
@@ -347,43 +361,37 @@ def trigger_activepieces(base, flow_id, lead, crawl):
     return result
 
 
-def twenty_signup_workspace(base, run_id):
+def twenty_login(base):
     origin = "http://localhost:3000"
-    email = f"oss-lab-{run_id}@fixture.invalid"
-    password = secrets.token_urlsafe(24)
-    signup = graphql(
+    sign_in = graphql(
         base,
         """
-        mutation SignUp($email: String!, $password: String!) {
-          signUp(email: $email, password: $password) {
-            tokens { accessOrWorkspaceAgnosticToken { token } }
+        mutation SignIn($email: String!, $password: String!) {
+          signIn(email: $email, password: $password) {
+            availableWorkspaces {
+              availableWorkspacesForSignIn {
+                id
+                displayName
+                loginToken
+              }
+            }
           }
         }
         """,
-        variables={"email": email, "password": password},
+        variables={"email": "tim@apple.dev", "password": "tim@apple.dev"},
         origin=origin,
-    ).get("signUp", {})
-    onboarding_token = signup.get("tokens", {}).get("accessOrWorkspaceAgnosticToken", {}).get("token")
-    if not onboarding_token:
-        raise RuntimeError("twenty_onboarding_token_missing")
-
-    created = graphql(
-        base,
-        """
-        mutation SignUpInNewWorkspace($input: SignUpInNewWorkspaceInput!) {
-          signUpInNewWorkspace(input: $input) {
-            loginToken { token }
-            workspace { id }
-          }
-        }
-        """,
-        variables={"input": {"displayName": "Leadscanner OSS Lab " + run_id}},
-        token=onboarding_token, origin=origin,
-    ).get("signUpInNewWorkspace", {})
-    login_token = created.get("loginToken", {}).get("token")
-    workspace_id = created.get("workspace", {}).get("id")
-    if not login_token or not workspace_id:
-        raise RuntimeError("twenty_temporary_workspace_missing")
+    )
+    workspaces = (
+        sign_in.get("signIn", {})
+        .get("availableWorkspaces", {})
+        .get("availableWorkspacesForSignIn", [])
+    )
+    workspace = next(
+        (row for row in workspaces if row.get("displayName") == "Apple" and row.get("loginToken")),
+        None,
+    )
+    if workspace is None:
+        raise RuntimeError("twenty_seeded_workspace_login_missing")
 
     tokens = graphql(
         base,
@@ -394,37 +402,25 @@ def twenty_signup_workspace(base, run_id):
           }
         }
         """,
-        variables={"loginToken": login_token, "origin": origin},
+        variables={"loginToken": workspace["loginToken"], "origin": origin},
         origin=origin,
     ).get("getAuthTokensFromLoginToken", {})
     token = tokens.get("tokens", {}).get("accessOrWorkspaceAgnosticToken", {}).get("token")
     if not token:
         raise RuntimeError("twenty_user_access_token_missing")
-
-    graphql(
-        base,
-        """
-        mutation ActivateWorkspace($input: ActivateWorkspaceInput!) {
-          activateWorkspace(data: $input) { id }
-        }
-        """,
-        variables={"input": {}}, token=token, origin=origin, timeout=180,
-    )
-    return {"token": token, "origin": origin, "workspace_id": workspace_id}
+    return {"token": token, "origin": origin}
 
 
 def twenty_create_api_key(base, user):
     roles = graphql(
         base,
-        "query { getApiKeyRoles { id label canBeAssignedToApiKeys canReadAllObjectRecords canUpdateAllObjectRecords } }",
+        "query { getApiKeyRoles { id label } }",
         token=user["token"], origin=user["origin"],
     ).get("getApiKeyRoles", [])
-    role = next((
-        row for row in roles
-        if row.get("canBeAssignedToApiKeys")
-        and row.get("canReadAllObjectRecords")
-        and row.get("canUpdateAllObjectRecords")
-    ), None)
+    role = next(
+        (row for row in roles if str(row.get("label", "")).strip().lower() == "admin"),
+        None,
+    )
     if role is None:
         raise RuntimeError("twenty_admin_api_key_role_unavailable")
 
@@ -612,16 +608,26 @@ def main():
     cleanup_errors = []
 
     try:
+        print("STAGE=openprospector_import_readback", file=sys.stderr, flush=True)
         lead = create_openprospector_lead(openprospector, run_id)
+        print("STAGE=crawl4ai_fixed_fixture", file=sys.stderr, flush=True)
         crawl = crawl_fixture(crawl4ai, crawl_token)
+        print("STAGE=activepieces_signup", file=sys.stderr, flush=True)
         ap_auth = activepieces_sign_up(activepieces, run_id)
+        print("STAGE=activepieces_flow_create", file=sys.stderr, flush=True)
         flow_id, piece_version = create_activepieces_flow(activepieces, ap_auth)
+        print("STAGE=activepieces_flow_configure_enable", file=sys.stderr, flush=True)
         configure_activepieces_flow(activepieces, ap_auth, flow_id, piece_version)
+        print("STAGE=activepieces_webhook_execute", file=sys.stderr, flush=True)
         processed = trigger_activepieces(activepieces, flow_id, lead, crawl)
 
-        twenty_user = twenty_signup_workspace(twenty, run_id)
+        print("STAGE=twenty_seeded_workspace_login", file=sys.stderr, flush=True)
+        twenty_user = twenty_login(twenty)
+        print("STAGE=twenty_api_key_create", file=sys.stderr, flush=True)
         twenty_key = twenty_create_api_key(twenty, twenty_user)
+        print("STAGE=twenty_prefill_cleanup", file=sys.stderr, flush=True)
         prefilled_removed = twenty_clear_prefilled_companies(twenty, twenty_key["token"])
+        print("STAGE=twenty_company_create_readback", file=sys.stderr, flush=True)
         company_id = twenty_create_company(twenty, twenty_key["token"], processed["company"])
         twenty_verify_company(twenty, twenty_key["token"], company_id, processed["company"])
 
