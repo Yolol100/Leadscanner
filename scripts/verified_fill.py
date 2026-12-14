@@ -394,7 +394,8 @@ def _verify_with_one_pass_evidence(row, *, diagnostic=None, mail_domain_check=No
 def _single(*, hint_pool=None, remaining_count=None, scan_memo=None):
     try:
         region = os.getenv("REGION", "Nederland").strip() or "Nederland"
-        words = [x.strip() for x in re.split(r"[,;]", os.getenv("KEYWORDS", ",".join(DEFAULT_LEAD_KEYWORDS)))
+        default_keywords = ",".join(DEFAULT_LEAD_KEYWORDS)
+        words = [x.strip() for x in re.split(r"[,;]", os.getenv("KEYWORDS", default_keywords))
                  if x.strip()]
         radius = float(os.getenv("RADIUS", "25"))
         campaign_goal = None
