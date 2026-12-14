@@ -148,7 +148,7 @@ REQUEST_CATEGORY_ALIASES = {
     "schoonmaker": ("cleaning service","house cleaning service"), "glazenwasser": ("window cleaning service",),
     "tapijtreiniging": ("carpet cleaning service",), "ongediertebestrijding": ("pest control service",),
     "ongediertebestrijder": ("pest control service",), "garage": ("auto repair","car repair","vehicle repair"),
-    "autogarage": ("auto repair","car repair"), "autoservice": ("auto repair","car repair"), "automonteur": ("auto mechanic","mechanic"),
+    "autogarage": ("auto repair","car repair","vehicle repair"), "autoservice": ("auto repair","car repair"), "automonteur": ("auto mechanic","mechanic"),
     "apk": ("auto repair",), "bandenservice": ("tire shop",), "bandenbedrijf": ("tire shop",),
     "autoschade": ("auto body shop","body shop"), "schadeherstel": ("auto body shop","body shop"),
     "carrosserie": ("auto body shop","body shop"), "autoruit": ("auto glass shop",), "sleepdienst": ("towing service",),

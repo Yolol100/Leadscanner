@@ -22,7 +22,8 @@ from new_leads import NATIONAL_HUBS, NATIONAL_NAMES, safe_hint
 from overture_discovery import discover
 from registry_readonly import load_discovery_suppressions
 from scheduled_region_rotation import scheduled_regions
-from target_scope import DEFAULT_LEAD_KEYWORDS, is_foreign_country_hint, validate_requested_keywords
+from target_scope import (DEFAULT_LEAD_KEYWORDS, is_foreign_country_hint,
+                          normalize, requested_category_terms, validate_requested_keywords)
 from verify_official_lead import category, verify_official_site, official_postcode_matches_hint
 
 MAX_PER_REGION = 700
@@ -83,6 +84,17 @@ def fill_verified(region, keywords, radius_km, *, target=100,
             or not 1 <= max_site_checks <= MAX_SITE_CHECKS):
         raise ValueError("verified_fill_invalid_request")
     validate_requested_keywords(keywords)
+    # A name match is only a discovery hint. The normal owner search must also
+    # have a primary category from the exact requested default sectors.
+    default_scope = {normalize(word) for word in keywords} == set(DEFAULT_LEAD_KEYWORDS)
+    scope_categories = {term for word in DEFAULT_LEAD_KEYWORDS
+                        for term in requested_category_terms(word)} if default_scope else None
+
+    def in_scope(row):
+        return (scope_categories is None or
+                (isinstance(row, dict) and not row.get("category_conflict") and
+                 normalize(row.get("category_hint")) in scope_categories))
+
     started = time.monotonic()
     discovery_seconds = verification_seconds = 0.0
     # The source registry/HMAC must be complete BEFORE a single website lookup.
@@ -109,7 +121,7 @@ def fill_verified(region, keywords, radius_km, *, target=100,
               "website_reference_blocked": 0}
     # Fixed aggregate buckets only; never publish arbitrary callback text.
     counts.update(dict.fromkeys(("prefilter_invalid", "prefilter_foreign",
-                                "prefilter_unmapped_category", "site_rejected_access",
+                                "prefilter_unmapped_category", "prefilter_out_of_scope", "site_rejected_access",
                                 "site_rejected_location", "site_rejected_mail_dns",
                                 "site_rejected_mail_dns_unknown",
                                 "site_rejected_activity", "site_rejected_identity",
@@ -218,7 +230,10 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                         counts["website_reference_blocked"] += 1
                         hint_pool.failed = True
                     else:
-                        hint_pool.capture(result.get("website_not_listed"), registry)
+                        missing = result.get("website_not_listed")
+                        if scope_categories is not None and isinstance(missing, list):
+                            missing = [row for row in missing if in_scope(row)]
+                        hint_pool.capture(missing, registry)
                 except Exception:
                     hint_pool.failed = True
             hints = result["candidates"][:MAX_PER_REGION]
@@ -249,6 +264,10 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                 if not group:
                     counts["unverified"] += 1
                     counts["prefilter_unmapped_category"] += 1
+                    continue
+                if not in_scope(row):
+                    counts["unverified"] += 1
+                    counts["prefilter_out_of_scope"] += 1
                     continue
                 if match_candidate({"name_hint": name, "website_hint": website,
                                     "lead_id": row.get("overture_id"),

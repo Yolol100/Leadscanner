@@ -8,13 +8,13 @@ Vind Nederlandse lokale bedrijven voor Webactueel. De scanner zoekt, controleert
 - Bouwbedrijven
 - Autogarages en motorreparatiebedrijven
 
-De eerste verkennende opdracht richt zich op 15 geverifieerde bedrijven in Nederland. Andere toegestane branches zijn alleen voor een expliciet afgebakende zoekopdracht.
+Zonder opgegeven aantal: 15 geverifieerde bedrijven in Nederland. De standaardzoekopdracht accepteert alleen passende primaire broncategorieën; een naamovereenkomst alleen is onvoldoende. Andere branches blijven buiten deze standaardroute.
 
 ## Wat telt als lead
 
 Een bedrijf telt pas mee na controle van de officiële website, actuele lokale activiteit en een exact gepubliceerd algemeen zakelijk e-mailadres. Candidates zijn alleen zoekhints. Historische leads, dubbelen, bounces en afmeldingen worden vóór websitebezoek uitgesloten.
 
-Na verificatie kan een aparte, alleen-lezen beoordeling maximaal drie concrete websitekansen tonen. Dat is bewijs van een mogelijke verbeterbehoefte, geen bewezen koopintentie.
+Een eventuele websitebeoordeling gebeurt afzonderlijk, uitsluitend op verzoek. Een geverifieerde lead is geen bewezen koopintentie.
 
 ## Gebruik
 
