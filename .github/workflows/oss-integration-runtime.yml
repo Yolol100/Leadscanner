@@ -305,16 +305,18 @@ jobs:
         run: |
           git clone --filter=blob:none https://github.com/activepieces/activepieces.git "$RUNNER_TEMP/activepieces-integrated"
           git -C "$RUNNER_TEMP/activepieces-integrated" checkout a352bbd3e042b65c1aaca740f6a630447f9faa24
-      - name: Install pinned Bun and build the local webhook piece
+      - name: Install pinned Bun and build local webhook and Data Mapper pieces
         run: |
           npm install --global bun@1.4.4
           bun --version
           cd "$RUNNER_TEMP/activepieces-integrated"
-          bun install --frozen-lockfile --filter 'activepieces' --filter '@activepieces/piece-webhook...'
-          bun run turbo run build --filter=@activepieces/piece-webhook...
+          bun install --frozen-lockfile --filter 'activepieces' --filter '@activepieces/piece-webhook...' --filter '@activepieces/piece-data-mapper...'
+          bun run turbo run build --filter=@activepieces/piece-webhook... --filter=@activepieces/piece-data-mapper...
           test -f packages/pieces/core/webhook/dist/package.json
           test -f packages/pieces/core/webhook/dist/src/index.js
-          echo "Pinned webhook piece built locally"
+          test -f packages/pieces/core/data-mapper/dist/package.json
+          test -f packages/pieces/core/data-mapper/dist/src/index.js
+          echo "Pinned webhook and Data Mapper pieces built locally"
       - name: Configure isolated Activepieces Community stack
         run: |
           cd "$RUNNER_TEMP/activepieces-integrated"
@@ -334,7 +336,7 @@ jobs:
               "AP_OPENAI_API_KEY": "",
               "AP_TEMPLATES_SOURCE_URL": "http://127.0.0.1:9/disabled",
               "AP_PIECES_SYNC_MODE": "NONE",
-              "AP_DEV_PIECES": "webhook",
+              "AP_DEV_PIECES": "webhook,data-mapper",
               "AP_WORKER_CONCURRENCY": "1",
           }
           lines = source.splitlines()
@@ -358,11 +360,13 @@ jobs:
                 - host-access
               volumes:
                 - ./packages/pieces/core/webhook:/usr/src/app/packages/pieces/core/webhook:ro
+                - ./packages/pieces/core/data-mapper:/usr/src/app/packages/pieces/core/data-mapper:ro
             worker:
               environment:
                 AP_FRONTEND_URL: http://app
               volumes:
                 - ./packages/pieces/core/webhook:/usr/src/app/packages/pieces/core/webhook:ro
+                - ./packages/pieces/core/data-mapper:/usr/src/app/packages/pieces/core/data-mapper:ro
           networks:
             activepieces:
               internal: true
@@ -399,9 +403,9 @@ jobs:
       - name: Verify local webhook piece mount
         run: |
           cd "$RUNNER_TEMP/activepieces-integrated"
-          docker compose -p oss-activepieces-integrated exec -T app sh -lc 'test "$AP_DEV_PIECES" = "webhook" && test -f /usr/src/app/packages/pieces/core/webhook/dist/package.json && test -f /usr/src/app/packages/pieces/core/webhook/dist/src/index.js'
-          docker compose -p oss-activepieces-integrated exec -T worker sh -lc 'test "$AP_DEV_PIECES" = "webhook" && test -f /usr/src/app/packages/pieces/core/webhook/dist/package.json && test -f /usr/src/app/packages/pieces/core/webhook/dist/src/index.js'
-          echo "Webhook dev piece is present in app and worker"
+          docker compose -p oss-activepieces-integrated exec -T app sh -lc 'test "$AP_DEV_PIECES" = "webhook,data-mapper" && test -f /usr/src/app/packages/pieces/core/webhook/dist/package.json && test -f /usr/src/app/packages/pieces/core/webhook/dist/src/index.js && test -f /usr/src/app/packages/pieces/core/data-mapper/dist/package.json && test -f /usr/src/app/packages/pieces/core/data-mapper/dist/src/index.js'
+          docker compose -p oss-activepieces-integrated exec -T worker sh -lc 'test "$AP_DEV_PIECES" = "webhook,data-mapper" && test -f /usr/src/app/packages/pieces/core/webhook/dist/package.json && test -f /usr/src/app/packages/pieces/core/webhook/dist/src/index.js && test -f /usr/src/app/packages/pieces/core/data-mapper/dist/package.json && test -f /usr/src/app/packages/pieces/core/data-mapper/dist/src/index.js'
+          echo "Webhook and Data Mapper dev pieces are present in app and worker"
       - name: Verify Activepieces host API route
         run: |
           cd "$RUNNER_TEMP/activepieces-integrated"

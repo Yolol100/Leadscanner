@@ -268,6 +268,18 @@ class IntegratedRuntimeGuardTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "activepieces_webhook_piece_unavailable"):
             resolve_activepieces_webhook_piece_version([])
 
+    def test_activepieces_data_mapper_piece_version_requires_the_local_dev_piece(self):
+        from experiments.oss_integrations.integrated_runtime import resolve_activepieces_data_mapper_piece_version
+
+        self.assertEqual(
+            resolve_activepieces_data_mapper_piece_version([
+                {"name": "@activepieces/piece-data-mapper", "version": "0.4.2"}
+            ]),
+            "~0.4.2",
+        )
+        with self.assertRaisesRegex(RuntimeError, "activepieces_data_mapper_piece_unavailable"):
+            resolve_activepieces_data_mapper_piece_version([])
+
     def test_activepieces_webhook_uses_synchronous_response_route(self):
         from experiments.oss_integrations.integrated_runtime import activepieces_sync_webhook_url
 

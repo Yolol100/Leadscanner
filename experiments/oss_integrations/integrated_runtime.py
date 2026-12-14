@@ -208,16 +208,28 @@ def activepieces_sign_up(base, run_id):
     return {"token": token, "project_id": project_id}
 
 
-def resolve_activepieces_webhook_piece_version(pieces):
+def resolve_activepieces_piece_version(pieces, piece_name, error_code):
     if not isinstance(pieces, list):
         raise RuntimeError("activepieces_piece_catalog_invalid")
-    webhook = next((
-        piece for piece in pieces
-        if isinstance(piece, dict) and piece.get("name") == "@activepieces/piece-webhook"
+    piece = next((
+        item for item in pieces
+        if isinstance(item, dict) and item.get("name") == piece_name
     ), None)
-    if not webhook or not webhook.get("version"):
-        raise RuntimeError("activepieces_webhook_piece_unavailable")
-    return "~" + str(webhook["version"])
+    if not piece or not piece.get("version"):
+        raise RuntimeError(error_code)
+    return "~" + str(piece["version"])
+
+
+def resolve_activepieces_webhook_piece_version(pieces):
+    return resolve_activepieces_piece_version(
+        pieces, "@activepieces/piece-webhook", "activepieces_webhook_piece_unavailable"
+    )
+
+
+def resolve_activepieces_data_mapper_piece_version(pieces):
+    return resolve_activepieces_piece_version(
+        pieces, "@activepieces/piece-data-mapper", "activepieces_data_mapper_piece_unavailable"
+    )
 
 
 def activepieces_sync_webhook_url(base, flow_id):
@@ -228,7 +240,8 @@ def create_activepieces_flow(base, auth):
     headers = {"Authorization": "Bearer " + auth["token"]}
     status, pieces = request_json("GET", base + "/pieces", headers=headers)
     require_2xx(status, "activepieces_piece_registry")
-    piece_version = resolve_activepieces_webhook_piece_version(pieces)
+    webhook_version = resolve_activepieces_webhook_piece_version(pieces)
+    data_mapper_version = resolve_activepieces_data_mapper_piece_version(pieces)
 
     status, flow = request_json(
         "POST", base + "/flows",
@@ -239,20 +252,11 @@ def create_activepieces_flow(base, auth):
     flow_id = flow.get("id")
     if not flow_id:
         raise RuntimeError("activepieces_flow_id_missing")
-    return flow_id, piece_version
+    return flow_id, webhook_version, data_mapper_version
 
 
-def configure_activepieces_flow(base, auth, flow_id, piece_version):
+def configure_activepieces_flow(base, auth, flow_id, webhook_version, data_mapper_version):
     headers = {"Authorization": "Bearer " + auth["token"]}
-    code = (
-        "export const code = async (inputs) => {\n"
-        "  const lead = inputs.lead || {};\n"
-        "  const evidence = String(inputs.evidence || '');\n"
-        "  return { company: String(lead.company || ''), domain: String(lead.domain || ''),"
-        " evidence_sha256: String(inputs.evidenceSha256 || ''),"
-        " evidence_characters: evidence.length, stage: 'activepieces_processed' };\n"
-        "};\n"
-    )
     imported = {
         "type": "IMPORT_FLOW",
         "request": {
@@ -264,7 +268,7 @@ def configure_activepieces_flow(base, auth, flow_id, piece_version):
                 "type": "PIECE_TRIGGER",
                 "settings": {
                     "pieceName": "@activepieces/piece-webhook",
-                    "pieceVersion": piece_version,
+                    "pieceVersion": webhook_version,
                     "triggerName": "catch_webhook",
                     "input": {"authType": "none", "authFields": {}},
                     "propertySettings": {
@@ -277,16 +281,23 @@ def configure_activepieces_flow(base, auth, flow_id, piece_version):
                     "sampleData": {},
                 },
                 "nextAction": {
-                    "name": "step_1", "skip": False, "type": "CODE", "valid": True,
-                    "displayName": "Prepare synthetic CRM payload",
+                    "name": "step_1", "skip": False, "type": "PIECE", "valid": True,
+                    "displayName": "Map synthetic CRM payload",
                     "settings": {
                         "input": {
-                            "lead": "{{trigger.body.lead}}",
-                            "evidence": "{{trigger.body.evidence}}",
-                            "evidenceSha256": "{{trigger.body.evidence_sha256}}",
+                            "mapping": {
+                                "company": "{{trigger.body.lead.company}}",
+                                "domain": "{{trigger.body.lead.domain}}",
+                                "evidence_sha256": "{{trigger.body.evidence_sha256}}",
+                                "evidence_characters": "{{trigger.body.evidence_characters}}",
+                                "stage": "activepieces_processed",
+                            },
                         },
+                        "pieceName": "@activepieces/piece-data-mapper",
+                        "actionName": "advanced_mapping",
+                        "pieceVersion": data_mapper_version,
                         "sampleData": {},
-                        "sourceCode": {"packageJson": "{}", "code": code},
+                        "propertySettings": {"mapping": {"type": "MANUAL"}},
                         "errorHandlingOptions": NO_RETRY,
                     },
                     "nextAction": {
@@ -300,7 +311,7 @@ def configure_activepieces_flow(base, auth, flow_id, piece_version):
                             "pieceName": "@activepieces/piece-webhook",
                             "actionName": "return_response",
                             "sampleData": {},
-                            "pieceVersion": piece_version,
+                            "pieceVersion": webhook_version,
                             "propertySettings": {
                                 "fields": {
                                     "type": "MANUAL",
@@ -382,6 +393,7 @@ def trigger_activepieces(base, flow_id, lead, crawl, auth):
         payload={
             "lead": lead, "evidence": crawl["evidence"],
             "evidence_sha256": crawl["evidence_sha256"],
+            "evidence_characters": crawl["evidence_characters"],
         },
         timeout=120,
         allow_error=True,
@@ -626,9 +638,9 @@ def main():
         print("STAGE=activepieces_signup", file=sys.stderr, flush=True)
         ap_auth = activepieces_sign_up(activepieces, run_id)
         print("STAGE=activepieces_flow_create", file=sys.stderr, flush=True)
-        flow_id, piece_version = create_activepieces_flow(activepieces, ap_auth)
+        flow_id, webhook_version, data_mapper_version = create_activepieces_flow(activepieces, ap_auth)
         print("STAGE=activepieces_flow_configure_enable", file=sys.stderr, flush=True)
-        configure_activepieces_flow(activepieces, ap_auth, flow_id, piece_version)
+        configure_activepieces_flow(activepieces, ap_auth, flow_id, webhook_version, data_mapper_version)
         print("STAGE=activepieces_webhook_execute", file=sys.stderr, flush=True)
         processed = trigger_activepieces(activepieces, flow_id, lead, crawl, ap_auth)
 
