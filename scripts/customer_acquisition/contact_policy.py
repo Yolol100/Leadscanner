@@ -161,7 +161,10 @@ def evaluate_contact_rights(lead: dict, permission: dict, *, now=None) -> dict:
         if notice == "PROVIDED":
             if not _https_url(permission.get("privacy_notice_url")):
                 return _blocked("PRIVACY_NOTICE_PROOF_MISSING", route)
-        elif notice != "EXCEPTION_APPROVED":
+        elif notice == "EXCEPTION_APPROVED":
+            if not permission.get("privacy_exception_ref"):
+                return _blocked("PRIVACY_NOTICE_EXCEPTION_NOT_DOCUMENTED", route)
+        else:
             return _blocked("PRIVACY_NOTICE_NOT_CONFIRMED", route)
         if basis == "LEGITIMATE_INTEREST":
             if (not permission.get("lia_ref")
