@@ -1,0 +1,239 @@
+name: Open-source integration runtime (isolated)
+
+on:
+  push:
+    branches:
+      - experiment/open-source-integrations
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  crawl4ai-openprospector:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Activate pinned pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@12.29.0 --activate
+      - name: Fetch pinned OpenProspector source
+        run: |
+          git clone --filter=blob:none https://github.com/clawnify/OpenProspector.git "$RUNNER_TEMP/openprospector"
+          git -C "$RUNNER_TEMP/openprospector" checkout f5998b4035cbd73e58d824a320f2297dfabaa797
+      - name: Install OpenProspector dependencies
+        working-directory: ${{ runner.temp }}/openprospector
+        run: pnpm install --frozen-lockfile
+      - name: Run upstream OpenProspector tests
+        working-directory: ${{ runner.temp }}/openprospector
+        env:
+          LIVE_PROVIDER_CHECK: '0'
+        run: |
+          pnpm test
+          pnpm typecheck
+      - name: Start local OpenProspector API
+        working-directory: ${{ runner.temp }}/openprospector
+        run: |
+          pnpm dev > "$RUNNER_TEMP/openprospector.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/openprospector.pid"
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8789/api/providers >/dev/null; then
+              echo "OpenProspector API ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/openprospector.log"
+          exit 1
+      - name: Start pinned Crawl4AI container
+        run: |
+          token="$(openssl rand -hex 32)"
+          echo "CRAWL4AI_API_TOKEN=$token" >> "$GITHUB_ENV"
+          docker run -d \
+            --name oss-lab-crawl4ai \
+            --shm-size=1g \
+            -p 127.0.0.1:11235:11235 \
+            -e CRAWL4AI_API_TOKEN="$token" \
+            unclecode/crawl4ai:0.9.6
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:11235/health >/dev/null; then
+              echo "Crawl4AI healthcheck passed"
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs oss-lab-crawl4ai
+          exit 1
+      - name: Run real Crawl4AI to OpenProspector data-flow test
+        env:
+          CRAWL4AI_API_URL: http://127.0.0.1:11235
+          OPENPROSPECTOR_API_URL: http://127.0.0.1:8789
+        run: python3 experiments/oss_integrations/runtime_smoke.py
+      - name: Clean up runtime services
+        if: always()
+        run: |
+          docker rm -f oss-lab-crawl4ai >/dev/null 2>&1 || true
+          if [ -f "$RUNNER_TEMP/openprospector.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/openprospector.pid")" >/dev/null 2>&1 || true
+          fi
+          pkill -f '[w]rangler dev --port 8789' >/dev/null 2>&1 || true
+          pkill -f '[v]ite' >/dev/null 2>&1 || true
+          rm -rf "$RUNNER_TEMP/openprospector"
+
+  activepieces-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Fetch pinned Activepieces release
+        run: git clone --depth 1 --branch 0.95.0 https://github.com/activepieces/activepieces.git "$RUNNER_TEMP/activepieces"
+      - name: Create temporary Community Edition configuration
+        working-directory: ${{ runner.temp }}/activepieces
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import secrets
+          source = Path(".env.example").read_text()
+          values = {
+              "AP_API_KEY": "",
+              "AP_ENCRYPTION_KEY": secrets.token_hex(16),
+              "AP_JWT_SECRET": secrets.token_hex(32),
+              "AP_POSTGRES_PASSWORD": secrets.token_hex(32),
+              "AP_FRONTEND_URL": "http://localhost:8080",
+              "AP_EXECUTION_MODE": "UNSANDBOXED",
+              "AP_TELEMETRY_ENABLED": "false",
+              "AP_TOOL_SEARCH_ENABLED": "false",
+              "AP_OPENAI_API_KEY": "",
+              "AP_TEMPLATES_SOURCE_URL": "http://127.0.0.1:9/disabled",
+              "AP_WORKER_CONCURRENCY": "1",
+          }
+          lines = source.splitlines()
+          seen = set()
+          for index, line in enumerate(lines):
+              key = line.split("=", 1)[0] if "=" in line else ""
+              if key in values:
+                  lines[index] = f"{key}={values[key]}"
+                  seen.add(key)
+          for key, value in values.items():
+              if key not in seen:
+                  lines.append(f"{key}={value}")
+          Path(".env").write_text("\n".join(lines) + "\n")
+          PY
+          sed -i "s|8080:80|127.0.0.1:8080:80|" docker-compose.yml
+          cat > docker-compose.override.yml <<'YAML'
+          services:
+            worker:
+              environment:
+                AP_FRONTEND_URL: http://app
+          networks:
+            activepieces:
+              internal: true
+          YAML
+      - name: Start isolated Activepieces Community stack
+        working-directory: ${{ runner.temp }}/activepieces
+        run: docker compose -p oss-activepieces up -d --scale worker=1
+      - name: Verify Activepieces app and worker
+        working-directory: ${{ runner.temp }}/activepieces
+        run: |
+          status=""
+          for attempt in $(seq 1 60); do
+            status="$(curl -sS -o "$RUNNER_TEMP/activepieces-health.json" -w '%{http_code}' http://127.0.0.1:8080/api/v1/health || true)"
+            if [ "$status" = "200" ]; then break; fi
+            sleep 5
+          done
+          if [ "$status" != "200" ]; then
+            docker compose -p oss-activepieces logs --tail=200
+            exit 1
+          fi
+          running="$(docker compose -p oss-activepieces ps --status running --services)"
+          for service in app worker postgres redis; do
+            echo "$running" | grep -qx "$service" || {
+              echo "Service not running: $service"
+              docker compose -p oss-activepieces ps
+              exit 1
+            }
+          done
+          echo "Activepieces health=200; app, worker, PostgreSQL and Redis running"
+      - name: Clean up Activepieces stack
+        if: always()
+        working-directory: ${{ runner.temp }}/activepieces
+        run: docker compose -p oss-activepieces down -v --remove-orphans || true
+
+  twenty-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Fetch pinned Twenty release
+        run: git clone --depth 1 --branch twenty/v2.70.0 https://github.com/twentyhq/twenty.git "$RUNNER_TEMP/twenty"
+      - name: Create temporary self-hosted configuration
+        working-directory: ${{ runner.temp }}/twenty/packages/twenty-docker
+        run: |
+          cat > .env <<EOF
+          TAG=v2.70.0
+          PG_DATABASE_USER=postgres
+          PG_DATABASE_PASSWORD=$(openssl rand -hex 32)
+          PG_DATABASE_HOST=db
+          PG_DATABASE_PORT=5432
+          PG_DATABASE_NAME=default
+          REDIS_URL=redis://redis:6379
+          SERVER_URL=http://localhost:3000
+          ENCRYPTION_KEY=$(openssl rand -base64 32 | tr -d '\n')
+          FALLBACK_ENCRYPTION_KEY=
+          APP_SECRET=
+          STORAGE_TYPE=local
+          DISABLE_DB_MIGRATIONS=false
+          DISABLE_CRON_JOBS_REGISTRATION=false
+          EOF
+          sed -i "s|3000:3000|127.0.0.1:3000:3000|" docker-compose.yml
+          cat > docker-compose.override.yml <<'YAML'
+          networks:
+            default:
+              internal: true
+          YAML
+      - name: Start isolated Twenty stack
+        working-directory: ${{ runner.temp }}/twenty/packages/twenty-docker
+        run: docker compose -p oss-twenty up -d
+      - name: Verify Twenty health and API authentication
+        working-directory: ${{ runner.temp }}/twenty/packages/twenty-docker
+        run: |
+          status=""
+          for attempt in $(seq 1 60); do
+            status="$(curl -sS -o "$RUNNER_TEMP/twenty-health.txt" -w '%{http_code}' http://127.0.0.1:3000/healthz || true)"
+            if [ "$status" = "200" ]; then break; fi
+            sleep 5
+          done
+          if [ "$status" != "200" ]; then
+            docker compose -p oss-twenty logs --tail=200
+            exit 1
+          fi
+          auth_status="$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/rest/companies || true)"
+          case "$auth_status" in
+            401|403) echo "Twenty health=200; unauthenticated REST request correctly denied ($auth_status)" ;;
+            *) echo "Unexpected unauthenticated REST status: $auth_status"; exit 1 ;;
+          esac
+          running="$(docker compose -p oss-twenty ps --status running --services)"
+          for service in server worker db redis; do
+            echo "$running" | grep -qx "$service" || {
+              echo "Service not running: $service"
+              docker compose -p oss-twenty ps
+              exit 1
+            }
+          done
+      - name: Clean up Twenty stack
+        if: always()
+        working-directory: ${{ runner.temp }}/twenty/packages/twenty-docker
+        run: docker compose -p oss-twenty down -v --remove-orphans || true
