@@ -312,7 +312,7 @@ def configure_activepieces_flow(base, auth, flow_id, webhook_version, data_mappe
                         "displayName": "Return processed payload",
                         "settings": {
                             "input": {
-                                "fields": {"body": "{{step_1.output}}", "status": 200, "headers": {}},
+                                "fields": {"body": "{{step_1}}", "status": 200, "headers": {}},
                                 "respond": "stop", "responseType": "json",
                             },
                             "pieceName": "@activepieces/piece-webhook",
