@@ -110,8 +110,15 @@ def graphql(base, query, *, variables=None, token=None, origin="http://localhost
         headers=headers, timeout=timeout,
     )
     require_2xx(status, "twenty_graphql")
-    if body.get("errors") or not isinstance(body.get("data"), dict):
-        raise RuntimeError("twenty_graphql_error")
+    errors = body.get("errors") if isinstance(body, dict) else None
+    if errors:
+        messages = [
+            str(error.get("message", "unknown GraphQL error"))
+            for error in errors if isinstance(error, dict)
+        ]
+        raise RuntimeError("twenty_graphql_error:" + " | ".join(messages)[:1800])
+    if not isinstance(body, dict) or not isinstance(body.get("data"), dict):
+        raise RuntimeError("twenty_graphql_invalid_response:" + json.dumps(body, sort_keys=True)[:1000])
     return body["data"]
 
 
