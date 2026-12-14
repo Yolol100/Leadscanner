@@ -38,6 +38,10 @@ def build_gmail_draft(lead: dict, opportunity: dict, permission: dict,
         raise PermissionError(gate["reason"])
     if not isinstance(opportunity, dict):
         raise ValueError("DRAFT_OPPORTUNITY_REQUIRED")
+    lead_id = str(lead.get("lead_id") or "")
+    if (str(opportunity.get("lead_id") or "") != lead_id
+            or str(permission.get("lead_id") or "") != lead_id):
+        raise ValueError("DRAFT_LEAD_BINDING_MISMATCH")
     if (str(opportunity.get("review_status") or "").upper() != "CONFIRMED"
             or not opportunity.get("reviewed_by") or not opportunity.get("reviewed_at")):
         raise PermissionError("OPPORTUNITY_NOT_CONFIRMED")
@@ -86,7 +90,6 @@ def build_gmail_draft(lead: dict, opportunity: dict, permission: dict,
     body_sha = hashlib.sha256(body.encode("utf-8")).hexdigest()
     permission_id = str(permission.get("permission_id") or "")
     opportunity_id = str(opportunity.get("opportunity_id") or "")
-    lead_id = str(lead.get("lead_id") or "")
     if not all((permission_id, opportunity_id, lead_id)):
         raise ValueError("DRAFT_BINDING_MISSING")
     draft_id = "draft-" + hashlib.sha256(
