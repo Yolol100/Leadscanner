@@ -119,6 +119,16 @@ class ContactPolicyTests(unittest.TestCase):
     def test_permission_for_different_lead_is_rejected(self):
         self.assertFalse(evaluate_contact_rights(lead(), permission(lead_id="lead-002"), now=NOW)["eligible"])
 
+    def test_already_drafted_or_sent_pipeline_state_blocks_another_first_contact(self):
+        for status in ("DRAFT_READY", "DRAFT_CREATED", "SENT", "REPLIED", "OPTED_OUT", "BOUNCED"):
+            with self.subTest(status=status):
+                row = lead(pipeline_status=status)
+                self.assertFalse(evaluate_contact_rights(row, permission(), now=NOW)["eligible"])
+
+    def test_draft_requires_contact_eligible_pipeline_state_when_present(self):
+        row = lead(pipeline_status="OPPORTUNITY_CONFIRMED", contact_status="NOT_REVIEWED")
+        self.assertFalse(evaluate_contact_rights(row, permission(), now=NOW)["eligible"])
+
 
 if __name__ == "__main__":
     unittest.main()
