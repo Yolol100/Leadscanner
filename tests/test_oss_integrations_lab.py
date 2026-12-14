@@ -219,5 +219,41 @@ class IntegratedPipelineContractTests(unittest.TestCase):
             self.prepare_bundle(private_readback_sha256="missing")
 
 
+
+class IntegratedRuntimeGuardTests(unittest.TestCase):
+    def test_runtime_writes_require_github_runner_and_explicit_flag(self):
+        from experiments.oss_integrations.integrated_runtime import validate_runtime_permission
+
+        with self.assertRaisesRegex(RuntimeError, "github_hosted_runner_required"):
+            validate_runtime_permission({"OSS_INTEGRATION_ALLOW_WRITES": "1"})
+        with self.assertRaisesRegex(RuntimeError, "temporary_write_approval_missing"):
+            validate_runtime_permission({"GITHUB_ACTIONS": "true"})
+        validate_runtime_permission({"GITHUB_ACTIONS": "true", "OSS_INTEGRATION_ALLOW_WRITES": "1"})
+
+    def test_runtime_service_urls_must_be_loopback(self):
+        from experiments.oss_integrations.integrated_runtime import local_base
+
+        self.assertEqual(local_base("AP", "http://127.0.0.1:8080/api/v1"), "http://127.0.0.1:8080/api/v1")
+        for url in ("https://127.0.0.1:8080", "http://example.com:8080", "http://127.0.0.1"):
+            with self.subTest(url=url):
+                with self.assertRaisesRegex(RuntimeError, "must_be_loopback_http"):
+                    local_base("AP", url)
+
+    def test_runtime_lead_is_reserved_synthetic_fixture(self):
+        from experiments.oss_integrations.integrated_runtime import (
+            CRAWL_TARGET, FIXTURE_DOMAIN, FIXTURE_SOURCE, validate_synthetic_lead,
+        )
+
+        lead = {
+            "company": "Leadscanner OSS Fixture 123",
+            "domain": FIXTURE_DOMAIN,
+            "source": FIXTURE_SOURCE,
+            "source_url": CRAWL_TARGET,
+        }
+        self.assertEqual(validate_synthetic_lead(lead), lead)
+        lead["domain"] = "example.com"
+        with self.assertRaisesRegex(RuntimeError, "synthetic_domain_required"):
+            validate_synthetic_lead(lead)
+
 if __name__ == "__main__":
     unittest.main()
