@@ -15,9 +15,12 @@ PROFILE_KEYWORDS = {
     "local trades",
 }
 
-# The first Webactueel acquisition batch focuses on these three local trades.
+# Three simple Webactueel groups, with precise garage subtypes to avoid
+# ambiguous name-only matches such as a restaurant called "De Garage".
 # Other approved categories remain available for explicitly scoped requests.
-DEFAULT_LEAD_KEYWORDS = ("installatiebedrijf", "bouwbedrijf", "garage")
+DEFAULT_LEAD_KEYWORDS = (
+    "installatiebedrijf", "bouwbedrijf", "autogarage", "motorreparatie", "garagedeuren",
+)
 
 # User-facing Dutch search terms that fit the Webactueel ICP. Keep this broad but
 # practical: a local customer can normally book, visit, request a quote or call
