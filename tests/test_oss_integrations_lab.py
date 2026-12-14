@@ -117,7 +117,7 @@ class OpenSourceIntegrationLabTests(unittest.TestCase):
     def test_openprospector_waterfall_fills_only_missing_fields(self):
         initial = {"company": "Fixture Company", "email": "info@fixture.invalid"}
         providers = [
-            {"name": "provider-a", "covers": ["email", "phone"], "result": {"email": "wrong@fixture.invalid", "phone": "000"}},
+            {"name": "provider-a", "covers": ["email", "phone"], "result": {"email": "wrong@fixture.invalid", "phone": ""}},
             {"name": "provider-b", "covers": ["phone", "industry"], "result": {"phone": "111", "industry": "fixture"}},
             {"name": "provider-c", "covers": ["industry"], "result": {"industry": "ignored"}},
         ]
@@ -127,7 +127,7 @@ class OpenSourceIntegrationLabTests(unittest.TestCase):
         self.assertEqual(record["email"], "info@fixture.invalid")
         self.assertEqual(record["phone"], "111")
         self.assertEqual(record["industry"], "fixture")
-        self.assertEqual([item["status"] for item in attempts], ["fixture_used", "fixture_used"])
+        self.assertEqual([item["status"] for item in attempts], ["fixture_miss", "fixture_used"])
 
     def test_openprospector_skips_providers_when_no_fields_are_missing(self):
         record, attempts = merge_openprospector_waterfall_fixture(
