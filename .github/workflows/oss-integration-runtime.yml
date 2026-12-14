@@ -46,7 +46,7 @@ jobs:
           pnpm dev > "$RUNNER_TEMP/openprospector.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/openprospector.pid"
           for attempt in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:8789/api/providers >/dev/null; then
+            if curl --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:8789/api/providers >/dev/null; then
               echo "OpenProspector API ready"
               exit 0
             fi
@@ -66,7 +66,7 @@ jobs:
             -e CRAWL4AI_API_TOKEN="$token" \
             unclecode/crawl4ai:0.9.6
           for attempt in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:11235/health >/dev/null; then
+            if curl --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:11235/health >/dev/null; then
               echo "Crawl4AI healthcheck passed"
               exit 0
             fi
@@ -149,7 +149,7 @@ jobs:
         run: |
           status=""
           for attempt in $(seq 1 60); do
-            status="$(curl -sS -o "$RUNNER_TEMP/activepieces-health.json" -w '%{http_code}' http://127.0.0.1:8080/api/v1/health || true)"
+            status="$(curl --connect-timeout 2 --max-time 5 -sS -o "$RUNNER_TEMP/activepieces-health.json" -w '%{http_code}' http://127.0.0.1:8080/api/v1/health || true)"
             if [ "$status" = "200" ]; then break; fi
             sleep 5
           done
@@ -213,7 +213,7 @@ jobs:
         run: |
           status=""
           for attempt in $(seq 1 60); do
-            status="$(curl -sS -o "$RUNNER_TEMP/twenty-health.txt" -w '%{http_code}' http://127.0.0.1:3000/healthz || true)"
+            status="$(curl --connect-timeout 2 --max-time 5 -sS -o "$RUNNER_TEMP/twenty-health.txt" -w '%{http_code}' http://127.0.0.1:3000/healthz || true)"
             if [ "$status" = "200" ]; then break; fi
             sleep 5
           done
@@ -221,7 +221,7 @@ jobs:
             docker compose -p oss-twenty logs --tail=200
             exit 1
           fi
-          auth_status="$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/rest/companies || true)"
+          auth_status="$(curl --connect-timeout 2 --max-time 5 -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/rest/companies || true)"
           case "$auth_status" in
             401|403) echo "Twenty health=200; unauthenticated REST request correctly denied ($auth_status)" ;;
             *) echo "Unexpected unauthenticated REST status: $auth_status"; exit 1 ;;
