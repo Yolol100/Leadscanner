@@ -74,6 +74,11 @@ def evaluate_contact_rights(lead: dict, permission: dict, *, now=None) -> dict:
     """
     if not isinstance(lead, dict) or not isinstance(permission, dict):
         return _blocked("INPUT_INVALID")
+    lead_id = str(lead.get("lead_id") or "").strip()
+    if not lead_id or str(permission.get("lead_id") or "").strip() != lead_id:
+        return _blocked("LEAD_PERMISSION_BINDING_MISMATCH")
+    if not permission.get("permission_id"):
+        return _blocked("PERMISSION_ID_MISSING")
 
     current = now or datetime.now(timezone.utc)
     if not isinstance(current, datetime) or current.tzinfo is None:
@@ -178,6 +183,6 @@ def evaluate_contact_rights(lead: dict, permission: dict, *, now=None) -> dict:
         "reason": "CONTACT_ROUTE_AND_PRIVACY_REVIEW_PASSED",
         "route": route,
         "channel": "EMAIL",
-        "permission_id": str(permission.get("permission_id") or ""),
+        "permission_id": str(permission["permission_id"]),
         "reviewed_at": reviewed_at.isoformat(),
     }
