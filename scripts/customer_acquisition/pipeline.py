@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
 
 from approved_handoff import COLS as APPROVED_COLUMNS
 from dedupe_preflight import match_candidate, normalize_domain
@@ -51,7 +52,11 @@ def _rows(values, headers, label):
 def _safe_official_source(website, source_url):
     site = safe_hint(website)
     source = safe_hint(source_url)
-    return bool(site and source and normalize_domain(site) == normalize_domain(source))
+    if not site or not source:
+        return False
+    if urlsplit(site).scheme != "https" or urlsplit(source).scheme != "https":
+        return False
+    return normalize_domain(site) == normalize_domain(source)
 
 
 def prepare_pipeline_records(*, approved_values, history_values, evidence_values,
@@ -68,7 +73,7 @@ def prepare_pipeline_records(*, approved_values, history_values, evidence_values
     if not re.fullmatch(r"[1-9][0-9]{0,19}", str(run_id)) or type(goal) is not int or not 1 <= goal <= 1000:
         raise ValueError("ACQUISITION_RUN_SCOPE_INVALID")
 
-    approved = _rows(approved_values, APPROVED_COLUMNS, "APPROVED")
+    _rows(approved_values, APPROVED_COLUMNS, "APPROVED")
     history = _rows(history_values, HISTORY_COLUMNS, "HISTORY")
     evidence = _rows(evidence_values, EVIDENCE_COLUMNS, "EVIDENCE")
 
@@ -95,7 +100,10 @@ def prepare_pipeline_records(*, approved_values, history_values, evidence_values
         evidence_by_key[row["record_key"]] = row
 
     existing = {str(row.get("lead_id")) for row in existing_records if isinstance(row, dict)}
-    timestamp = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).isoformat()
+    clock = now or datetime.now(timezone.utc)
+    if not isinstance(clock, datetime) or clock.tzinfo is None:
+        raise ValueError("ACQUISITION_CLOCK_INVALID")
+    timestamp = clock.astimezone(timezone.utc).isoformat()
     prepared = []
     for row in history:
         if row["first_seen_run"] != str(run_id) or row["status"] != "verified_lead":
@@ -159,10 +167,26 @@ def prepare_pipeline_records(*, approved_values, history_values, evidence_values
             "response_status": "NONE",
             "outcome": "OPEN",
             "owner_notes": reason,
+            "verification_status": "verified_website_and_email",
         })
         existing.add(lead_id)
 
     return prepared
+
+
+def to_contact_lead(record: dict) -> dict:
+    """Map a private pipeline row to the exact contact-gate input shape."""
+    if not isinstance(record, dict):
+        raise ValueError("PIPELINE_RECORD_INVALID")
+    return {
+        "lead_id": str(record.get("lead_id") or ""),
+        "status": str(record.get("verification_status") or ""),
+        "company": str(record.get("company") or ""),
+        "website": str(record.get("website") or ""),
+        "email": str(record.get("general_email") or ""),
+        "email_source_url": str(record.get("source_url") or ""),
+        "suppression_status": "SUPPRESSED" if record.get("pipeline_status") == "SUPPRESSED" else "",
+    }
 
 
 def validate_opportunity_review(lead: dict, review: dict, *, now=None) -> dict:
