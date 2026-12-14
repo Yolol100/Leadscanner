@@ -18,7 +18,7 @@ Na verificatie kan een aparte, alleen-lezen beoordeling maximaal drie concrete w
 
 ## Gebruik
 
-De eigenaar start één opdracht via [issue #1720](https://github.com/Yolol100/Leadscanner/issues/1720). De normale route is \`LEADS_CHAT_V2:VERIFIED_GOAL_15:r-<32hex>\`. De uitvoering bewaart de resultaten in het bestaande privéregister en controleert de exacte readback.
+De eigenaar start één opdracht via [issue #1720](https://github.com/Yolol100/Leadscanner/issues/1720). De normale route is `LEADS_CHAT_V2:VERIFIED_GOAL_15:r-<32hex>`. De uitvoering bewaart de resultaten in het bestaande privéregister en controleert de exacte readback.
 
 ## Grenzen
 
