@@ -12,6 +12,8 @@ import re
 import subprocess
 import sys
 
+from target_scope import DEFAULT_LEAD_KEYWORDS
+
 REPO = "Yolol100/Leadscanner"
 ISSUE = 1720
 OWNER = "Yolol100"
@@ -305,8 +307,11 @@ def execute(mode: str, *, event=None) -> None:
             raise ValueError("command_created_at_missing") from None
         environment = dict(os.environ)
         environment.update(
-            LEAD_AUTO_TARGET="1", REGION="Nederland", KEYWORDS="vakbedrijven",
-            RADIUS="30", LEAD_CAMPAIGN_SINCE_UTC=created.isoformat(),
+            LEAD_AUTO_TARGET="1",
+            REGION="Nederland",
+            KEYWORDS=",".join(DEFAULT_LEAD_KEYWORDS),
+            RADIUS="30",
+            LEAD_CAMPAIGN_SINCE_UTC=created.isoformat(),
             LEAD_CAMPAIGN_GOAL=str(goal),
         )
         subprocess.run([sys.executable, *args], check=True, env=environment)

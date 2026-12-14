@@ -15,6 +15,10 @@ PROFILE_KEYWORDS = {
     "local trades",
 }
 
+# The first Webactueel acquisition batch focuses on these three local trades.
+# Other approved categories remain available for explicitly scoped requests.
+DEFAULT_LEAD_KEYWORDS = ("installatiebedrijf", "bouwbedrijf", "garage")
+
 # User-facing Dutch search terms that fit the Webactueel ICP. Keep this broad but
 # practical: a local customer can normally book, visit, request a quote or call
 # the business for a concrete physical/local service.

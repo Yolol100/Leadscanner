@@ -4,6 +4,7 @@ from unittest.mock import patch
 from new_leads import run
 from overture_discovery import read_candidates
 from target_scope import (
+    DEFAULT_LEAD_KEYWORDS,
     is_allowed_requested_keyword,
     is_blocked_place,
     validate_requested_keywords,
@@ -11,6 +12,12 @@ from target_scope import (
 
 
 class TargetScopeTests(unittest.TestCase):
+    def test_default_lead_keywords_are_the_three_initial_webactueel_sectors(self):
+        self.assertEqual(DEFAULT_LEAD_KEYWORDS,
+                         ("installatiebedrijf", "bouwbedrijf", "garage"))
+        self.assertEqual(validate_requested_keywords(list(DEFAULT_LEAD_KEYWORDS)),
+                         list(DEFAULT_LEAD_KEYWORDS))
+
     def test_broad_local_trade_profile_accepts_representative_normal_businesses(self):
         allowed = [
             "bouwbedrijf", "loodgieter", "elektricien", "dakdekker", "schilder",
