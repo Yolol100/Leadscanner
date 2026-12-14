@@ -18,7 +18,8 @@ def lead(**changes):
 
 def permission(**changes):
     row = {
-        "permission_id": "perm-001", "channel": "EMAIL", "route": "EXPLICIT_CONSENT",
+        "permission_id": "perm-001", "lead_id": "lead-001",
+        "channel": "EMAIL", "route": "EXPLICIT_CONSENT",
         "purpose": "DIRECT_MARKETING_WEBACTUEEL", "proof_id": "consent-001",
         "proof_url": "https://voorbeeld.nl/consent-proof",
         "proof_excerpt": "De ontvanger heeft Webactueel toestemming gegeven voor e-mailmarketing.",
@@ -35,7 +36,8 @@ def permission(**changes):
 
 def opportunity(**changes):
     row = {
-        "opportunity_id": "opp-001", "review_status": "CONFIRMED", "reviewed_by": "owner",
+        "opportunity_id": "opp-001", "lead_id": "lead-001",
+        "review_status": "CONFIRMED", "reviewed_by": "owner",
         "reviewed_at": "2026-12-15T11:10:00+00:00", "service": "WEBSITE",
         "finding_summary": "De mobiele navigatie loopt buiten de schermbreedte.",
         "exact_excerpt": "Bekijk onze diensten en neem contact op",
@@ -89,6 +91,10 @@ class OutreachDraftTests(unittest.TestCase):
         self.assertNotIn("send", payload)
         self.assertNotIn("[", draft["body"])
         self.assertNotIn("{", draft["body"])
+
+    def test_opportunity_for_another_lead_is_rejected(self):
+        with self.assertRaises(ValueError):
+            build_gmail_draft(lead(), opportunity(lead_id="lead-002"), permission(), self.sender(), now=NOW)
 
 
 if __name__ == "__main__":
