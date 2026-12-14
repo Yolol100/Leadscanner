@@ -24,8 +24,8 @@ jobs:
           node-version: '22.16.0'
       - name: Activate pinned pnpm
         run: |
-          corepack enable
-          corepack prepare pnpm@12.29.0 --activate
+          npm install --global pnpm@12.29.0
+          pnpm --version
       - name: Fetch pinned OpenProspector source
         run: |
           git clone --filter=blob:none https://github.com/clawnify/OpenProspector.git "$RUNNER_TEMP/openprospector"
