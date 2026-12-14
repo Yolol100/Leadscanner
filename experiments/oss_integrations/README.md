@@ -1,75 +1,65 @@
-# Open-source integration lab (experimental)
+# Open-source integration lab
 
-**Branch:** `experiment/open-source-integrations`  
-**Base:** `main` at `5367747156fc7c79c4da0701a25069d60424d579`
+This experiment lives only on `experiment/open-source-integrations`, based on `main`. It does not change production or the existing Leadscanner data model.
 
-This lab compares four projects with Leadscanner and tests their integration contracts using synthetic fixtures only. It does not connect to live services.
+## Selected projects
 
-## Short result
+| Project | Pinned source | Intended role | Decision |
+|---|---|---|---|
+| OpenProspector | [MIT source](https://github.com/clawnify/OpenProspector) at `f5998b4` | Lead import and optional enrichment | Reuse as a separate service or borrow safe import/evidence patterns. Sourcing depends on Clawnify; enrichment providers need their own credentials. |
+| Crawl4AI | [Docker release](https://github.com/unclecode/crawl4ai) `0.9.6` | Website crawling and evidence extraction | Best first runtime component. Keep it separate and call it only after Leadscanner's existing suppression and site-eligibility checks. |
+| Activepieces | [Community release](https://github.com/activepieces/activepieces) `0.95.0` | Workflow orchestration and approvals | Can run self-hosted. The documented API-key management is limited to Platform/Enterprise; Community flow setup is through its UI. |
+| Twenty | [Self-hosted release](https://github.com/twentyhq/twenty) `twenty/v2.70.0` | CRM and sales pipeline | Can run self-hosted. API access requires authentication; no account, API key or CRM write was created in this lab. |
 
-| Project | Useful part | Fit | Decision |
-|---|---|---:|---|
-| [OpenProspector](https://github.com/clawnify/OpenProspector) | Provider waterfall, field-level enrichment, cost attribution, evidence and deduplication | High | Reuse design patterns; do not install its Clawnify-dependent app |
-| [Crawl4AI](https://github.com/unclecode/crawl4ai) | Self-hosted website crawling and structured extraction | High | Best first technical adapter; keep it behind existing verification and suppression gates |
-| [Activepieces](https://github.com/activepieces/activepieces) | Visual workflow orchestration, retries and human approval | Medium | Possible separate orchestrator; do not let it own discovery or private lead registers |
-| [Twenty](https://github.com/twentyhq/twenty) | CRM objects, opportunities and sales pipeline | Medium | Optional later CRM; separate from Leadscanner's source-of-truth registers |
+Do not copy all four codebases into Leadscanner. Keep them as optional, isolated services. This avoids replacing the existing lead discovery, historical suppression, verification and private-register logic.
 
-Scores are architectural fit, not a claim of successful live integration.
+## Runtime proof
 
-## Compatibility findings
+Final GitHub Actions run: [49293560661](https://github.com/Yolol100/Leadscanner/actions/runs/49293560661).
 
-### 1. OpenProspector
-- Repository license: MIT.
-- The app is React + Hono + SQLite and uses Clawnify packages and an Agents API for sourcing tasks.
-- Its most reusable idea is a configurable provider waterfall: fill missing fields, skip providers whose fields are already complete, track provider cost, and stop when essential fields are filled.
-- This lab tests that pure merge behavior with fake provider responses.
-- Do not import its app wholesale: the runtime has platform dependencies and would duplicate Leadscanner's private registers.
+| Test | Result |
+|---|---|
+| OpenProspector upstream tests and typecheck | Passed: 465 tests; 90 skipped |
+| Crawl4AI container and healthcheck | Passed |
+| Crawl4AI to OpenProspector | Passed: one request to the reserved `https://example.com/` page; 5,143 characters extracted |
+| OpenProspector import and readback | Passed: one synthetic `.invalid` record; zero configured providers |
+| Activepieces Community | Passed: app, worker, PostgreSQL and Redis running; healthcheck passed; worker connected |
+| Twenty | Passed: server, worker, database and Redis running; healthcheck passed; unauthenticated REST request denied with HTTP 403 |
+| Cleanup | Passed: temporary containers and database volumes removed |
 
-### 2. Crawl4AI
-- Repository license: Apache-2.0.
-- The self-hosted Docker service exposes `/health` and `POST /crawl`; the request schema accepts a bounded `urls` list and crawler configuration.
-- The container documents API-token configuration through `CRAWL4AI_API_TOKEN`.
-- Best candidate for deeper read-only inspection of an already verified official website.
-- It must not discover prospects or bypass robots, URL safety, official-site verification or historical suppressions. The existing Leadscanner checks remain authoritative.
-- This lab only prepares the request body. It does not contact a crawler.
+The Crawl4AI-to-OpenProspector test uses a synthetic Leadscanner-shaped fixture. It proves those two services can exchange evidence; it does not yet call the production Leadscanner application.
 
-### 3. Activepieces
-- Community code outside the enterprise directories is MIT; enterprise directories have separate commercial terms.
-- Strong workflow UI, integration catalogue, human-in-the-loop and MCP support.
-- It is an orchestrator, not a lead verifier. A future flow could receive an approved, minimal event and request a human review.
-- No schedule, discovery trigger, private-register write or outbound action is enabled in this lab.
+## What is not yet integrated
 
-### 4. Twenty
-- Core is mostly AGPLv3; some clearly marked files are commercial, and specified SDK/UI packages are MIT. The repository includes an application exception for separate apps using published interfaces.
-- It supports self-hosting, custom objects, APIs and MCP.
-- Technically useful for a later sales pipeline, but it would introduce a second data store. Keep Leadscanner's private registers authoritative and export only explicitly approved, verified records with exact evidence readback.
-- This lab prepares a minimal synthetic payload only. No CRM instance or API is contacted.
+- Leadscanner's experimental code does not yet call the external services in a normal lead workflow.
+- No Activepieces flow or webhook has been created.
+- No authenticated Twenty CRM write/readback has been performed.
+- There is no complete four-service chain yet.
+- No real provider enrichment has been tested. This remains intentionally disabled.
 
-## Safety contract
+OpenProspector's private-destination protections must not be weakened to push data directly to a local webhook. Use a narrow internal bridge or a secured, explicitly allowlisted destination instead.
 
-- No network calls, provider credentials, paid API requests or real prospect data.
-- No writes to Approved, LeadHistory, WebsiteEvidence, DedupeRegistry or any other private register.
-- No email sending, campaign, automatic scheduling, production changes or existing workflow changes.
-- All examples use `.invalid` synthetic identities.
-- Crawl preparation requires an officially verified site and a completed historical-suppression check.
-- CRM export preparation requires owner approval and a 64-character SHA-256 readback.
-- Workflow events require owner approval and remain manual-review-only.
-- Any attempt to enable network, production, registry writes, email or real prospect data fails closed.
+## Safety and test rules
 
-## Run the offline tests
+- All runtime services run on temporary GitHub-hosted runners. Activepieces and Twenty use internal-only container networks.
+- Crawl4AI may fetch only `https://example.com/` in this test. No other external crawl target is allowed.
+- OpenProspector receives only one synthetic `.invalid` record in its disposable local D1 database. No provider keys or Clawnify agent credentials are configured.
+- Activepieces and Twenty are only started and checked. No account, flow, webhook, API key, CRM record, email or schedule is created.
+- No access to Leadscanner's private registers; no changes to `main`, production, the existing lead schema or existing workflows.
+- Keep `LIVE_PROVIDER_CHECK` unset. The upstream test suite treats any non-empty value, including `0`, as permission to call live vendor endpoints.
+- Runtime tokens and database passwords are generated temporarily and are not persisted. The Crawl4AI token is masked in Actions logs.
 
-```bash
-PYTHONPATH=scripts python3 -m unittest discover -s tests -p 'test_oss_integrations_lab.py' -v
-```
+One earlier run accidentally set `LIVE_PROVIDER_CHECK=0`, which enabled upstream vendor probes with invalid fixture keys; two probes timed out. No valid provider credentials were configured. That run is superseded. The final passing run unsets the flag and skips the live provider tests.
 
-The test workflow runs only on this experiment branch and on pull requests targeting `main`. It installs no new package and uses no secrets.
+## How to run
 
-## What is not yet proven
+The offline contract suite is in `tests/test_oss_integrations_lab.py` and workflow `.github/workflows/oss-integration-lab.yml`.
 
-- No live Crawl4AI container was deployed or called.
-- No Activepieces instance or flow was created.
-- No Twenty CRM instance was deployed or written to.
-- No OpenProspector providers or Clawnify agent were called.
-- No performance, data-quality or commercial uplift is claimed.
+The isolated runtime suite is in `experiments/oss_integrations/runtime_smoke.py` and workflow `.github/workflows/oss-integration-runtime.yml`. It pins upstream versions, uses disposable services, and cleans up after each run.
 
-A separate approval and isolated test environment are required before any live integration.
+## Next gates
+
+1. Add a narrow Leadscanner adapter for Crawl4AI, without changing the existing suppression or verification order.
+2. Create and test one temporary Activepieces webhook flow if Community UI setup is acceptable; do not bypass its API-key/licensing boundary.
+3. Create a temporary Twenty API key and test one synthetic CRM record only after explicitly enabling that isolated write.
+4. Run the complete chain on the experiment branch; keep `main` untouched until separately reviewed.
