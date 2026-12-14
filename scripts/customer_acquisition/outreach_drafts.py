@@ -54,8 +54,9 @@ def build_gmail_draft(lead: dict, opportunity: dict, permission: dict,
         raise ValueError("DRAFT_RECIPIENT_INVALID")
     sender_name = _clean(sender.get("name"), 80)
     from_email = str(sender.get("email") or "").strip()
-    if not valid_general_email(from_email) or sender.get("verified_alias") is not True:
-        raise PermissionError("SENDER_ALIAS_NOT_VERIFIED")
+    if (not valid_general_email(from_email) or sender.get("verified_alias") is not True
+            or sender.get("is_primary") is not True):
+        raise PermissionError("PRIMARY_GMAIL_SENDER_NOT_VERIFIED")
 
     service = str(opportunity.get("service") or "").upper()
     if service not in SERVICE_LABELS:
