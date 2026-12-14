@@ -2,7 +2,9 @@ import unittest
 from datetime import datetime, timezone
 from unittest.mock import patch
 
-from customer_acquisition.pipeline import make_lead_id, prepare_pipeline_records, validate_opportunity_review
+from customer_acquisition.pipeline import (
+    make_lead_id, prepare_pipeline_records, to_contact_lead, validate_opportunity_review,
+)
 from customer_acquisition.sheets_schema import PIPELINE_HEADERS
 from customer_acquisition.state_machine import transition
 from approved_handoff import COLS as APPROVED_COLUMNS
@@ -46,6 +48,7 @@ class AcquisitionPipelineTests(unittest.TestCase):
             self.assertEqual(rows[0]["pipeline_status"], "OPPORTUNITY_REVIEW_REQUIRED")
             self.assertEqual(rows[0]["contact_status"], "NOT_REVIEWED")
             self.assertEqual(rows[0]["service"], "NONE")
+            self.assertEqual(rows[0]["verification_status"], "verified_website_and_email")
             self.assertEqual(len(prepare_pipeline_records(
                 approved_values=approved, history_values=history, evidence_values=evidence,
                 run_id=run_id, goal=1, suppressions=[], suppression_snapshot_complete=True,
@@ -84,6 +87,23 @@ class AcquisitionPipelineTests(unittest.TestCase):
                 suppression_snapshot_complete=True, now=NOW)
         self.assertEqual(rows[0]["pipeline_status"], "SUPPRESSED")
         self.assertEqual(rows[0]["contact_status"], "SUPPRESSED")
+
+    def test_contact_mapper_carries_current_stage_and_suppression_state(self):
+        record = {
+            "lead_id": "lead-001", "verification_status": "verified_website_and_email",
+            "company": "Voorbeeld Installatie", "website": "https://voorbeeld.nl/",
+            "general_email": "info@voorbeeld.nl", "source_url": "https://voorbeeld.nl/contact/",
+            "permission_id": "perm-001", "pipeline_status": "CONTACT_ELIGIBLE",
+            "contact_status": "CONTACT_ELIGIBLE", "response_status": "NONE",
+        }
+        mapped = to_contact_lead(record)
+        self.assertEqual(mapped["status"], "verified_website_and_email")
+        self.assertEqual(mapped["email"], "info@voorbeeld.nl")
+        self.assertEqual(mapped["permission_id"], "perm-001")
+        self.assertEqual(mapped["pipeline_status"], "CONTACT_ELIGIBLE")
+        self.assertEqual(mapped["suppression_status"], "")
+        record["pipeline_status"] = "DRAFT_CREATED"
+        self.assertEqual(to_contact_lead(record)["suppression_status"], "DO_NOT_CONTACT")
 
     def test_opportunity_requires_manual_confirmation_and_same_site_evidence(self):
         lead = {"lead_id": "lead-001", "website": "https://voorbeeld.nl/"}
