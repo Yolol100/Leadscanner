@@ -22,7 +22,7 @@ from new_leads import NATIONAL_HUBS, NATIONAL_NAMES, safe_hint
 from overture_discovery import discover
 from registry_readonly import load_discovery_suppressions
 from scheduled_region_rotation import scheduled_regions
-from target_scope import is_foreign_country_hint, validate_requested_keywords
+from target_scope import DEFAULT_LEAD_KEYWORDS, is_foreign_country_hint, validate_requested_keywords
 from verify_official_lead import category, verify_official_site, official_postcode_matches_hint
 
 MAX_PER_REGION = 700
@@ -394,7 +394,7 @@ def _verify_with_one_pass_evidence(row, *, diagnostic=None, mail_domain_check=No
 def _single(*, hint_pool=None, remaining_count=None, scan_memo=None):
     try:
         region = os.getenv("REGION", "Nederland").strip() or "Nederland"
-        words = [x.strip() for x in re.split(r"[,;]", os.getenv("KEYWORDS", "vakbedrijven"))
+        words = [x.strip() for x in re.split(r"[,;]", os.getenv("KEYWORDS", ",".join(DEFAULT_LEAD_KEYWORDS)))
                  if x.strip()]
         radius = float(os.getenv("RADIUS", "25"))
         campaign_goal = None
