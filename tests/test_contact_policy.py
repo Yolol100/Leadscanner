@@ -8,6 +8,7 @@ NOW = datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc)
 
 def lead(**changes):
     row = {
+        "lead_id": "lead-001",
         "status": "verified_website_and_email",
         "company": "Voorbeeld Installatie",
         "website": "https://voorbeeld.nl/",
@@ -21,6 +22,7 @@ def lead(**changes):
 def permission(**changes):
     row = {
         "permission_id": "perm-001",
+        "lead_id": "lead-001",
         "channel": "EMAIL",
         "route": "EXPLICIT_CONSENT",
         "purpose": "DIRECT_MARKETING_WEBACTUEEL",
@@ -107,6 +109,9 @@ class ContactPolicyTests(unittest.TestCase):
     def test_only_verified_general_inbox_and_same_site_proof_are_accepted(self):
         self.assertFalse(evaluate_contact_rights(lead(email="owner@voorbeeld.nl"), permission(), now=NOW)["eligible"])
         self.assertFalse(evaluate_contact_rights(lead(email_source_url="https://directory.example/contact"), permission(), now=NOW)["eligible"])
+
+    def test_permission_for_different_lead_is_rejected(self):
+        self.assertFalse(evaluate_contact_rights(lead(), permission(lead_id="lead-002"), now=NOW)["eligible"])
 
 
 if __name__ == "__main__":
