@@ -100,6 +100,12 @@ class ContactPolicyTests(unittest.TestCase):
         p["lia_ref"] = "lia-001"
         self.assertTrue(evaluate_contact_rights(lead(), p, now=NOW)["eligible"])
 
+    def test_privacy_notice_exception_requires_its_own_reference(self):
+        p = permission(privacy_notice_status="EXCEPTION_APPROVED")
+        self.assertFalse(evaluate_contact_rights(lead(), p, now=NOW)["eligible"])
+        p["privacy_exception_ref"] = "exception-001"
+        self.assertTrue(evaluate_contact_rights(lead(), p, now=NOW)["eligible"])
+
     def test_permission_expiry_and_future_consent_block(self):
         p = permission(valid_until="2026-12-14T00:00:00+00:00")
         self.assertFalse(evaluate_contact_rights(lead(), p, now=NOW)["eligible"])
