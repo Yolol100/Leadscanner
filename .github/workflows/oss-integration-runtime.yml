@@ -439,6 +439,8 @@ jobs:
           cat > docker-compose.override.yml <<'YAML'
           services:
             server:
+              environment:
+                AUTH_COOKIE_ALLOWED_ORIGINS: ${AUTH_COOKIE_ALLOWED_ORIGINS}
               networks:
                 - host-access
                 - default
