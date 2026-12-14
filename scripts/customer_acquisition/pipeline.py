@@ -178,6 +178,18 @@ def to_contact_lead(record: dict) -> dict:
     """Map a private pipeline row to the exact contact-gate input shape."""
     if not isinstance(record, dict):
         raise ValueError("PIPELINE_RECORD_INVALID")
+    pipeline_status = str(record.get("pipeline_status") or "").upper()
+    contact_status = str(record.get("contact_status") or "").upper()
+    response_status = str(record.get("response_status") or "").upper()
+    suppression = ""
+    if pipeline_status == "SUPPRESSED" or contact_status in {"SUPPRESSED", "WITHDRAWN"}:
+        suppression = "SUPPRESSED"
+    elif pipeline_status == "OPTED_OUT" or response_status == "OPTED_OUT":
+        suppression = "OPT_OUT"
+    elif pipeline_status == "BOUNCED" or response_status == "BOUNCED":
+        suppression = "BOUNCE"
+    elif pipeline_status in {"DRAFT_READY", "DRAFT_CREATED", "SENT", "REPLIED", "WON", "LOST", "HOLD"}:
+        suppression = "DO_NOT_CONTACT"
     return {
         "lead_id": str(record.get("lead_id") or ""),
         "status": str(record.get("verification_status") or ""),
@@ -185,7 +197,11 @@ def to_contact_lead(record: dict) -> dict:
         "website": str(record.get("website") or ""),
         "email": str(record.get("general_email") or ""),
         "email_source_url": str(record.get("source_url") or ""),
-        "suppression_status": "SUPPRESSED" if record.get("pipeline_status") == "SUPPRESSED" else "",
+        "permission_id": str(record.get("permission_id") or ""),
+        "pipeline_status": pipeline_status,
+        "contact_status": contact_status,
+        "response_status": response_status,
+        "suppression_status": suppression,
     }
 
 
