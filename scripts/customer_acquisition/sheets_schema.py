@@ -5,7 +5,7 @@ PIPELINE_HEADERS = (
     "source_url", "evidence_record_key", "evidence_sha256", "verified_at",
     "pipeline_status", "opportunity_status", "service", "opportunity_id",
     "permission_id", "contact_status", "next_action", "created_at", "updated_at",
-    "last_contact_at", "response_status", "outcome", "owner_notes",
+    "last_contact_at", "response_status", "outcome", "owner_notes", "verification_status",
 )
 
 OPPORTUNITY_REVIEW_HEADERS = (
