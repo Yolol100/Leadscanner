@@ -88,7 +88,11 @@ def request_json(method, url, *, payload=None, headers=None, timeout=30, allow_e
             return exc.code, result
         raise RuntimeError(f"http_{exc.code}:{method}:{urlsplit(url).path}") from None
     except Exception as exc:
-        raise RuntimeError(f"request_failed:{method}:{urlsplit(url).path}:{type(exc).__name__}") from None
+        reason = getattr(exc, "reason", None)
+        detail = type(reason).__name__ if reason is not None else type(exc).__name__
+        if getattr(reason, "errno", None) is not None:
+            detail += f":errno={reason.errno}"
+        raise RuntimeError(f"request_failed:{method}:{urlsplit(url).path}:{detail}") from None
 
 
 def require_2xx(status, action):

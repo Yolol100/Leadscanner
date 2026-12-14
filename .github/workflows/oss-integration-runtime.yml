@@ -337,12 +337,20 @@ jobs:
           sed -i "s|8080:80|127.0.0.1:8080:80|" docker-compose.yml
           cat > docker-compose.override.yml <<'YAML'
           services:
+            app:
+              networks:
+                - activepieces
+                - host-access
             worker:
               environment:
                 AP_FRONTEND_URL: http://app
           networks:
             activepieces:
               internal: true
+            host-access:
+              driver: bridge
+              driver_opts:
+                com.docker.network.bridge.enable_ip_masquerade: "false"
           YAML
       - name: Start isolated Activepieces Community stack
         run: |
@@ -371,6 +379,12 @@ jobs:
           docker compose -p oss-activepieces-integrated logs app | grep -q "Worker connected"
           docker compose -p oss-activepieces-integrated logs worker | grep -q "Polling worker started"
           echo "Activepieces Community app and worker ready"
+      - name: Verify Activepieces host API route
+        run: |
+          cd "$RUNNER_TEMP/activepieces-integrated"
+          docker compose -p oss-activepieces-integrated port app 80
+          curl --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:8080/api/v1/health >/dev/null
+          echo "Activepieces host API route reachable"
       - name: Fetch pinned Twenty self-hosted release
         run: git clone --depth 1 --branch twenty/v2.70.0 https://github.com/twentyhq/twenty.git "$RUNNER_TEMP/twenty-integrated"
       - name: Configure isolated Twenty stack without email
@@ -396,12 +410,19 @@ jobs:
           cat > docker-compose.override.yml <<'YAML'
           services:
             server:
+              networks:
+                - default
+                - host-access
               environment:
                 IS_EMAIL_VERIFICATION_REQUIRED: "false"
                 IS_WORKSPACE_CREATION_CAPTCHA_ENABLED: "false"
           networks:
             default:
               internal: true
+            host-access:
+              driver: bridge
+              driver_opts:
+                com.docker.network.bridge.enable_ip_masquerade: "false"
           YAML
       - name: Start isolated Twenty stack
         run: |
@@ -428,6 +449,10 @@ jobs:
             }
           done
           echo "Twenty server and worker ready"
+      - name: Verify Twenty host API route
+        run: |
+          curl --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:3000/healthz >/dev/null
+          echo "Twenty host API route reachable"
       - name: Execute and verify the complete four-service chain
         env:
           OSS_INTEGRATION_ALLOW_WRITES: "1"
