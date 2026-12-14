@@ -50,7 +50,8 @@ def opportunity(**changes):
 
 class OutreachDraftTests(unittest.TestCase):
     def sender(self, **changes):
-        row = {"name": "Andrew", "email": "andrew@webactueel.nl", "verified_alias": True}
+        row = {"name": "Andrew", "email": "andrew@webactueel.nl",
+               "verified_alias": True, "is_primary": True}
         row.update(changes)
         return row
 
@@ -76,6 +77,10 @@ class OutreachDraftTests(unittest.TestCase):
     def test_no_draft_from_unverified_sender_alias(self):
         with self.assertRaises(PermissionError):
             build_gmail_draft(lead(), opportunity(), permission(), self.sender(verified_alias=False), now=NOW)
+
+    def test_no_draft_from_non_primary_alias(self):
+        with self.assertRaises(PermissionError):
+            build_gmail_draft(lead(), opportunity(), permission(), self.sender(is_primary=False), now=NOW)
 
     def test_no_draft_from_cross_domain_or_unhashed_evidence(self):
         with self.assertRaises(ValueError):
