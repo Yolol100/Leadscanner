@@ -255,5 +255,26 @@ class IntegratedRuntimeGuardTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "synthetic_domain_required"):
             validate_synthetic_lead(lead)
 
+
+    def test_activepieces_webhook_piece_version_requires_the_local_dev_piece(self):
+        from experiments.oss_integrations.integrated_runtime import resolve_activepieces_webhook_piece_version
+
+        self.assertEqual(
+            resolve_activepieces_webhook_piece_version([
+                {"name": "@activepieces/piece-webhook", "version": "0.2.1"}
+            ]),
+            "~0.2.1",
+        )
+        with self.assertRaisesRegex(RuntimeError, "activepieces_webhook_piece_unavailable"):
+            resolve_activepieces_webhook_piece_version([])
+
+    def test_activepieces_webhook_uses_synchronous_response_route(self):
+        from experiments.oss_integrations.integrated_runtime import activepieces_sync_webhook_url
+
+        self.assertEqual(
+            activepieces_sync_webhook_url("http://127.0.0.1:8080/api/v1", "flow-123"),
+            "http://127.0.0.1:8080/api/v1/webhooks/flow-123/sync",
+        )
+
 if __name__ == "__main__":
     unittest.main()

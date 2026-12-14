@@ -203,34 +203,32 @@ def activepieces_sign_up(base, run_id):
     require_2xx(status, "activepieces_signup")
     token = session.get("token")
     project_id = session.get("projectId")
-    if not token:
+    if not token or not project_id:
         raise RuntimeError("activepieces_session_incomplete")
-    if not project_id:
-        status, platform = request_json(
-            "POST", base + "/platforms",
-            payload={"name": "Leadscanner OSS temporary platform"},
-            headers={"Authorization": "Bearer " + token},
-            timeout=30,
-        )
-        require_2xx(status, "activepieces_platform_create")
-        token = platform.get("token") or token
-        project_id = platform.get("projectId")
-    if not project_id:
-        raise RuntimeError("activepieces_project_missing")
     return {"token": token, "project_id": project_id}
+
+
+def resolve_activepieces_webhook_piece_version(pieces):
+    if not isinstance(pieces, list):
+        raise RuntimeError("activepieces_piece_catalog_invalid")
+    webhook = next((
+        piece for piece in pieces
+        if isinstance(piece, dict) and piece.get("name") == "@activepieces/piece-webhook"
+    ), None)
+    if not webhook or not webhook.get("version"):
+        raise RuntimeError("activepieces_webhook_piece_unavailable")
+    return "~" + str(webhook["version"])
+
+
+def activepieces_sync_webhook_url(base, flow_id):
+    return base + "/webhooks/" + flow_id + "/sync"
 
 
 def create_activepieces_flow(base, auth):
     headers = {"Authorization": "Bearer " + auth["token"]}
     status, pieces = request_json("GET", base + "/pieces", headers=headers)
     require_2xx(status, "activepieces_piece_registry")
-    webhook = next((
-        p for p in pieces
-        if isinstance(p, dict) and p.get("name") == "@activepieces/piece-webhook"
-    ), None)
-    if not webhook or not webhook.get("version"):
-        raise RuntimeError("activepieces_webhook_piece_unavailable")
-    piece_version = "~" + str(webhook["version"])
+    piece_version = resolve_activepieces_webhook_piece_version(pieces)
 
     status, flow = request_json(
         "POST", base + "/flows",
@@ -342,7 +340,7 @@ def configure_activepieces_flow(base, auth, flow_id, piece_version):
 
 def trigger_activepieces(base, flow_id, lead, crawl):
     status, result = request_json(
-        "POST", base + "/webhooks/" + flow_id,
+        "POST", activepieces_sync_webhook_url(base, flow_id),
         payload={
             "lead": lead, "evidence": crawl["evidence"],
             "evidence_sha256": crawl["evidence_sha256"],
@@ -454,41 +452,6 @@ def twenty_create_api_key(base, user):
     if not generated or not generated.get("token"):
         raise RuntimeError("twenty_api_key_token_missing")
     return {"id": created["id"], "token": generated["token"]}
-
-
-def company_rows(response):
-    data = response.get("data")
-    if isinstance(data, list):
-        return data
-    if isinstance(data, dict):
-        return data.get("companies", [])
-    return []
-
-
-def twenty_clear_prefilled_companies(base, api_key):
-    headers = {"Authorization": "Bearer " + api_key}
-    status, response = request_json("GET", base + "/rest/companies?limit=200", headers=headers)
-    require_2xx(status, "twenty_company_inventory")
-    companies = company_rows(response)
-    if len(companies) > 50:
-        raise RuntimeError("twenty_prefill_company_count_unexpected")
-    removed = 0
-    for row in companies:
-        company_id = row.get("id")
-        if not company_id:
-            raise RuntimeError("twenty_prefill_company_id_missing")
-        status, _ = request_json(
-            "DELETE", base + "/rest/companies/" + company_id,
-            headers=headers, allow_error=True,
-        )
-        if status not in {200, 202, 204, 404}:
-            raise RuntimeError(f"twenty_prefill_cleanup_http_{status}")
-        removed += 1
-    status, remaining = request_json("GET", base + "/rest/companies?limit=200", headers=headers)
-    require_2xx(status, "twenty_company_inventory_readback")
-    if company_rows(remaining):
-        raise RuntimeError("twenty_prefill_companies_remain")
-    return removed
 
 
 def twenty_create_company(base, api_key, company_name):
@@ -625,8 +588,6 @@ def main():
         twenty_user = twenty_login(twenty)
         print("STAGE=twenty_api_key_create", file=sys.stderr, flush=True)
         twenty_key = twenty_create_api_key(twenty, twenty_user)
-        print("STAGE=twenty_prefill_cleanup", file=sys.stderr, flush=True)
-        prefilled_removed = twenty_clear_prefilled_companies(twenty, twenty_key["token"])
         print("STAGE=twenty_company_create_readback", file=sys.stderr, flush=True)
         company_id = twenty_create_company(twenty, twenty_key["token"], processed["company"])
         twenty_verify_company(twenty, twenty_key["token"], company_id, processed["company"])
@@ -639,7 +600,6 @@ def main():
             "activepieces": "temporary_flow_created_enabled_triggered_and_verified",
             "activepieces_flow_id": flow_id,
             "twenty": "temporary_workspace_company_created_and_read_back",
-            "twenty_prefilled_demo_companies_removed": prefilled_removed,
             "twenty_company_id": company_id,
             "synthetic_domain": FIXTURE_DOMAIN,
             "real_provider_calls": 0,
