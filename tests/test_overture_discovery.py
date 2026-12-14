@@ -40,6 +40,27 @@ class FakePDOK:
 
 
 class OvertureDiscoveryTests(unittest.TestCase):
+    def test_precise_garage_terms_do_not_match_a_restaurant_named_garage(self):
+        from overture_discovery import _matches_keywords
+        keywords = ["autogarage", "motorreparatie", "garagedeuren"]
+        restaurant = {
+            "names": {"primary": "Huiskamerrestaurant De Garage"},
+            "basic_category": "restaurant",
+        }
+        self.assertFalse(_matches_keywords(restaurant, keywords))
+        self.assertTrue(_matches_keywords({
+            "names": {"primary": "Autobedrijf De Vries"},
+            "basic_category": "auto_repair",
+        }, ["autogarage"]))
+        self.assertTrue(_matches_keywords({
+            "names": {"primary": "Motorservice De Vries"},
+            "basic_category": "motorcycle_repair",
+        }, ["motorreparatie"]))
+        self.assertTrue(_matches_keywords({
+            "names": {"primary": "W&W Garagedeuren"},
+            "basic_category": "garage_door_service",
+        }, ["garagedeuren"]))
+
     def feature(self, *, fid, name, category, website=None, confidence=0.8, status="open"):
         props = {
             "names": {"primary": name},

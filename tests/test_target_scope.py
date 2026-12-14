@@ -12,11 +12,14 @@ from target_scope import (
 
 
 class TargetScopeTests(unittest.TestCase):
-    def test_default_lead_keywords_are_the_three_initial_webactueel_sectors(self):
-        self.assertEqual(DEFAULT_LEAD_KEYWORDS,
-                         ("installatiebedrijf", "bouwbedrijf", "garage"))
+    def test_default_lead_keywords_are_precise_terms_for_three_webactueel_groups(self):
+        self.assertEqual(DEFAULT_LEAD_KEYWORDS, (
+            "installatiebedrijf", "bouwbedrijf", "autogarage",
+            "motorreparatie", "garagedeuren",
+        ))
         self.assertEqual(validate_requested_keywords(list(DEFAULT_LEAD_KEYWORDS)),
                          list(DEFAULT_LEAD_KEYWORDS))
+        self.assertNotIn("garage", DEFAULT_LEAD_KEYWORDS)
 
     def test_broad_local_trade_profile_accepts_representative_normal_businesses(self):
         allowed = [

@@ -1,7 +1,7 @@
 # Zoek- en controlecontract
 
 ## Kern
-1. Standaardzoekopdracht: Nederlandse installatiebedrijven, bouwbedrijven en garages via bestaande PDOK/Overture. Andere toegestane branches alleen bij een expliciet afgebakende opdracht. Filter ongeschikte of ontbrekende naam, site, branche/regio vóór HTTP. Eén workerpool, korte batches, domeindeduplicatie in geheugen; stop bij het doel.
+1. Standaardzoekopdracht: Nederlandse installatiebedrijven, bouwbedrijven, autogarages en motorreparatiebedrijven via bestaande PDOK/Overture; garage-deurinstallateurs vallen onder installatie. Andere toegestane branches alleen bij een expliciet afgebakende opdracht. Filter ongeschikte of ontbrekende naam, site, branche/regio vóór HTTP. De standaardroute vereist een exacte primaire broncategorie uit de gevraagde sectoren; dit geldt ook voor onbewezen websitehints. Eén workerpool, korte batches, domeindeduplicatie in geheugen; stop bij het doel.
 2. Vóór elk bezoek volledige historische HMAC/V2, DedupeRegistry, LeadHistory, Approved, bounces, opt-outs, DraftQueue read-only. Onvolledig = blocked; naam/domein/e-mail/ID-match = overslaan.
 3. Alleen officiële bereikbare bedrijfswebsite bewijst identiteit, actieve lokale activiteit, regio en exact gepubliceerd algemeen zakelijk e-mailadres. Geen gegokt/persoonlijk/directory-adres. Tijdelijke fout is geen sluitingsbewijs; respecteer robots/403/CAPTCHA.
 4. Candidates = hints. Alleen nieuwe bewezen leads atomair privé in Approved, WebsiteEvidence, LeadHistory; overeenkomende readback per batch. Tel uitsluitend verified_with_detail/verified_activity_only; exact doel + readback = complete, anders partial/blocked.

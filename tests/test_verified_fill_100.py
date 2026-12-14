@@ -370,6 +370,28 @@ class RunMemoTests(unittest.TestCase):
 
 
 class RefillTests(unittest.TestCase):
+    def test_default_scope_rejects_unrelated_primary_categories_before_requests(self):
+        from target_scope import DEFAULT_LEAD_KEYWORDS
+        bad = dict(hint(1), name_hint="Fictief Autogarage Restaurant",
+                   category_hint="restaurant")
+        good = dict(hint(2), name_hint="Fictief Autoservice",
+                    category_hint="vehicle_repair")
+        no_site_bad = dict(bad, website_hint=None)
+        no_site_good = dict(good, website_hint=None)
+        pool = Mock()
+        pool.needs_more = True
+        verifier = Mock(return_value=None)
+        result = fill_verified("Delft", list(DEFAULT_LEAD_KEYWORDS), 1,
+            target=2, verifier=verifier, load_registry=lambda: [],
+            discoverer=lambda **_: {"candidates": [bad, good],
+                "website_not_listed": [no_site_bad, no_site_good],
+                "website_reference_status": "COMPLETE"}, hint_pool=pool)
+        verifier.assert_called_once_with(good)
+        pool.capture.assert_called_once_with([no_site_good], [])
+        self.assertEqual(result["counts"]["prefilter_out_of_scope"], 1)
+        self.assertEqual(result["counts"]["sites_checked"], 1)
+        self.assertEqual(result["counts"]["approved"], 0)
+
     def test_continues_searching_until_exactly_100_not_100_hints(self):
         calls = []
         def discoverer(**kwargs):
