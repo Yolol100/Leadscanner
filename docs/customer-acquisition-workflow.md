@@ -47,9 +47,9 @@ Het nieuwe Google Sheets-bestand Webactueel Acquisitie - PRIVE bevat zes private
 
 ## Primaire juridische bronnen
 
-- Telecommunicatiewet artikel 11.7, geldend vanaf 1 juli 2026: https://wetten-overheid.nl/wet/BWBR0009950/artikel/11.7
+- Telecommunicatiewet artikel 11.7: https://wetten.overheid.nl/BWBR0009950/2026-12-15#Hoofdstuk11_Artikel11.7
 - KVK, direct marketing en regelgeving: https://www.kvk.nl/over-kvk/direct-marketing-en-regelgeving/
-- Autoriteit Persoonsgegevens, direct marketing: https://autoriteitpersoonsgegevens.nl/themas/internet-telefoon-tv-en-post/direct-marketing
+- Autoriteit Persoonsgegevens, direct marketing: https://autoriteitpersoonsgegevens.nl/nl/onderwerpen/internet-telefoon-tv-en-post/direct-marketing
 - Autoriteit Persoonsgegevens, grondslagen: https://autoriteitpersoonsgegevens.nl/nl/onderwerpen/avg-voor-het-mkb/stap-2-bepaal-u-deze-gegevens-mag-gebruiken
 
 Deze bronnen zijn beleidsinputs; dit document is geen juridisch advies. De contactgate kiest bewust voor een conservatieve vrijgave en behandelt twijfel als blokkade.
