@@ -276,5 +276,33 @@ class IntegratedRuntimeGuardTests(unittest.TestCase):
             "http://127.0.0.1:8080/api/v1/webhooks/flow-123/sync",
         )
 
+    def test_activepieces_run_diagnostics_uses_project_scoped_flow_run_readback(self):
+        from experiments.oss_integrations.integrated_runtime import activepieces_run_diagnostics
+
+        calls = []
+        def fake_request(method, url, **kwargs):
+            calls.append((method, url, kwargs))
+            if "/flow-runs?" in url:
+                return 200, {"data": [{"id": "run-123", "status": "FAILED", "failedStep": {"name": "step_1"}}]}
+            return 200, {"id": "run-123", "status": "FAILED", "internalError": {"message": "synthetic test"}}
+
+        import experiments.oss_integrations.integrated_runtime as runtime
+        original = runtime.request_json
+        try:
+            runtime.request_json = fake_request
+            result = activepieces_run_diagnostics(
+                "http://127.0.0.1:8080/api/v1",
+                "flow-123",
+                {"token": "test-token", "project_id": "project-123"},
+            )
+        finally:
+            runtime.request_json = original
+
+        self.assertEqual(result["latest_run"]["status"], "FAILED")
+        self.assertEqual(result["run_detail"]["internalError"]["message"], "synthetic test")
+        self.assertIn("projectId=project-123", calls[0][1])
+        self.assertIn("flowId=flow-123", calls[0][1])
+
+
 if __name__ == "__main__":
     unittest.main()

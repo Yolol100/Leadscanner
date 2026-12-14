@@ -486,6 +486,13 @@ jobs:
           ACTIVEPIECES_API_URL: http://127.0.0.1:8080/api/v1
           TWENTY_BASE_URL: http://127.0.0.1:3000
         run: python3 experiments/oss_integrations/integrated_runtime.py
+      - name: Capture Activepieces execution logs on failure
+        if: failure()
+        run: |
+          if [ -d "$RUNNER_TEMP/activepieces-integrated" ]; then
+            cd "$RUNNER_TEMP/activepieces-integrated"
+            docker compose -p oss-activepieces-integrated logs --no-color --tail=250 app worker 2>&1 | grep -Ei 'error|exception|failed|traceback|webhook|engine|worker' | tail -n 120 || true
+          fi
       - name: Remove every temporary integration resource
         if: always()
         run: |
@@ -503,5 +510,5 @@ jobs:
           fi
           pkill -f '[w]rangler dev --port 8789' >/dev/null 2>&1 || true
           pkill -f '[v]ite' >/dev/null 2>&1 || true
-          rm -rf "$RUNNER_TEMP/openprospector" "$RUNNER_TEMP/activepieces-integrated" "$RUNNER_TEMP/twenty-integrated"
+          sudo rm -rf "$RUNNER_TEMP/openprospector" "$RUNNER_TEMP/activepieces-integrated" "$RUNNER_TEMP/twenty-integrated"
           echo "Temporary service containers, databases, users, flow and CRM record removed"

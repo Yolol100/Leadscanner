@@ -338,7 +338,45 @@ def configure_activepieces_flow(base, auth, flow_id, piece_version):
     raise RuntimeError("activepieces_flow_not_enabled")
 
 
-def trigger_activepieces(base, flow_id, lead, crawl):
+def activepieces_run_diagnostics(base, flow_id, auth):
+    headers = {"Authorization": "Bearer " + auth["token"]}
+    query = urlencode({
+        "projectId": auth["project_id"],
+        "flowId": flow_id,
+        "limit": 5,
+    })
+    status, page = request_json(
+        "GET", base + "/flow-runs?" + query,
+        headers=headers, allow_error=True,
+    )
+    details = {"run_list_http_status": status}
+    runs = page.get("data", []) if isinstance(page, dict) else []
+    if not runs:
+        return details
+
+    latest = runs[0]
+    details["latest_run"] = {
+        key: latest.get(key)
+        for key in ("id", "status", "failedStep", "logsFileId", "created", "finishTime")
+        if key in latest
+    }
+    run_id = latest.get("id")
+    if run_id:
+        run_status, run = request_json(
+            "GET", base + "/flow-runs/" + run_id,
+            headers=headers, allow_error=True,
+        )
+        details["run_detail_http_status"] = run_status
+        if isinstance(run, dict):
+            details["run_detail"] = {
+                key: run.get(key)
+                for key in ("id", "status", "failedStep", "internalError", "logsFileId")
+                if key in run
+            }
+    return details
+
+
+def trigger_activepieces(base, flow_id, lead, crawl, auth):
     status, result = request_json(
         "POST", activepieces_sync_webhook_url(base, flow_id),
         payload={
@@ -346,8 +384,18 @@ def trigger_activepieces(base, flow_id, lead, crawl):
             "evidence_sha256": crawl["evidence_sha256"],
         },
         timeout=120,
+        allow_error=True,
     )
-    require_2xx(status, "activepieces_webhook")
+    if not 200 <= status < 300:
+        diagnostics = activepieces_run_diagnostics(base, flow_id, auth)
+        details = {
+            "http_status": status,
+            "response": result,
+            "execution": diagnostics,
+        }
+        raise RuntimeError(
+            "activepieces_webhook_failed:" + json.dumps(details, sort_keys=True)[:3500]
+        )
     if not isinstance(result, dict) or (
         result.get("company") != lead["company"]
         or result.get("domain") != FIXTURE_DOMAIN
@@ -582,7 +630,7 @@ def main():
         print("STAGE=activepieces_flow_configure_enable", file=sys.stderr, flush=True)
         configure_activepieces_flow(activepieces, ap_auth, flow_id, piece_version)
         print("STAGE=activepieces_webhook_execute", file=sys.stderr, flush=True)
-        processed = trigger_activepieces(activepieces, flow_id, lead, crawl)
+        processed = trigger_activepieces(activepieces, flow_id, lead, crawl, ap_auth)
 
         print("STAGE=twenty_seeded_workspace_login", file=sys.stderr, flush=True)
         twenty_user = twenty_login(twenty)
