@@ -119,7 +119,6 @@ jobs:
               "AP_OPENAI_API_KEY": "",
               "AP_TEMPLATES_SOURCE_URL": "http://127.0.0.1:9/disabled",
               "AP_PIECES_SYNC_MODE": "NONE",
-              "AP_DEV_PIECES": "webhook",
               "AP_WORKER_CONCURRENCY": "1",
           }
           lines = source.splitlines()
@@ -334,6 +333,8 @@ jobs:
               "AP_TOOL_SEARCH_ENABLED": "false",
               "AP_OPENAI_API_KEY": "",
               "AP_TEMPLATES_SOURCE_URL": "http://127.0.0.1:9/disabled",
+              "AP_PIECES_SYNC_MODE": "NONE",
+              "AP_DEV_PIECES": "webhook",
               "AP_WORKER_CONCURRENCY": "1",
           }
           lines = source.splitlines()
@@ -395,6 +396,12 @@ jobs:
             }
           done
           echo "Activepieces Community app and worker containers ready"
+      - name: Verify local webhook piece mount
+        run: |
+          cd "$RUNNER_TEMP/activepieces-integrated"
+          docker compose -p oss-activepieces-integrated exec -T app sh -lc 'test "$AP_DEV_PIECES" = "webhook" && test -f /usr/src/app/packages/pieces/core/webhook/dist/package.json && test -f /usr/src/app/packages/pieces/core/webhook/dist/src/index.js'
+          docker compose -p oss-activepieces-integrated exec -T worker sh -lc 'test "$AP_DEV_PIECES" = "webhook" && test -f /usr/src/app/packages/pieces/core/webhook/dist/package.json && test -f /usr/src/app/packages/pieces/core/webhook/dist/src/index.js'
+          echo "Webhook dev piece is present in app and worker"
       - name: Verify Activepieces host API route
         run: |
           cd "$RUNNER_TEMP/activepieces-integrated"
