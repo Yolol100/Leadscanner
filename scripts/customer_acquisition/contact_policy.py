@@ -22,6 +22,10 @@ BLOCKING_STATES = frozenset({
     "BOUNCE", "BOUNCED", "COMPLAINT", "DO_NOT_CONTACT", "OPT_OUT",
     "OPTED_OUT", "UNSUBSCRIBED", "WITHDRAWN", "OBJECTED", "SUPPRESSED",
 })
+ALREADY_CONTACTED = frozenset({
+    "DRAFT_READY", "DRAFT_CREATED", "SENT", "REPLIED", "WON", "LOST",
+    "OPTED_OUT", "BOUNCED", "SUPPRESSED", "HOLD",
+})
 
 
 def _timestamp(value: object):
@@ -79,6 +83,9 @@ def evaluate_contact_rights(lead: dict, permission: dict, *, now=None) -> dict:
         return _blocked("LEAD_PERMISSION_BINDING_MISMATCH")
     if not permission.get("permission_id"):
         return _blocked("PERMISSION_ID_MISSING")
+    if (lead.get("permission_id") and
+            str(lead.get("permission_id")) != str(permission.get("permission_id"))):
+        return _blocked("PERMISSION_REFERENCE_MISMATCH")
 
     current = now or datetime.now(timezone.utc)
     if not isinstance(current, datetime) or current.tzinfo is None:
@@ -87,6 +94,15 @@ def evaluate_contact_rights(lead: dict, permission: dict, *, now=None) -> dict:
 
     if lead.get("status") != "verified_website_and_email":
         return _blocked("OFFICIAL_EMAIL_NOT_VERIFIED")
+    pipeline_status = str(lead.get("pipeline_status") or "").strip().upper()
+    contact_status = str(lead.get("contact_status") or "").strip().upper()
+    if pipeline_status and pipeline_status != "CONTACT_ELIGIBLE":
+        return _blocked("PIPELINE_STATE_NOT_CONTACT_ELIGIBLE")
+    if contact_status and contact_status != "CONTACT_ELIGIBLE":
+        return _blocked("CONTACT_STATE_NOT_ELIGIBLE")
+    if pipeline_status in ALREADY_CONTACTED:
+        return _blocked("LEAD_ALREADY_IN_OUTREACH_FLOW")
+
     email = str(lead.get("email") or "").strip()
     if not valid_general_email(email) or email.split("@", 1)[0].casefold() not in {"info", "contact"}:
         return _blocked("GENERAL_BUSINESS_INBOX_REQUIRED")
@@ -100,7 +116,8 @@ def evaluate_contact_rights(lead: dict, permission: dict, *, now=None) -> dict:
     suppression = str(lead.get("suppression_status") or "").strip().upper()
     if (suppression in BLOCKING_STATES or _true(lead.get("suppressed"))
             or _true(lead.get("opt_out")) or _true(lead.get("bounced"))
-            or _true(lead.get("complaint"))):
+            or _true(lead.get("complaint"))
+            or str(lead.get("response_status") or "").strip().upper() in {"OPTED_OUT", "BOUNCED"}):
         return _blocked("SUPPRESSED_OR_OBJECTED")
 
     route = str(permission.get("route") or "").strip().upper()
