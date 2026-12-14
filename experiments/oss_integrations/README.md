@@ -47,7 +47,7 @@ OpenProspector's private-destination protections must not be weakened to push da
 - Activepieces and Twenty are only started and checked. No account, flow, webhook, API key, CRM record, email or schedule is created.
 - No access to Leadscanner's private registers; no changes to `main`, production, the existing lead schema or existing workflows.
 - Keep `LIVE_PROVIDER_CHECK` unset. The upstream test suite treats any non-empty value, including `0`, as permission to call live vendor endpoints.
-- Runtime tokens and database passwords are generated temporarily and are not persisted. The Crawl4AI token is masked in Actions logs.
+- Runtime tokens and database passwords are generated temporarily and are not persisted. The final run masks the Crawl4AI token in Actions logs. One early run printed that temporary token; its container was removed immediately afterward, so no service remains that accepts it.
 
 One earlier run accidentally set `LIVE_PROVIDER_CHECK=0`, which enabled upstream vendor probes with invalid fixture keys; two probes timed out. No valid provider credentials were configured. That run is superseded. The final passing run unsets the flag and skips the live provider tests.
 
