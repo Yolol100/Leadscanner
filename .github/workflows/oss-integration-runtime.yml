@@ -35,11 +35,10 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Run upstream OpenProspector tests
         working-directory: ${{ runner.temp }}/openprospector
-        env:
-          LIVE_PROVIDER_CHECK: '0'
         run: |
-          pnpm test
-          pnpm typecheck
+          # This upstream suite treats any non-empty LIVE_PROVIDER_CHECK value as opt-in.
+          env -u LIVE_PROVIDER_CHECK pnpm test
+          env -u LIVE_PROVIDER_CHECK pnpm typecheck
       - name: Start local OpenProspector API
         working-directory: ${{ runner.temp }}/openprospector
         run: |
