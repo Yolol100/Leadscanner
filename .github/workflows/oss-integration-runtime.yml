@@ -149,7 +149,7 @@ jobs:
         run: |
           status=""
           for attempt in $(seq 1 60); do
-            status="$(curl --connect-timeout 2 --max-time 5 -sS -o "$RUNNER_TEMP/activepieces-health.json" -w '%{http_code}' http://127.0.0.1:8080/api/v1/health || true)"
+            status="$(docker compose -p oss-activepieces exec -T app curl --connect-timeout 2 --max-time 5 -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:80/api/v1/health 2>/dev/null || true)"
             if [ "$status" = "200" ]; then break; fi
             sleep 5
           done
@@ -165,7 +165,9 @@ jobs:
               exit 1
             }
           done
-          echo "Activepieces health=200; app, worker, PostgreSQL and Redis running"
+          docker compose -p oss-activepieces logs app | grep -q "Worker connected"
+          docker compose -p oss-activepieces logs worker | grep -q "Polling worker started"
+          echo "Activepieces health=200; app, worker, PostgreSQL and Redis running; worker connected"
       - name: Clean up Activepieces stack
         if: always()
         working-directory: ${{ runner.temp }}/activepieces
@@ -213,7 +215,7 @@ jobs:
         run: |
           status=""
           for attempt in $(seq 1 60); do
-            status="$(curl --connect-timeout 2 --max-time 5 -sS -o "$RUNNER_TEMP/twenty-health.txt" -w '%{http_code}' http://127.0.0.1:3000/healthz || true)"
+            status="$(docker compose -p oss-twenty exec -T server curl --connect-timeout 2 --max-time 5 -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/healthz 2>/dev/null || true)"
             if [ "$status" = "200" ]; then break; fi
             sleep 5
           done
@@ -221,7 +223,7 @@ jobs:
             docker compose -p oss-twenty logs --tail=200
             exit 1
           fi
-          auth_status="$(curl --connect-timeout 2 --max-time 5 -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/rest/companies || true)"
+          auth_status="$(docker compose -p oss-twenty exec -T server curl --connect-timeout 2 --max-time 5 -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/rest/companies 2>/dev/null || true)"
           case "$auth_status" in
             401|403) echo "Twenty health=200; unauthenticated REST request correctly denied ($auth_status)" ;;
             *) echo "Unexpected unauthenticated REST status: $auth_status"; exit 1 ;;
