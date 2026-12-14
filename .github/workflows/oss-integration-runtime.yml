@@ -244,7 +244,13 @@ jobs:
 
 
   integrated-chain:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/experiment/open-source-integrations'
+    # The one-time write approval was consumed on the approved commit below.
+    # Keep the write path pinned to that exact commit and first attempt.
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/experiment/open-source-integrations' &&
+      github.sha == '9d283718f64ce3aa9c77e1dd9590108852d0999c' &&
+      github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     steps:

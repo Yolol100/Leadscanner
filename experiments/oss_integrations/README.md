@@ -1,83 +1,92 @@
 # Open-source integration lab
 
-This experiment lives only on `experiment/open-source-integrations`, based on `main`. It does not change production or the existing Leadscanner data model.
+This experiment lives only on `experiment/open-source-integrations`, based on `main`. It does not change production, the normal Leadscanner workflow, private registers or the existing lead data model.
 
 ## Selected projects
 
 | Project | Pinned source | Intended role | Decision |
 |---|---|---|---|
-| OpenProspector | [MIT source](https://github.com/clawnify/OpenProspector) at `f5998b4` | Lead import and optional enrichment | Reuse as a separate service or borrow safe import/evidence patterns. Sourcing depends on Clawnify; enrichment providers need their own credentials. |
-| Crawl4AI | [Docker release](https://github.com/unclecode/crawl4ai) `0.9.6` | Website crawling and evidence extraction | Best first runtime component. Keep it separate and call it only after Leadscanner's existing suppression and site-eligibility checks. |
-| Activepieces | [Community release](https://github.com/activepieces/activepieces) `0.95.0` | Workflow orchestration and approvals | Can run self-hosted. The documented API-key management is limited to Platform/Enterprise; Community flow setup is through its UI. |
-| Twenty | [Self-hosted release](https://github.com/twentyhq/twenty) `twenty/v2.70.0` | CRM and sales pipeline | Can run self-hosted. API access requires authentication; no account, API key or CRM write was created in this lab. |
+| OpenProspector | [MIT source](https://github.com/clawnify/OpenProspector) at `f5998b4` | Lead import and optional enrichment | Tested as an isolated service. Provider enrichment remains disabled; the lab imports only synthetic `.invalid` data. |
+| Crawl4AI | [Docker release](https://github.com/unclecode/crawl4ai) `0.9.6` | Website crawling and evidence extraction | Tested only against the reserved `https://example.com/` fixture. A real Leadscanner site-eligibility adapter is not connected. |
+| Activepieces | [Community source](https://github.com/activepieces/activepieces) at `a352bbd` | Workflow orchestration | The lab locally builds the pinned webhook and Data Mapper pieces and proves one temporary Community flow. No persistent flow or schedule remains. |
+| Twenty | [Self-hosted release](https://github.com/twentyhq/twenty) `twenty/v2.70.0` | CRM and sales pipeline | One temporary authenticated CRM write/readback was proven in a disposable seeded workspace. No CRM data remains. |
 
 Do not copy all four codebases into Leadscanner. Keep them as optional, isolated services. This avoids replacing the existing lead discovery, historical suppression, verification and private-register logic.
 
-## Runtime proof
+## Completed runtime proof
 
-Final GitHub Actions run: [49293560661](https://github.com/Yolol100/Leadscanner/actions/runs/49293560661).
+- Full four-service runtime: [GitHub Actions run 49350079271](https://github.com/Yolol100/Leadscanner/actions/runs/49350079271), on commit `9d283718f64ce3aa9c77e1dd9590108852d0999c`.
+- Offline contract suite: [GitHub Actions run 49350079425](https://github.com/Yolol100/Leadscanner/actions/runs/49350079425).
 
-| Test | Result |
+| Test | Verified result |
 |---|---|
-| OpenProspector upstream tests and typecheck | Passed: 465 tests; 90 skipped |
-| Crawl4AI container and healthcheck | Passed |
-| Crawl4AI to OpenProspector | Passed: one request to the reserved `https://example.com/` page; 5,143 characters extracted |
-| OpenProspector import and readback | Passed: one synthetic `.invalid` record; zero configured providers |
-| Activepieces Community | Passed: app, worker, PostgreSQL and Redis running; healthcheck passed; worker connected |
-| Twenty | Passed: server, worker, database and Redis running; healthcheck passed; unauthenticated REST request denied with HTTP 403 |
-| Cleanup | Passed: temporary containers and database volumes removed |
+| OpenProspector upstream suite | 465 passed, 90 skipped; typecheck passed. The live-provider tests were skipped. |
+| OpenProspector runtime | One synthetic `.invalid` lead imported and read back; zero configured providers. |
+| Crawl4AI runtime | The reserved `https://example.com/` page was fetched; 5,143 characters extracted. The integrated run recorded SHA-256 `a323684798b8084828da379d4de649a0849d76445641f594ac25cf7e2f15a1b3`. |
+| Activepieces | A temporary Community account and webhook/Data Mapper flow were created, enabled, invoked once and verified through the synchronous webhook response. |
+| Twenty CRM | The disposable Apple development workspace was used. One temporary API key with a 20-minute expiry was created; one synthetic company with domain `fixture.invalid` was created and read back. |
+| Cleanup | The Activepieces flow was deleted; the Twenty company was deleted; the API key was revoked and revocation checked. Temporary accounts, containers, databases and volumes were removed. |
 
-The Crawl4AI-to-OpenProspector test uses a synthetic Leadscanner-shaped fixture. It proves those two services can exchange evidence; it does not yet call the production Leadscanner application.
+The integrated runtime log explicitly reported:
+- `real_provider_calls=0`
+- `outbound_emails=0`
+- `production_access=false`
+- `synthetic_domain=fixture.invalid`
 
+The separate OpenProspector/Crawl4AI smoke job and the integrated four-service job each use their own temporary runner and one fixed fixture crawl. No customer website was requested.
+
+## What this proves — and what it does not
+
+The runtime proves that the four pinned projects can communicate in one disposable test chain:
+
+1. OpenProspector accepts and returns one synthetic lead.
+2. Crawl4AI retrieves the reserved example page and produces evidence text plus a digest.
+3. Activepieces receives the synthetic lead and crawl result, maps the company, domain, evidence digest and character count, and returns the mapped payload.
+4. Twenty accepts a temporary authenticated company write and returns the exact company on readback.
+
+This is a real runtime integration test, not merely an offline contract test. However, it is **not yet an integration into the normal Leadscanner application**:
+
+- OpenProspector enrichment providers were not configured or called.
+- Crawl4AI was not used on a real prospect website and was not connected to Leadscanner's private site-eligibility or historical-suppression registers.
+- The Activepieces flow was temporary and used only a webhook plus Data Mapper; no external action, schedule or email was configured.
+- The Twenty record stored only the synthetic company name and `.invalid` domain. The full crawl text was not persisted in CRM; only its digest and character count passed through the mapper.
+- No real prospect, customer, private register, production endpoint, paid provider or existing Leadscanner workflow was used.
 
 ## Offline four-stage handoff contract
 
-`pipeline.py` composes the four adapter contracts into one synthetic bundle. It does not send requests or write to any service:
+`pipeline.py` separately composes the four adapter contracts into a synthetic bundle. It does not send requests or write to any service:
 
 1. **OpenProspector:** merges fake provider responses into a `.invalid` fixture and records fixture attempts only.
-2. **Crawl4AI:** prepares one bounded HTTPS request only after official-site verification and historical-suppression checks. The synthetic resolver never performs DNS or network I/O.
+2. **Crawl4AI:** prepares one bounded HTTPS request only after official-site verification and historical-suppression checks. The synthetic resolver performs no DNS or network I/O.
 3. **Activepieces:** prepares an idempotent manual-review event; it does not dispatch a flow or create a schedule.
-4. **Twenty:** prepares a minimal CRM payload only after owner approval and an exact SHA-256 readback. Email and phone are deliberately excluded; no CRM write occurs.
+4. **Twenty:** prepares a minimal CRM payload only after owner approval and an exact SHA-256 readback. Email and phone are deliberately excluded; no CRM write occurs in this offline contract.
 
-The returned bundle explicitly reports `network_requests=0`, `provider_calls=0`, `dispatched=false` and `written=false`. This is an end-to-end **contract test**, not proof of a live four-service workflow.
+The returned bundle explicitly reports `network_requests=0`, `provider_calls=0`, `dispatched=false` and `written=false`.
 
-Run it through the existing offline suite:
+Run the offline suite:
 
 ```bash
 PYTHONPATH=scripts python3 -m unittest discover -s tests -p 'test_oss_integrations_lab.py' -v
 ```
 
-## What is not yet integrated
+## Safety and execution controls
 
-- Leadscanner's experimental code does not yet call the external services in a normal lead workflow.
-- No Activepieces flow or webhook has been created.
-- No authenticated Twenty CRM write/readback has been performed.
-- There is no complete four-service chain yet.
-- No real provider enrichment has been tested. This remains intentionally disabled.
-
-OpenProspector's private-destination protections must not be weakened to push data directly to a local webhook. Use a narrow internal bridge or a secured, explicitly allowlisted destination instead.
-
-## Safety and test rules
-
-- All runtime services run on temporary GitHub-hosted runners. Activepieces and Twenty use internal-only container networks.
-- Crawl4AI may fetch only `https://example.com/` in this test. No other external crawl target is allowed.
-- OpenProspector receives only one synthetic `.invalid` record in its disposable local D1 database. No provider keys or Clawnify agent credentials are configured.
-- Activepieces and Twenty are only started and checked. No account, flow, webhook, API key, CRM record, email or schedule is created.
-- No access to Leadscanner's private registers; no changes to `main`, production, the existing lead schema or existing workflows.
+- Lab code stays under `experiments/oss_integrations/`; lab tests stay under `tests/test_oss_integrations_lab.py`.
+- CI is limited to `.github/workflows/oss-integration-lab.yml` and `.github/workflows/oss-integration-runtime.yml`.
+- Runtime services use temporary GitHub-hosted runners. Activepieces and Twenty data networks are internal; host API ports are loopback-only.
+- Crawl4AI is restricted by the test code to the reserved `https://example.com/` fixture. No other crawl target is approved.
+- OpenProspector receives only synthetic `.invalid` data in its temporary local database. No provider keys or Clawnify agent credentials are configured.
 - Keep `LIVE_PROVIDER_CHECK` unset. The upstream test suite treats any non-empty value, including `0`, as permission to call live vendor endpoints.
-- Runtime tokens and database passwords are generated temporarily and are not persisted. The final run masks the Crawl4AI token in Actions logs. One early run printed that temporary token; its container was removed immediately afterward, so no service remains that accepts it.
+- Runtime tokens and database passwords are generated temporarily. The current successful run masked the Crawl4AI token in Actions logs.
+- One earlier, superseded run printed a temporary Crawl4AI token and accidentally set `LIVE_PROVIDER_CHECK=0`; two provider probes timed out with invalid fixture keys. No valid provider credentials were configured, and the temporary service was removed. Do not repeat that configuration.
 
-One earlier run accidentally set `LIVE_PROVIDER_CHECK=0`, which enabled upstream vendor probes with invalid fixture keys; two probes timed out. No valid provider credentials were configured. That run is superseded. The final passing run unsets the flag and skips the live provider tests.
+The one-time write-authorized `integrated-chain` run was consumed by run 49350079271. The workflow is now pinned to that exact approved commit and first attempt. New branch pushes will not recreate the Activepieces flow or Twenty CRM record. The remaining runtime smoke jobs use disposable synthetic fixtures and clean up their temporary services.
 
-## How to run
+## Remaining gates
 
-The offline contract suite is in `tests/test_oss_integrations_lab.py` and workflow `.github/workflows/oss-integration-lab.yml`.
+1. A narrow adapter into the normal Leadscanner application has **not** been built or tested. The current `AGENTS.md` prohibits access to private registers, changes to existing workflows and production/data-model changes. A disposable Leadscanner test copy with synthetic data would need separate approval before that work.
+2. Real website crawling requires a separately reviewed adapter that preserves official-site verification and historical suppression before any request.
+3. Real provider enrichment requires separate approval for the provider, credentials, costs, terms and data handling. It remains disabled.
+4. Any real prospect data, persistent CRM workflow, production activation, PR release or merge requires separate review and explicit approval.
 
-The isolated runtime suite is in `experiments/oss_integrations/runtime_smoke.py` and workflow `.github/workflows/oss-integration-runtime.yml`. It pins upstream versions, uses disposable services, and cleans up after each run.
-
-## Next gates
-
-1. Add a narrow Leadscanner adapter for Crawl4AI, without changing the existing suppression or verification order.
-2. Create and test one temporary Activepieces webhook flow if Community UI setup is acceptable; do not bypass its API-key/licensing boundary.
-3. Create a temporary Twenty API key and test one synthetic CRM record only after explicitly enabling that isolated write.
-4. Run the complete chain on the experiment branch; keep `main` untouched until separately reviewed.
+`main` remains unchanged. This branch is an isolated feasibility proof, not production acceptance.
