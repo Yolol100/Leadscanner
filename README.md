@@ -4,9 +4,9 @@ Vind Nederlandse lokale bedrijven voor Webactueel. De scanner zoekt, controleert
 
 ## Standaardfocus
 
-- Installatiebedrijven
+- Installatiebedrijven, inclusief garage-deurinstallateurs
 - Bouwbedrijven
-- Garages en autoreparatie
+- Autogarages en motorreparatiebedrijven
 
 De eerste verkennende opdracht richt zich op 15 geverifieerde bedrijven in Nederland. Andere toegestane branches zijn alleen voor een expliciet afgebakende zoekopdracht.
 
