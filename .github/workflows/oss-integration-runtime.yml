@@ -356,7 +356,7 @@ jobs:
                 - activepieces
                 - host-access
               volumes:
-                - ./packages/pieces:/usr/src/app/packages/pieces:ro
+                - ./packages/pieces/core/webhook:/usr/src/app/packages/pieces/core/webhook:ro
             worker:
               environment:
                 AP_FRONTEND_URL: http://app
