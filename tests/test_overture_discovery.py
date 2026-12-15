@@ -87,6 +87,96 @@ class OvertureDiscoveryTests(unittest.TestCase):
         tmp.close()
         return Path(tmp.name)
 
+    def test_default_verified_scope_preserves_eligible_rows_beyond_source_window(self):
+        from target_scope import DEFAULT_LEAD_KEYWORDS
+        from overture_discovery import discover
+        from verified_fill import fill_verified
+        from test_verified_fill_100 import approved
+
+        def row(fid, category, confidence):
+            return self.feature(fid=fid, name="Fictief Autogarage " + fid,
+                                category=category, confidence=confidence,
+                                website="https://fictief-" + fid + ".nl/")
+
+        # The same ordered source data, same 700 limit, same strict scope.
+        # Irrelevant name matches cannot crowd eligible rows out of the window.
+        items = [row("keep", "auto_repair", 1.0)]
+        items.extend(row("noise-" + str(i), "restaurant", 0.95)
+                     for i in range(700))
+        items.extend([row("recover", "general_contractor", 0.8),
+                      row("garage", "garage_door_service", 0.7),
+                      row("duplicate", "restaurant", 0.99),
+                      row("duplicate", "auto_repair", 0.6)])
+        conflict = row("conflict", "auto_repair", 0.98)
+        conflict["properties"]["taxonomy"] = {"primary": "restaurant"}
+        items.append(conflict)
+        keywords = list(DEFAULT_LEAD_KEYWORDS)
+        path = self.write_geojsonseq(items)
+        try:
+            baseline = read_candidates(path, keywords=keywords,
+                                       max_results=700, require_website=True)
+            improved = read_candidates(path, keywords=keywords,
+                                       max_results=700, require_website=True,
+                                       strict_default_scope=True)
+            self.assertEqual(len(baseline), 700)
+            self.assertEqual([r["overture_id"] for r in improved],
+                             ["keep", "recover", "garage"])
+            self.assertEqual(improved[0], baseline[0])
+            self.assertNotIn("recover", {r["overture_id"] for r in baseline})
+            self.assertNotIn("garage", {r["overture_id"] for r in baseline})
+
+            # Exercise the existing owner verifier's real discovery entrypoint.
+            # No network, credentials, or registry writes.
+            def fake_download(bbox, output_path):
+                output_path.write_bytes(path.read_bytes())
+
+            verifier = Mock(side_effect=approved)
+            with patch("overture_discovery.resolve_region_center",
+                       return_value={"lon": 4.5, "lat": 52.0}), \
+                 patch("overture_discovery.download_overture_places",
+                       side_effect=fake_download) as download:
+                result = fill_verified("Delft", keywords, 8, target=3,
+                                       discoverer=discover, verifier=verifier,
+                                       load_registry=lambda: [])
+            download.assert_called_once()
+            self.assertEqual(result["counts"]["sites_checked"], 3)
+            self.assertEqual(result["counts"]["approved"], 3)
+            self.assertEqual({call.args[0]["overture_id"]
+                              for call in verifier.call_args_list},
+                             {"keep", "recover", "garage"})
+        finally:
+            path.unlink(missing_ok=True)
+
+    def test_strict_scope_does_not_change_reference_conflict_checks(self):
+        from target_scope import DEFAULT_LEAD_KEYWORDS
+
+        # An out-of-scope listed feature with the same ID still blocks the
+        # no-website hint. All references are observed before selection.
+        items = [
+            self.feature(fid="shared", name="Fictief Autogarage",
+                         category="auto_repair", confidence=0.99),
+            self.feature(fid="shared", name="Fictief Restaurant",
+                         category="restaurant", website="https://listed.example/"),
+            self.feature(fid="noise", name="Fictief Autogarage Restaurant",
+                         category="restaurant", confidence=0.95),
+            self.feature(fid="valid", name="Fictief Autobedrijf",
+                         category="auto_repair", confidence=0.8),
+        ]
+        path = self.write_geojsonseq(items)
+        try:
+            missing = []
+            rows = read_candidates(path, keywords=list(DEFAULT_LEAD_KEYWORDS),
+                                   max_results=1, require_website=True,
+                                   website_not_listed=missing,
+                                   strict_default_scope=True)
+            self.assertEqual(rows, [])
+            self.assertEqual([r["overture_id"] for r in missing], ["valid"])
+            with self.assertRaisesRegex(ValueError, "strict_default_scope"):
+                read_candidates(path, keywords=["vakbedrijven"], max_results=1,
+                                require_website=True, strict_default_scope=True)
+        finally:
+            path.unlink(missing_ok=True)
+
     def test_unmapped_basic_recovers_only_exact_supported_primary(self):
         from overture_discovery import _category_hint
         from verify_official_lead import category

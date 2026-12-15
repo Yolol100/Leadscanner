@@ -22,8 +22,9 @@ from new_leads import NATIONAL_HUBS, NATIONAL_NAMES, safe_hint
 from overture_discovery import discover
 from registry_readonly import load_discovery_suppressions
 from scheduled_region_rotation import scheduled_regions
-from target_scope import (DEFAULT_LEAD_KEYWORDS, is_foreign_country_hint,
-                          normalize, requested_category_terms, validate_requested_keywords)
+from target_scope import (DEFAULT_LEAD_KEYWORDS, default_primary_scope,
+                          is_foreign_country_hint, primary_scope_allows,
+                          validate_requested_keywords)
 from verify_official_lead import category, verify_official_site, official_postcode_matches_hint
 
 MAX_PER_REGION = 700
@@ -86,14 +87,10 @@ def fill_verified(region, keywords, radius_km, *, target=100,
     validate_requested_keywords(keywords)
     # A name match is only a discovery hint. The normal owner search must also
     # have a primary category from the exact requested default sectors.
-    default_scope = {normalize(word) for word in keywords} == set(DEFAULT_LEAD_KEYWORDS)
-    scope_categories = {term for word in DEFAULT_LEAD_KEYWORDS
-                        for term in requested_category_terms(word)} if default_scope else None
+    scope_categories = default_primary_scope(keywords)
 
     def in_scope(row):
-        return (scope_categories is None or
-                (isinstance(row, dict) and not row.get("category_conflict") and
-                 normalize(row.get("category_hint")) in scope_categories))
+        return primary_scope_allows(row, scope_categories)
 
     started = time.monotonic()
     discovery_seconds = verification_seconds = 0.0
@@ -203,6 +200,7 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                             region=centre, bbox=None, radius_km=radius_km,
                             keywords=keywords, max_results=MAX_PER_REGION,
                             require_website=True, probe_websites=False,
+                            **({"strict_default_scope": True} if scope_categories is not None else {}),
                             **({"include_website_hints": True} if capture_hints else {}),
                         )
                     discovery_seconds += time.monotonic() - scan_start

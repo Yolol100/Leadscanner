@@ -251,6 +251,20 @@ def requested_category_terms(keyword: str) -> tuple[str, ...]:
     return tuple(normalize(x) for x in aliases)
 
 
+def default_primary_scope(keywords):
+    """Return the existing strict default-sector allowlist, not a broader match."""
+    if {normalize(word) for word in keywords} != set(DEFAULT_LEAD_KEYWORDS):
+        return None
+    return frozenset(term for word in DEFAULT_LEAD_KEYWORDS
+                     for term in requested_category_terms(word))
+
+
+def primary_scope_allows(row, allowed):
+    return (allowed is None or
+            (isinstance(row, dict) and not row.get("category_conflict") and
+             normalize(row.get("category_hint")) in allowed))
+
+
 # Explicit poor-fit sectors. These are blocked even if a name contains a positive
 # trade word. Phrases are deliberately specific to avoid blocking normal words.
 BLOCKED_PHRASES = tuple(sorted({
