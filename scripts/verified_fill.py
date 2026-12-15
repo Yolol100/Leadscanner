@@ -31,6 +31,17 @@ MAX_PER_REGION = 700
 MAX_SITE_CHECKS = 800
 MAX_WORKERS = 6
 CHUNK = 24
+# Existing coarse access bucket, with a fixed anonymous breakdown. Keep the
+# original classification and counters stable for existing report consumers.
+ACCESS_REJECTION_REASONS = (
+    "robots_unavailable", "robots_disallowed", "site_url_not_public",
+    "homepage_url_not_public", "homepage_redirect_rejected",
+    "homepage_http_access_denied", "homepage_http_rate_limited",
+    "homepage_http_server_error", "homepage_http_not_found",
+    "homepage_http_unavailable", "homepage_non_html", "homepage_size_limit",
+    "homepage_request_timeout", "homepage_network_unavailable",
+    "homepage_redirect_limit", "homepage_unavailable",
+)
 # Fixed, not user-configurable region sets for the additional 450 -> 500 goal.
 # Continue beyond the already sampled 24 regions without unbounded scanning.
 EXTRA_REGION_SETS = {
@@ -124,6 +135,10 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                                 "site_rejected_activity", "site_rejected_identity",
                                 "site_rejected_email", "site_rejected_closed_or_blocked",
                                 "site_rejected_other"), 0))
+    # Separate prefix prevents consumers summing the coarse site_rejected_*
+    # counters from counting these explanatory subcounts twice.
+    counts.update(dict.fromkeys(("access_reason_" + reason
+                                 for reason in ACCESS_REJECTION_REASONS), 0))
     official_verifier = _verify_with_one_pass_evidence if collect_evidence else verify_official_site
 
     # One worker pool across regions, not a new six-thread pool per 24 websites.
@@ -131,7 +146,7 @@ def fill_verified(region, keywords, radius_km, *, target=100,
         reasons = []
         try:
             if verifier is not None:
-                return verifier(row), "site_rejected_other"
+                return verifier(row), "site_rejected_other", None
             if collect_evidence and mail_domain_check is not None:
                 candidate = official_verifier(row, diagnostic=reasons.append,
                                               mail_domain_check=mail_domain_check)
@@ -153,35 +168,28 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                 bucket = "site_rejected_email"
             elif reason in ("official_closure_notice", "place_blocked"):
                 bucket = "site_rejected_closed_or_blocked"
-            elif reason in ("robots_unavailable", "robots_disallowed", "site_url_not_public",
-                            "homepage_url_not_public", "homepage_redirect_rejected",
-                            "homepage_http_access_denied", "homepage_http_rate_limited",
-                            "homepage_http_server_error", "homepage_http_not_found",
-                            "homepage_http_unavailable", "homepage_non_html",
-                            "homepage_size_limit", "homepage_request_timeout",
-                            "homepage_network_unavailable", "homepage_redirect_limit",
-                            "homepage_unavailable"):
+            elif reason in ACCESS_REJECTION_REASONS:
                 bucket = "site_rejected_access"
             else:
                 bucket = "site_rejected_other"
-            return candidate, bucket
+            return candidate, bucket, reason if bucket == "site_rejected_access" else None
         except (RequestException, ValueError, UnicodeError):
             # Malformed/unreachable individual websites are NOT system failures.
-            return None, "site_rejected_other"
+            return None, "site_rejected_other", None
 
     def inspect_once(row):
         if scan_memo is None:
-            candidate, bucket = inspect_one(row)
-            return candidate, bucket, False
+            candidate, bucket, access_reason = inspect_one(row)
+            return candidate, bucket, False, access_reason
         key = scan_memo.fingerprint(row)
         if key in scan_memo.rejected:
-            return None, scan_memo.rejected[key], True
-        candidate, bucket = inspect_one(row)
+            return None, scan_memo.rejected[key], True, None
+        candidate, bucket, access_reason = inspect_one(row)
         # Never memoize approvals: each committed batch still requires fresh
         # verification, registry exclusions and atomic readback.
         if candidate is None and len(scan_memo.rejected) < 10000:
             scan_memo.rejected[key] = bucket
-        return candidate, bucket, False
+        return candidate, bucket, False, access_reason
 
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
         for centre in regions:
@@ -324,15 +332,17 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                 verify_start = time.monotonic()
                 verified = list(executor.map(inspect_once, (check[0] for check in block)))
                 verification_seconds += time.monotonic() - verify_start
-                counts["sites_checked"] += sum(not reused for _, _, reused in verified)
-                counts["reused_rejections"] += sum(reused for _, _, reused in verified)
+                counts["sites_checked"] += sum(not reused for _, _, reused, _ in verified)
+                counts["reused_rejections"] += sum(reused for _, _, reused, _ in verified)
                 counts["alternate_hints_checked"] += sum(
                     check[3] and not outcome[2] for check, outcome in zip(block, verified))
-                for (_, _, site_domain, is_alternate), (candidate, bucket, reused) in zip(block, verified):
+                for (_, _, site_domain, is_alternate), (candidate, bucket, reused, access_reason) in zip(block, verified):
                     if candidate is None:
                         counts["unverified"] += 1
                         if not reused:
                             counts[bucket] += 1
+                            if access_reason is not None:
+                                counts["access_reason_" + access_reason] += 1
                         if bucket == "site_rejected_identity":
                             if not reused:
                                 counts["identity_mismatches"] += 1

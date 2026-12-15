@@ -128,6 +128,48 @@ class FastRefillTests(unittest.TestCase):
         self.assertEqual(counts["sites_checked"], 5)
         self.assertNotIn("private-text-must-not-leak", str(counts))
 
+    def test_access_reasons_are_fixed_exact_and_not_counted_again_on_cache_hit(self):
+        from verified_fill import ACCESS_REJECTION_REASONS, RunScanMemo
+
+        # Exact existing access codes, plus arbitrary private callback text,
+        # missing/multiple reasons and a successful verifier outcome.
+        reasons = [(reason,) for reason in ACCESS_REJECTION_REASONS]
+        reasons += [("private-provider-text",), (), ("robots_unavailable", "unknown")]
+        rows = [hint(i + 1) for i in range(len(reasons) + 1)]
+        by_id = dict(zip((r["overture_id"] for r in rows), reasons))
+
+        def inspect(row, *, diagnostic):
+            if row["overture_id"] not in by_id:
+                # A non-rejection must not inflate failure totals.
+                diagnostic("robots_unavailable")
+                return approved(row)
+            for reason in by_id[row["overture_id"]]:
+                diagnostic(reason)
+            return None
+
+        memo = RunScanMemo()
+        source = Mock(return_value={"candidates": rows})
+        kwargs = dict(target=2, max_site_checks=len(rows),
+                      discoverer=source, load_registry=lambda: [], scan_memo=memo)
+        with patch("verified_fill.verify_official_site", side_effect=inspect) as verifier:
+            first = fill_verified("Delft", ["vakbedrijven"], 8, **kwargs)
+            second = fill_verified("Delft", ["vakbedrijven"], 8, **kwargs)
+        expected = {"access_reason_" + reason: 1 for reason in ACCESS_REJECTION_REASONS}
+        self.assertEqual({k: v for k, v in first["counts"].items()
+                          if k.startswith("access_reason_")}, expected)
+        self.assertEqual(sum(expected.values()), first["counts"]["site_rejected_access"])
+        self.assertEqual(first["counts"]["site_rejected_other"], 3)
+        self.assertEqual(first["counts"]["approved"], 1)
+        self.assertEqual(first["counts"]["sites_checked"], len(rows))
+        self.assertEqual(second["counts"]["reused_rejections"], len(reasons))
+        self.assertEqual(second["counts"]["sites_checked"], 1)
+        self.assertEqual(second["counts"]["site_rejected_access"], 0)
+        self.assertEqual(sum(v for k, v in second["counts"].items()
+                             if k.startswith("access_reason_")), 0)
+        self.assertNotIn("private-provider-text", str(first["counts"]))
+        source.assert_called_once()
+        self.assertEqual(verifier.call_count, len(rows) + 1)
+
     def test_two_identity_mismatches_never_try_a_third_hint(self):
         rows = [dict(hint(i), website_hint=hint(0)["website_hint"]) for i in range(1, 4)]
 
