@@ -11,7 +11,6 @@ from io import StringIO
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import time
 
@@ -65,7 +64,7 @@ def select_pending(history, evidence, audits, suppressions, source_run, goal):
                                 seo_confirmed=bool(seo_row and seo_row[5] == "BEVESTIGD")))
     return dict(cohort=_digest(cohort), records=records, suppressed=suppressed,
                 summary=summary, audit_digest=_digest(audits),
-                audit_rows=len(audits))
+                audit_rows=len(audits), source=(history, evidence, audits, source_run, goal))
 
 
 def observe(records, source_run, seo_probe, robots, browser, merge):
@@ -129,6 +128,13 @@ def audit(load, observe_batch, append, capacity):
         current = load()
         if current != state:
             raise RuntimeError("existing_audit_source_changed")
+        history, evidence, audits, source_run, goal = current["source"]
+        expected_pairs = {(r["record_key"], r["source_sha256"], checker)
+                          for r in batch for checker in r["missing"]}
+        if (len(proposals) != len(expected_pairs) or any(r[0] != source_run for r in proposals)
+                or {(r[1], r[2], r[3]) for r in proposals} != expected_pairs):
+            raise RuntimeError("existing_audit_proposal_binding")
+        coverage(history, evidence, audits + proposals, source_run, goal)
         if append(proposals) != len(proposals):
             raise RuntimeError("existing_audit_append_mismatch")
         added += len(proposals)
