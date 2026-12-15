@@ -91,6 +91,11 @@ def specialists_requested(mode):
     return re.fullmatch(r"VERIFIED_GOAL_(100|200|300)_WITH_AUDITS", str(mode)) is not None
 
 
+def existing_audit_scope(mode):
+    match = re.fullmatch(r"AUDIT_EXISTING_([1-9][0-9]{0,19})_(100|200|300)", str(mode))
+    return (match[1], int(match[2])) if match else None
+
+
 def parse_command(raw: object) -> tuple[str, str | None]:
     """Legacy read-only syntax or idempotent, opaque-ID on-demand request."""
     if not isinstance(raw, str):
@@ -105,7 +110,8 @@ def parse_command(raw: object) -> tuple[str, str | None]:
     if raw.startswith(PREFIX2):
         parts = raw[len(PREFIX2):].split(":")
         if (len(parts) != 2 or
-                (parts[0] not in REQUIRES_ID and requested_goal(parts[0]) is None)
+                (parts[0] not in REQUIRES_ID and requested_goal(parts[0]) is None
+                 and existing_audit_scope(parts[0]) is None)
                 or not REQUEST_RE.fullmatch(parts[1])
                 or raw != PREFIX2 + parts[0] + ":" + parts[1]):
             raise ValueError("command_request_id_invalid")
@@ -164,7 +170,7 @@ def list_issue_comments() -> list[dict]:
 def authorize_once(event: dict, comments: list[dict], *, attempt: int = 1) -> bool:
     """Only earliest owner-comment for an opaque ID may execute private writes."""
     mode = validate(event)
-    if mode not in REQUIRES_ID and requested_goal(mode) is None:
+    if mode not in REQUIRES_ID and requested_goal(mode) is None and existing_audit_scope(mode) is None:
         return True
     if attempt != 1:
         return False
@@ -229,6 +235,10 @@ def authorize_once(event: dict, comments: list[dict], *, attempt: int = 1) -> bo
 def execute(mode: str, *, event=None) -> None:
     """Execute bounded, owner-only research. Never send mail."""
     goal = requested_goal(mode)
+    if existing_audit_scope(mode):
+        from existing_batch_audit import run_for_owner
+        run_for_owner(event)
+        return
     if mode not in MODES and goal is None:
         raise ValueError("mode_not_allowlisted")
     if mode == RETEST_MODE:
@@ -346,7 +356,7 @@ def main() -> int:
         if mode in RETIRED_SEARCH_MODES:
             print("LEADS_CHAT_COMMAND=blocked retired_search_mode_use_exact_goal")
             return 1
-        if mode in REQUIRES_ID or requested_goal(mode) is not None:
+        if mode in REQUIRES_ID or requested_goal(mode) is not None or existing_audit_scope(mode) is not None:
             raw_attempt = os.getenv("GITHUB_RUN_ATTEMPT", "1")
             if not raw_attempt.isdigit() or int(raw_attempt) < 1:
                 raise RuntimeError("command_run_attempt_invalid")
