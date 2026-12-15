@@ -188,6 +188,28 @@ class FinalizationTests(unittest.TestCase):
                 else:
                     pool.save_after_verified_readback.assert_not_called()
 
+    def test_normal_eligible_goal_skips_audit_capacity_read(self):
+        from lead_audit_handoff import main
+        from unittest.mock import Mock, patch
+        import os
+        history, evidence = rows(100)
+        pool = Mock()
+        pool.save_after_verified_readback.return_value = 0
+        registry = [{"source": "LeadHistory", "first_seen_run": "1234567", "status": "verified_lead"}]
+        for requested in ("0", "1"):
+            with patch.dict(os.environ, {"GITHUB_RUN_ID": "1234567", "GITHUB_OUTPUT": "",
+                                          "LEAD_SPECIALISTS_REQUESTED": requested}), \
+                 patch("lead_audit_handoff.owner_goal", return_value=("1234567", 100)), \
+                 patch("registry_readonly.authorized_session", return_value=Mock()), \
+                 patch("registry_readonly.load_discovery_snapshot", return_value=(registry, history)), \
+                 patch("fast_website_evidence._read", return_value=evidence), \
+                 patch("lead_audit_handoff.specialist_schema_ready", return_value=True) as capacity:
+                self.assertEqual(main(pool), 0)
+                if requested == "1":
+                    capacity.assert_called_once()
+                else:
+                    capacity.assert_not_called()
+
     def test_tampered_evidence_never_appends_hint(self):
         from lead_audit_handoff import main
         from unittest.mock import Mock, patch

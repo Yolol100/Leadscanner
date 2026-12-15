@@ -36,6 +36,8 @@ class PrivateUXHandoffTests(unittest.TestCase):
                           "startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_')"):
                 self.assertIn(guard, job)
             self.assertIn('contains(fromJSON(\'["100","200","300"]\')', job)
+            for goal in (100, 200, 300):
+                self.assertIn(f"startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_{goal}_WITH_AUDITS:')", job)
         self.assertIn("specialist_schema_ready: ${{ steps.command.outputs.specialist_schema_ready }}", self.workflow)
         self.assertIn("RESULT_TECHNICAL_SEO: ${{ needs.technical-seo.result }}", self.workflow)
         self.assertIn("RESULT_UX_BOOKING: ${{ needs.ux-booking.result }}", self.workflow)

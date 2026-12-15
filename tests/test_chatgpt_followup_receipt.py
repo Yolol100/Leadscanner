@@ -5,11 +5,14 @@ import unittest
 from chatgpt_followup_receipt import build_receipt, summary_output_fields
 
 
-def event(goal=10):
+def event(goal=10, with_audits=None):
+    if with_audits is None:
+        with_audits = goal in (100, 200, 300)
+    suffix = "_WITH_AUDITS" if with_audits else ""
     return {"action": "created", "repository": {"full_name": "Yolol100/Leadscanner"},
             "issue": {"number": 1720},
             "comment": {"user": {"login": "Yolol100"},
-                        "body": f"LEADS_CHAT_V2:VERIFIED_GOAL_{goal}:r-" + "a"*32}}
+                        "body": f"LEADS_CHAT_V2:VERIFIED_GOAL_{goal}{suffix}:r-" + "a"*32}}
 
 
 def environment(goal=10, **overrides):
@@ -51,6 +54,19 @@ class NativeHandoffTests(unittest.TestCase):
             self.assertFalse(receipt["production_acceptance"])
             for key in ("website_search","google_profile","chatgpt_profile","service_review"):
                 self.assertEqual(receipt[key], "NOT_RUN")
+
+    def test_plain_eligible_goals_complete_leads_without_audits(self):
+        for goal in (100, 200, 300):
+            env = environment(goal, RESULT_TECHNICAL_SEO="skipped", RESULT_UX_BOOKING="skipped",
+                              PRIVATE_READBACK_STATE="PARTIAL", PRIVATE_REVIEW_EVIDENCE_GAP=str(goal),
+                              PRIVATE_REVIEW_TECHNICAL_REVIEW="0")
+            receipt = build_receipt(event(goal, with_audits=False), env)
+            self.assertEqual(receipt["verified_lead_batch"], "COMPLETE")
+            self.assertFalse(receipt["seo_applicable"])
+            self.assertFalse(receipt["ux_applicable"])
+            self.assertEqual(receipt["preparation"]["technical_evidence_source"], "NOT_RUN")
+            with self.assertRaises(ValueError):
+                build_receipt(event(goal, with_audits=False), environment(goal))
 
     def test_failed_execute_partial_goal_or_rerun_never_start_research(self):
         for changes in ({"RESULT_EXECUTE":"failure"}, {"RESULT_EXECUTE":"cancelled"},

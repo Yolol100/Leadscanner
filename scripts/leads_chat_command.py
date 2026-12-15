@@ -79,9 +79,21 @@ MODES = frozenset({
 def requested_goal(mode):
     """New owner-only V2 mode. Numbers are strict, never shell input."""
     match = re.fullmatch(r"VERIFIED_GOAL_([1-9][0-9]{0,3})", str(mode))
+    if specialists_requested(mode):
+        return int(str(mode).split("_")[2])
     goal = int(match[1]) if match else 0
     return goal if 1 <= goal <= 1000 else None
 
+
+
+def specialists_requested(mode):
+    """Only an explicit, bounded owner command may request both audits."""
+    return re.fullmatch(r"VERIFIED_GOAL_(100|200|300)_WITH_AUDITS", str(mode)) is not None
+
+
+def existing_audit_scope(mode):
+    match = re.fullmatch(r"AUDIT_EXISTING_([1-9][0-9]{0,19})_(100|200|300)", str(mode))
+    return (match[1], int(match[2])) if match else None
 
 
 def parse_command(raw: object) -> tuple[str, str | None]:
@@ -98,7 +110,8 @@ def parse_command(raw: object) -> tuple[str, str | None]:
     if raw.startswith(PREFIX2):
         parts = raw[len(PREFIX2):].split(":")
         if (len(parts) != 2 or
-                (parts[0] not in REQUIRES_ID and requested_goal(parts[0]) is None)
+                (parts[0] not in REQUIRES_ID and requested_goal(parts[0]) is None
+                 and existing_audit_scope(parts[0]) is None)
                 or not REQUEST_RE.fullmatch(parts[1])
                 or raw != PREFIX2 + parts[0] + ":" + parts[1]):
             raise ValueError("command_request_id_invalid")
@@ -157,7 +170,7 @@ def list_issue_comments() -> list[dict]:
 def authorize_once(event: dict, comments: list[dict], *, attempt: int = 1) -> bool:
     """Only earliest owner-comment for an opaque ID may execute private writes."""
     mode = validate(event)
-    if mode not in REQUIRES_ID and requested_goal(mode) is None:
+    if mode not in REQUIRES_ID and requested_goal(mode) is None and existing_audit_scope(mode) is None:
         return True
     if attempt != 1:
         return False
@@ -222,6 +235,22 @@ def authorize_once(event: dict, comments: list[dict], *, attempt: int = 1) -> bo
 def execute(mode: str, *, event=None) -> None:
     """Execute bounded, owner-only research. Never send mail."""
     goal = requested_goal(mode)
+    scope = existing_audit_scope(mode)
+    if scope:
+        if (validate(event, event_name=os.environ.get("GITHUB_EVENT_NAME", "")) != mode
+                or os.environ.get("GITHUB_RUN_ATTEMPT") != "1"
+                or scope[0] == os.environ.get("GITHUB_RUN_ID")):
+            raise RuntimeError("existing_audit_dispatch_gate")
+        output = os.environ.get("GITHUB_OUTPUT")
+        if not output:
+            raise RuntimeError("existing_audit_dispatch_output_missing")
+        # Only validated scalar routing metadata. No private credentials or sites.
+        with open(output, "a", encoding="utf-8") as stream:
+            stream.write("existing_audit_ready=true\n")
+            stream.write("existing_audit_source_run=" + scope[0] + "\n")
+            stream.write("existing_audit_goal=" + str(scope[1]) + "\n")
+        print("EXISTING_AUDIT_DISPATCH=ready")
+        return
     if mode not in MODES and goal is None:
         raise ValueError("mode_not_allowlisted")
     if mode == RETEST_MODE:
@@ -313,6 +342,7 @@ def execute(mode: str, *, event=None) -> None:
             RADIUS="30",
             LEAD_CAMPAIGN_SINCE_UTC=created.isoformat(),
             LEAD_CAMPAIGN_GOAL=str(goal),
+            LEAD_SPECIALISTS_REQUESTED="1" if specialists_requested(mode) else "0",
         )
         subprocess.run([sys.executable, *args], check=True, env=environment)
     elif mode in REGIONAL_VERIFIED or mode in EXTRA_VERIFIED:
@@ -338,7 +368,7 @@ def main() -> int:
         if mode in RETIRED_SEARCH_MODES:
             print("LEADS_CHAT_COMMAND=blocked retired_search_mode_use_exact_goal")
             return 1
-        if mode in REQUIRES_ID or requested_goal(mode) is not None:
+        if mode in REQUIRES_ID or requested_goal(mode) is not None or existing_audit_scope(mode) is not None:
             raw_attempt = os.getenv("GITHUB_RUN_ATTEMPT", "1")
             if not raw_attempt.isdigit() or int(raw_attempt) < 1:
                 raise RuntimeError("command_run_attempt_invalid")

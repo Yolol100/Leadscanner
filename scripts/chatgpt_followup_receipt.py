@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 import re
 
-from leads_chat_command import requested_goal, validate
+from leads_chat_command import requested_goal, specialists_requested, validate
 
 STAGES = ("execute", "no_website_hints", "technical_seo", "ux_booking", "private_readback")
 RESULTS = frozenset({"success", "failure", "cancelled", "skipped"})
@@ -87,7 +87,8 @@ def preparation_summary(env, goal, readback):
 
 
 def build_receipt(event, env):
-    goal = requested_goal(validate(event, event_name=env.get("GITHUB_EVENT_NAME", "")))
+    mode = validate(event, event_name=env.get("GITHUB_EVENT_NAME", ""))
+    goal = requested_goal(mode)
     run_id, sha = env.get("GITHUB_RUN_ID", ""), env.get("GITHUB_SHA", "")
     attempt = env.get("GITHUB_RUN_ATTEMPT", "")
     if (goal is None or not re.fullmatch(r"[1-9][0-9]{0,19}", run_id)
@@ -105,7 +106,7 @@ def build_receipt(event, env):
         raise ValueError("handoff_private_readback_invalid")
     verified_readback = results["private_readback"] == "success" and readback in {"READY", "PARTIAL"}
     preparation = preparation_summary(env, goal, readback) if ready and verified_readback else None
-    eligible = goal in SPECIALIST_GOALS
+    eligible = specialists_requested(mode)
     if ready and not eligible and any(results[k] != "skipped"
                                      for k in ("technical_seo", "ux_booking")):
         raise ValueError("handoff_specialist_scope_invalid")
