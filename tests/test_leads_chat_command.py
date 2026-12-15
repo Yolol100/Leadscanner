@@ -286,8 +286,8 @@ class ChatCommandTests(unittest.TestCase):
                 command.validate(versioned_event(f"VERIFIED_GOAL_{goal}_WITH_AUDITS"))
 
     def test_existing_audit_is_owner_only_and_never_discovery(self):
-        from unittest.mock import patch
-        import existing_batch_audit
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
         mode = "AUDIT_EXISTING_1234567_100"
         request = versioned_event(mode)
         self.assertEqual(command.existing_audit_scope(command.validate(request)), ("1234567", 100))
@@ -296,10 +296,30 @@ class ChatCommandTests(unittest.TestCase):
         for bad in ("AUDIT_EXISTING_0_100", "AUDIT_EXISTING_123_10", "AUDIT_EXISTING_123_100_extra"):
             with self.assertRaises(ValueError):
                 command.validate(versioned_event(bad))
-        with patch.object(existing_batch_audit, "run_for_owner") as audit, patch.object(command.subprocess, "run") as runner:
-            command.execute(mode, event=request)
-            audit.assert_called_once_with(request)
-            runner.assert_not_called()
+        with TemporaryDirectory() as tmp:
+            output = Path(tmp) / "output"
+            with patch.dict("os.environ", {"GITHUB_OUTPUT":str(output), "GITHUB_EVENT_NAME":"issue_comment",
+                                           "GITHUB_RUN_ID":"99999", "GITHUB_RUN_ATTEMPT":"1"}), \
+                 patch.object(command.subprocess, "run") as runner:
+                command.execute(mode, event=request)
+                runner.assert_not_called()
+                self.assertEqual(output.read_text().splitlines(), ["existing_audit_ready=true",
+                    "existing_audit_source_run=1234567", "existing_audit_goal=100"])
+                with patch.dict("os.environ", {"GITHUB_RUN_ATTEMPT":"2"}):
+                    with self.assertRaises(RuntimeError):
+                        command.execute(mode, event=request)
+                with patch.dict("os.environ", {"GITHUB_RUN_ID":"1234567"}):
+                    with self.assertRaises(RuntimeError):
+                        command.execute(mode, event=request)
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/leads-chat-command.yml").read_text()
+        dispatch = workflow.split("      - name: Authorize existing cohort audit dispatch",1)[1].split("      - name: Execute one owner",1)[0]
+        self.assertNotIn("SERVICE_ACCOUNT", dispatch)
+        for name, dependency in (("existing-technical-seo", "Yolol100/seochecker"),
+                                 ("existing-ux-booking", "Yolol100/Designchecker")):
+            job = workflow.split("\n  "+name+":",1)[1].split("\n  existing-",1)[0]
+            self.assertIn(dependency+"/.github/workflows/", job)
+            self.assertIn("needs.execute.outputs.existing_audit_ready == 'true'",job)
+            self.assertIn("github.run_attempt == '1'",job)
 
     def test_exact_goal_needs_trusted_event_time(self):
         for value in ("", "not-a-date", "9999-01-01T00:00:00Z"):
