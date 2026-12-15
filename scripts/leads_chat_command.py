@@ -235,9 +235,21 @@ def authorize_once(event: dict, comments: list[dict], *, attempt: int = 1) -> bo
 def execute(mode: str, *, event=None) -> None:
     """Execute bounded, owner-only research. Never send mail."""
     goal = requested_goal(mode)
-    if existing_audit_scope(mode):
-        from existing_batch_audit import run_for_owner
-        run_for_owner(event)
+    scope = existing_audit_scope(mode)
+    if scope:
+        if (validate(event, event_name=os.environ.get("GITHUB_EVENT_NAME", "")) != mode
+                or os.environ.get("GITHUB_RUN_ATTEMPT") != "1"
+                or scope[0] == os.environ.get("GITHUB_RUN_ID")):
+            raise RuntimeError("existing_audit_dispatch_gate")
+        output = os.environ.get("GITHUB_OUTPUT")
+        if not output:
+            raise RuntimeError("existing_audit_dispatch_output_missing")
+        # Only validated scalar routing metadata. No private credentials or sites.
+        with open(output, "a", encoding="utf-8") as stream:
+            stream.write("existing_audit_ready=true\n")
+            stream.write("existing_audit_source_run=" + scope[0] + "\n")
+            stream.write("existing_audit_goal=" + str(scope[1]) + "\n")
+        print("EXISTING_AUDIT_DISPATCH=ready")
         return
     if mode not in MODES and goal is None:
         raise ValueError("mode_not_allowlisted")
