@@ -22,6 +22,9 @@ jobs:
       specialist_schema_ready: ${{ steps.command.outputs.specialist_schema_ready }}
       no_website_result: ${{ steps.command.outputs.no_website_result }}
       no_website_added: ${{ steps.command.outputs.no_website_added }}
+      existing_audit_ready: ${{ steps.audit_dispatch.outputs.existing_audit_ready }}
+      existing_audit_source_run: ${{ steps.audit_dispatch.outputs.existing_audit_source_run }}
+      existing_audit_goal: ${{ steps.audit_dispatch.outputs.existing_audit_goal }}
     # GitHub issue_comment workflows run from the default branch only.
     # Never run private credential steps for PRs, third-party users or issues.
     # Retired standalone command: only the existing verified route captures hints.
@@ -34,13 +37,13 @@ jobs:
       (startsWith(github.event.comment.body, 'LEADS_CHAT_V1:') ||
        startsWith(github.event.comment.body, 'LEADS_CHAT_V2:'))
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ (startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_FRESH_AUDIT_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:AUDIT_EXISTING_')) && 350 || 100 }}
+    timeout-minutes: ${{ startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_FRESH_AUDIT_2097:') && 350 || 100 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
-        if: github.event.comment.body != 'LEADS_CHAT_V1:CHECK_SPECIALISTS' && !startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:') && !startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_UX_47232331910:') && !startsWith(github.event.comment.body, 'LEADS_CHAT_V2:CAPTURE_UX_EVIDENCE_47232331910:') && !startsWith(github.event.comment.body, 'LEADS_CHAT_V2:FINAL_UX_DIAG_47232331910:') && !startsWith(github.event.comment.body, 'LEADS_CHAT_V2:DIAGNOSE_ALTERNATE_HOMEPAGE_47144650987:') && !startsWith(github.event.comment.body, 'LEADS_CHAT_V2:AUDIT_EXISTING_')
+        if: github.event.comment.body != 'LEADS_CHAT_V1:CHECK_SPECIALISTS' && !startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:') && !startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_UX_47232331910:') && !startsWith(github.event.comment.body, 'LEADS_CHAT_V2:CAPTURE_UX_EVIDENCE_47232331910:') && !startsWith(github.event.comment.body, 'LEADS_CHAT_V2:FINAL_UX_DIAG_47232331910:') && !startsWith(github.event.comment.body, 'LEADS_CHAT_V2:DIAGNOSE_ALTERNATE_HOMEPAGE_47144650987:')
         with:
           python-version: '3.12'
           cache: pip
@@ -49,15 +52,16 @@ jobs:
             requirements-constraints.txt
             requirements-evidence.txt
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
-        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_UX_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:CAPTURE_UX_EVIDENCE_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:FINAL_UX_DIAG_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:DIAGNOSE_ALTERNATE_HOMEPAGE_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:AUDIT_EXISTING_')
+        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_UX_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:CAPTURE_UX_EVIDENCE_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:FINAL_UX_DIAG_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:DIAGNOSE_ALTERNATE_HOMEPAGE_47144650987:')
         with:
           python-version: '3.14.7'
       - name: Install only needed dependencies (read-only checks use light evidence set)
+        if: ${{ !startsWith(github.event.comment.body, 'LEADS_CHAT_V2:AUDIT_EXISTING_') }}
         env:
           CHECK_ONLY: ${{ github.event.comment.body == 'LEADS_CHAT_V1:CHECK' }}
           CANARY_ONLY: ${{ github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' }}
           EMAIL_ONLY: ${{ startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_HOME_RECHECK_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_FRESH_AUDIT_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_GAP_RETEST_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_GAP_RESUME_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_PROOF_CANARY_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_PROOF_RECOVERY_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_IDENTITY_BENCHMARK_2097:') }}
-          RETEST_ONLY: ${{ startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_UX_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:CAPTURE_UX_EVIDENCE_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:FINAL_UX_DIAG_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:DIAGNOSE_ALTERNATE_HOMEPAGE_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:AUDIT_EXISTING_') }}
+          RETEST_ONLY: ${{ startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_UX_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:CAPTURE_UX_EVIDENCE_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:FINAL_UX_DIAG_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:DIAGNOSE_ALTERNATE_HOMEPAGE_47144650987:') }}
         run: |
           if [ "$RETEST_ONLY" = "true" ] || [ "$EMAIL_ONLY" = "true" ]; then CANARY_ONLY=true; fi
           if [ "$CHECK_ONLY" = "true" ] || [ "$CANARY_ONLY" = "true" ]; then
@@ -68,7 +72,7 @@ jobs:
       - run: python3 -m compileall -q scripts
       # Explicit one-record rehearsal only. No new lead, profile, or private write.
       - name: Checkout pinned SEO canary code
-        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_UX_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:CAPTURE_UX_EVIDENCE_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:FINAL_UX_DIAG_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:DIAGNOSE_ALTERNATE_HOMEPAGE_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:AUDIT_EXISTING_')
+        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_UX_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:CAPTURE_UX_EVIDENCE_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:FINAL_UX_DIAG_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:DIAGNOSE_ALTERNATE_HOMEPAGE_47144650987:')
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Yolol100/seochecker
@@ -84,7 +88,7 @@ jobs:
           path: seochecker
           persist-credentials: false
       - name: Checkout pinned UX canary code
-        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_UX_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:CAPTURE_UX_EVIDENCE_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:DIAGNOSE_ALTERNATE_HOMEPAGE_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_PROOF_CANARY_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_PROOF_RECOVERY_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_IDENTITY_BENCHMARK_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:AUDIT_EXISTING_')
+        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_UX_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:CAPTURE_UX_EVIDENCE_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:DIAGNOSE_ALTERNATE_HOMEPAGE_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_PROOF_CANARY_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_PROOF_RECOVERY_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_IDENTITY_BENCHMARK_2097:')
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Yolol100/Designchecker
@@ -100,19 +104,27 @@ jobs:
           path: designchecker
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_UX_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:CAPTURE_UX_EVIDENCE_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:FINAL_UX_DIAG_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:DIAGNOSE_ALTERNATE_HOMEPAGE_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_PROOF_CANARY_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_PROOF_RECOVERY_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_IDENTITY_BENCHMARK_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:AUDIT_EXISTING_')
+        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_UX_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:CAPTURE_UX_EVIDENCE_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:FINAL_UX_DIAG_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:DIAGNOSE_ALTERNATE_HOMEPAGE_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_PROOF_CANARY_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_PROOF_RECOVERY_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_IDENTITY_BENCHMARK_2097:')
         with:
           node-version: '22.23.2'
           package-manager-cache: false
       - name: Prepare existing locked browser runtime for one rehearsal
-        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_UX_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:CAPTURE_UX_EVIDENCE_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:FINAL_UX_DIAG_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:DIAGNOSE_ALTERNATE_HOMEPAGE_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_PROOF_CANARY_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_PROOF_RECOVERY_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_IDENTITY_BENCHMARK_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:AUDIT_EXISTING_')
+        if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_UX_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:CAPTURE_UX_EVIDENCE_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:FINAL_UX_DIAG_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:DIAGNOSE_ALTERNATE_HOMEPAGE_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_PROOF_CANARY_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_PROOF_RECOVERY_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_IDENTITY_BENCHMARK_2097:')
         working-directory: designchecker
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           bash scripts/prepare-lead-browser.sh
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      - name: Authorize existing cohort audit dispatch (no private credentials)
+        if: startsWith(github.event.comment.body, 'LEADS_CHAT_V2:AUDIT_EXISTING_')
+        id: audit_dispatch
+        env:
+          PYTHONPATH: scripts
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/leads_chat_command.py
       - name: Execute one owner-authorized, fixed, safe on-demand Leadscanner operation
+        if: ${{ !startsWith(github.event.comment.body, 'LEADS_CHAT_V2:AUDIT_EXISTING_') }}
         id: command
         env:
           PYTHONPATH: scripts:${{ github.workspace }}/seochecker/scripts:${{ github.workspace }}/designchecker/scripts
@@ -261,3 +273,49 @@ jobs:
           PRIVATE_HINT_SUPPRESSED: ${{ needs.private-preparation-readback.outputs.hint_suppressed }}
           PRIVATE_HINT_READY: ${{ needs.private-preparation-readback.outputs.hint_ready }}
         run: python3 scripts/chatgpt_followup_receipt.py
+
+  # Explicit historical audit: dispatch only; actual observations and append/readback
+  # stay in the two immutable, specialist-owned reusable workflows.
+  existing-technical-seo:
+    needs: execute
+    if: >-
+      github.run_attempt == '1' &&
+      needs.execute.result == 'success' &&
+      needs.execute.outputs.existing_audit_ready == 'true' &&
+      contains(fromJSON('["100","200","300"]'), needs.execute.outputs.existing_audit_goal) &&
+      github.event_name == 'issue_comment' &&
+      github.event.issue.number == 1720 &&
+      !github.event.issue.pull_request &&
+      github.event.comment.user.login == 'Yolol100' &&
+      startsWith(github.event.comment.body, 'LEADS_CHAT_V2:AUDIT_EXISTING_')
+    uses: Yolol100/seochecker/.github/workflows/lead-batch-technical.yml@8bdbc2ee0b8c02a4eb799a87af556af534d509fa
+    with:
+      lead_goal: ${{ needs.execute.outputs.existing_audit_goal }}
+      source_run: ${{ needs.execute.outputs.existing_audit_source_run }}
+      source_ref: 8bdbc2ee0b8c02a4eb799a87af556af534d509fa
+    secrets:
+      GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+      LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
+
+  existing-ux-booking:
+    needs: [execute, existing-technical-seo]
+    if: >-
+      needs.existing-technical-seo.result == 'success' &&
+      github.run_attempt == '1' &&
+      needs.execute.result == 'success' &&
+      needs.execute.outputs.existing_audit_ready == 'true' &&
+      contains(fromJSON('["100","200","300"]'), needs.execute.outputs.existing_audit_goal) &&
+      github.event_name == 'issue_comment' &&
+      github.event.issue.number == 1720 &&
+      !github.event.issue.pull_request &&
+      github.event.comment.user.login == 'Yolol100' &&
+      startsWith(github.event.comment.body, 'LEADS_CHAT_V2:AUDIT_EXISTING_')
+    uses: Yolol100/Designchecker/.github/workflows/lead-batch-design.yml@7f6ec33484d6eaab8328e7cd984ccf2a0fce9131
+    with:
+      lead_goal: ${{ needs.execute.outputs.existing_audit_goal }}
+      source_run: ${{ needs.execute.outputs.existing_audit_source_run }}
+      designchecker_ref: 7f6ec33484d6eaab8328e7cd984ccf2a0fce9131
+      seochecker_ref: 8bdbc2ee0b8c02a4eb799a87af556af534d509fa
+    secrets:
+      GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+      LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
