@@ -188,42 +188,37 @@ jobs:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
 
-  # Read existing evidence only; no additional website visits or sheet writes.
-  private-preparation-readback:
+  # Independent private readback and anonymous receipt on one clean runner.
+  # Only the readback step receives private credentials. No website requests
+  # or sheet writes. A failed/skipped readback never confirms the cohort.
+  chatgpt-followup-handoff:
     needs: [execute, technical-seo, ux-booking]
     if: >-
       always() &&
-      needs.execute.result == 'success' &&
-      needs.execute.outputs.verified_batch_ready == 'true' &&
       github.event_name == 'issue_comment' &&
       github.event.issue.number == 1720 &&
       !github.event.issue.pull_request &&
       github.event.comment.user.login == 'Yolol100' &&
       startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_')
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      state: ${{ steps.readback.outputs.state }}
-      # Only validated scalar counts/statuses cross the job boundary.
-      # GitHub's normal secret redaction remains enabled.
-      review_evidence_gap: ${{ steps.readback.outputs.review_evidence_gap }}
-      review_technical_review: ${{ steps.readback.outputs.review_technical_review }}
-      review_context_review: ${{ steps.readback.outputs.review_context_review }}
-      review_no_technical_need_proven: ${{ steps.readback.outputs.review_no_technical_need_proven }}
-      hint_state: ${{ steps.readback.outputs.hint_state }}
-      hint_hints: ${{ steps.readback.outputs.hint_hints }}
-      hint_suppressed: ${{ steps.readback.outputs.hint_suppressed }}
-      hint_ready: ${{ steps.readback.outputs.hint_ready }}
+    timeout-minutes: 8
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        id: checkout
         with:
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        if: github.run_attempt == '1' && needs.execute.result == 'success' && needs.execute.outputs.verified_batch_ready == 'true'
         with:
           python-version: '3.12'
       - run: python3 -m pip install -r requirements-evidence.txt
+        if: github.run_attempt == '1' && needs.execute.result == 'success' && needs.execute.outputs.verified_batch_ready == 'true'
       - name: Validate existing private specialist coverage
         id: readback
+        if: github.run_attempt == '1' && needs.execute.result == 'success' && needs.execute.outputs.verified_batch_ready == 'true'
+        timeout-minutes: 5
         env:
           PYTHONPATH: scripts
           EXPECTED_LEAD_GOAL: ${{ needs.execute.outputs.verified_batch_goal }}
@@ -234,27 +229,9 @@ jobs:
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
         run: python3 scripts/private_preparation_readback.py
-
-  # Anonymous handoff only. Native ChatGPT, not this runner, researches the
-  # verified private cohort after readback. Never inject lead identities.
-  chatgpt-followup-handoff:
-    needs: [execute, technical-seo, ux-booking, private-preparation-readback]
-    if: >-
-      always() &&
-      github.event_name == 'issue_comment' &&
-      github.event.issue.number == 1720 &&
-      !github.event.issue.pull_request &&
-      github.event.comment.user.login == 'Yolol100' &&
-      startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 3
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
       - name: Emit anonymous continuation receipt (no searches, no secrets)
+        if: always() && steps.checkout.outcome == 'success'
+        timeout-minutes: 3
         env:
           VERIFIED_BATCH_READY: ${{ needs.execute.outputs.verified_batch_ready }}
           VERIFIED_BATCH_GOAL: ${{ needs.execute.outputs.verified_batch_goal }}
@@ -262,16 +239,16 @@ jobs:
           RESULT_NO_WEBSITE_HINTS: ${{ needs.execute.outputs.no_website_result || 'skipped' }}
           RESULT_TECHNICAL_SEO: ${{ needs.technical-seo.result }}
           RESULT_UX_BOOKING: ${{ needs.ux-booking.result }}
-          RESULT_PRIVATE_READBACK: ${{ needs.private-preparation-readback.result }}
-          PRIVATE_READBACK_STATE: ${{ needs.private-preparation-readback.outputs.state }}
-          PRIVATE_REVIEW_EVIDENCE_GAP: ${{ needs.private-preparation-readback.outputs.review_evidence_gap }}
-          PRIVATE_REVIEW_TECHNICAL_REVIEW: ${{ needs.private-preparation-readback.outputs.review_technical_review }}
-          PRIVATE_REVIEW_CONTEXT_REVIEW: ${{ needs.private-preparation-readback.outputs.review_context_review }}
-          PRIVATE_REVIEW_NO_TECHNICAL_NEED_PROVEN: ${{ needs.private-preparation-readback.outputs.review_no_technical_need_proven }}
-          PRIVATE_HINT_STATE: ${{ needs.private-preparation-readback.outputs.hint_state }}
-          PRIVATE_HINT_HINTS: ${{ needs.private-preparation-readback.outputs.hint_hints }}
-          PRIVATE_HINT_SUPPRESSED: ${{ needs.private-preparation-readback.outputs.hint_suppressed }}
-          PRIVATE_HINT_READY: ${{ needs.private-preparation-readback.outputs.hint_ready }}
+          RESULT_PRIVATE_READBACK: ${{ steps.readback.outcome || 'skipped' }}
+          PRIVATE_READBACK_STATE: ${{ steps.readback.outputs.state }}
+          PRIVATE_REVIEW_EVIDENCE_GAP: ${{ steps.readback.outputs.review_evidence_gap }}
+          PRIVATE_REVIEW_TECHNICAL_REVIEW: ${{ steps.readback.outputs.review_technical_review }}
+          PRIVATE_REVIEW_CONTEXT_REVIEW: ${{ steps.readback.outputs.review_context_review }}
+          PRIVATE_REVIEW_NO_TECHNICAL_NEED_PROVEN: ${{ steps.readback.outputs.review_no_technical_need_proven }}
+          PRIVATE_HINT_STATE: ${{ steps.readback.outputs.hint_state }}
+          PRIVATE_HINT_HINTS: ${{ steps.readback.outputs.hint_hints }}
+          PRIVATE_HINT_SUPPRESSED: ${{ steps.readback.outputs.hint_suppressed }}
+          PRIVATE_HINT_READY: ${{ steps.readback.outputs.hint_ready }}
         run: python3 scripts/chatgpt_followup_receipt.py
 
   # Explicit historical audit: dispatch only; actual observations and append/readback
