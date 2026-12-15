@@ -96,7 +96,7 @@ class OvertureDiscoveryTests(unittest.TestCase):
         def row(fid, category, confidence):
             return self.feature(fid=fid, name="Fictief Autogarage " + fid,
                                 category=category, confidence=confidence,
-                                website="https://" + fid + ".example/")
+                                website="https://fictief-" + fid + ".nl/")
 
         # The same ordered source data, same 700 limit, same strict scope.
         # Irrelevant name matches cannot crowd eligible rows out of the window.
