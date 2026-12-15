@@ -3,6 +3,18 @@ from unittest.mock import Mock, patch
 import registry_readonly as reg
 
 
+def batch_response(history, approved):
+    response = Mock(status_code=200)
+    response.json.return_value = {
+        "spreadsheetId": reg.LEAD_HISTORY_ID,
+        "valueRanges": [
+            {"range": "LeadHistory!A1:J10000", "majorDimension": "ROWS", "values": history},
+            {"range": "'Approved'!A1:J1000", "majorDimension": "ROWS", "values": approved},
+        ],
+    }
+    return response
+
+
 class RegistryTests(unittest.TestCase):
     def test_read_only(self):
         session = Mock()
@@ -18,3 +30,56 @@ class RegistryTests(unittest.TestCase):
                           return_value={"status": "missing"}):
             with self.assertRaisesRegex(RuntimeError, "historical_suppression_unavailable"):
                 reg.load_suppressions(Mock())
+
+    def test_history_approved_batch_matches_the_two_formatted_gets(self):
+        history = [["header"], ["00123", "", "value"]]
+        approved = [["header"], ["2026-12-15", "00042"]]
+        session = Mock()
+        session.get.return_value = batch_response(history, approved)
+        self.assertEqual(reg.read_history_approved(session), (history, approved))
+        session.get.assert_called_once_with(
+            "https://sheets.googleapis.com/v4/spreadsheets/" + reg.LEAD_HISTORY_ID + "/values:batchGet",
+            params={"ranges": ["LeadHistory!A:J", "Approved!A:J"],
+                    "majorDimension": "ROWS", "valueRenderOption": "FORMATTED_VALUE"},
+            timeout=20)
+        self.assertEqual(len(session.method_calls), 1)
+
+    def test_batch_fails_closed_on_bad_response_without_fallback(self):
+        from copy import deepcopy
+        good = batch_response([["history"]], [["approved"]]).json.return_value
+        for bad in (
+            None, {},
+            dict(good, spreadsheetId="wrong"),
+            dict(good, valueRanges=[]),
+            dict(good, valueRanges=good["valueRanges"][:1]),
+            dict(good, valueRanges=list(reversed(good["valueRanges"]))),
+            dict(good, valueRanges=[good["valueRanges"][0]] * 2),
+            dict(good, valueRanges=[*good["valueRanges"], good["valueRanges"][0]]),
+        ):
+            with self.subTest(case=bad):
+                session = Mock()
+                session.get.return_value = Mock(status_code=200, **{"json.return_value": bad})
+                with self.assertRaisesRegex(RuntimeError, "registry_read_failed"):
+                    reg.read_history_approved(session)
+                self.assertEqual(len(session.method_calls), 1)
+        for changes in ({"range": "LeadHistory!A2:J10000"}, {"range": "LeadHistory!A1:I10000"},
+                        {"range": "Other!A1:J10000"}, {"range": None},
+                        {"majorDimension": "COLUMNS"}, {"values": None}, {"values": "invalid"}):
+            bad = deepcopy(good)
+            bad["valueRanges"][0].update(changes)
+            session = Mock()
+            session.get.return_value = Mock(status_code=200, **{"json.return_value": bad})
+            with self.subTest(changes=changes), self.assertRaisesRegex(RuntimeError, "registry_read_failed"):
+                reg.read_history_approved(session)
+            self.assertEqual(len(session.method_calls), 1)
+        for status in (401, 403, 429, 500):
+            session = Mock()
+            session.get.return_value = Mock(status_code=status)
+            with self.subTest(status=status), self.assertRaisesRegex(RuntimeError, "registry_read_failed"):
+                reg.read_history_approved(session)
+            self.assertEqual(len(session.method_calls), 1)
+        session = Mock()
+        session.get.side_effect = TimeoutError("private detail")
+        with self.assertRaisesRegex(RuntimeError, "^registry_read_failed$"):
+            reg.read_history_approved(session)
+        self.assertEqual(len(session.method_calls), 1)
