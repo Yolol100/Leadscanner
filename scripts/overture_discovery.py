@@ -15,7 +15,9 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 
-from target_scope import is_blocked_place, is_foreign_country_hint, is_profile_keyword, profile_category_terms, requested_category_terms
+from target_scope import (default_primary_scope, is_blocked_place, is_foreign_country_hint,
+                          is_profile_keyword, primary_scope_allows, profile_category_terms,
+                          requested_category_terms)
 from url_safety import is_public_http_url
 from overture_website_references import CurrentReferences, release_pair, older_conflicts, HISTORY_TIMEOUT
 
@@ -421,12 +423,16 @@ def read_candidates(
     diagnostics: dict | None = None,
     no_website_first: bool = False,
     website_not_listed: list | None = None,
+    strict_default_scope: bool = False,
 ) -> list[dict]:
     if not 1 <= max_results <= MAX_RESULTS:
         raise ValueError(f"max_results must be 1-{MAX_RESULTS}")
 
     if website_not_listed is not None and not require_website:
         raise ValueError("website_hint_collection_requires_verified_stream")
+    allowed = default_primary_scope(keywords) if strict_default_scope else None
+    if strict_default_scope and (not require_website or allowed is None):
+        raise ValueError("strict_default_scope_requires_default_verified_stream")
     candidates: list[dict] = []
     missing_sites = []
     listed_ids = set()
@@ -541,11 +547,14 @@ def read_candidates(
                 "website_reference_current_status": "BLOCKED" if references.blocked else "COMPLETE",
                 "website_reference_current_excluded": len(missing_sites) - len(eligible),
             })
-        website_not_listed.extend(_bounded_candidates(eligible, max_results, True))
-    return _bounded_candidates(candidates, max_results, no_website_first)
+        website_not_listed.extend(_bounded_candidates(
+            eligible, max_results, True, allowed_primary_categories=allowed))
+    return _bounded_candidates(
+        candidates, max_results, no_website_first, allowed_primary_categories=allowed)
 
 
-def _bounded_candidates(candidates, max_results, no_website_first):
+def _bounded_candidates(candidates, max_results, no_website_first, *,
+                        allowed_primary_categories=None):
     candidates.sort(
         key=lambda item: (
             (item["website_hint"] is not None if no_website_first
@@ -574,6 +583,11 @@ def _bounded_candidates(candidates, max_results, no_website_first):
         if key in seen:
             continue
         seen.add(key)
+        # Keep the same winning representative for each source ID. Only rows
+        # passing the existing strict primary-sector gate consume the window.
+        # Do not promote an alternate duplicate of a rejected representative.
+        if not primary_scope_allows(item, allowed_primary_categories):
+            continue
         deduplicated.append(item)
         if len(deduplicated) >= max_results:
             break
@@ -716,6 +730,7 @@ def discover(
     probe_websites: bool,
     no_website_first: bool = False,
     include_website_hints: bool = False,
+    strict_default_scope: bool = False,
 ) -> dict:
     if include_website_hints and not require_website:
         raise ValueError("website_hint_collection_requires_verified_stream")
@@ -756,6 +771,7 @@ def discover(
             require_website=require_website,
             diagnostics=download_diagnostics,
             no_website_first=no_website_first,
+            **({"strict_default_scope": True} if strict_default_scope else {}),
             **({"website_not_listed": missing_sites} if include_website_hints else {}),
         )
         if include_website_hints:
