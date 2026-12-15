@@ -8,8 +8,8 @@ def batch_response(history, approved):
     response.json.return_value = {
         "spreadsheetId": reg.LEAD_HISTORY_ID,
         "valueRanges": [
-            {"range": "LeadHistory!A1:J10000", "majorDimension": "ROWS", "values": history},
-            {"range": "'Approved'!A1:J1000", "majorDimension": "ROWS", "values": approved},
+            {"range": "LeadHistory!A1:H10000", "majorDimension": "ROWS", "values": history},
+            {"range": "'Approved'!A1:I101", "majorDimension": "ROWS", "values": approved},
         ],
     }
     return response
@@ -44,6 +44,29 @@ class RegistryTests(unittest.TestCase):
             timeout=20)
         self.assertEqual(len(session.method_calls), 1)
 
+    def test_batch_accepts_clamped_or_wider_complete_ranges(self):
+        for history_end in ("H", "I", "J"):
+            for approved_end in ("I", "J"):
+                with self.subTest(history=history_end, approved=approved_end):
+                    session = Mock()
+                    response = batch_response([["history"]], [["approved"]])
+                    data = response.json.return_value
+                    data["valueRanges"][0]["range"] = "LeadHistory!A1:" + history_end + "10000"
+                    data["valueRanges"][1]["range"] = "'Approved'!A1:" + approved_end + "101"
+                    session.get.return_value = response
+                    self.assertEqual(reg.read_history_approved(session),
+                                     ([["history"]], [["approved"]]))
+                    session.get.assert_called_once()
+
+    def test_batch_rejects_approved_range_missing_status_column(self):
+        session = Mock()
+        response = batch_response([["history"]], [["approved"]])
+        response.json.return_value["valueRanges"][1]["range"] = "Approved!A1:H101"
+        session.get.return_value = response
+        with self.assertRaisesRegex(RuntimeError, "registry_read_failed"):
+            reg.read_history_approved(session)
+        session.get.assert_called_once()
+
     def test_batch_fails_closed_on_bad_response_without_fallback(self):
         from copy import deepcopy
         good = batch_response([["history"]], [["approved"]]).json.return_value
@@ -62,7 +85,7 @@ class RegistryTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "registry_read_failed"):
                     reg.read_history_approved(session)
                 self.assertEqual(len(session.method_calls), 1)
-        for changes in ({"range": "LeadHistory!A2:J10000"}, {"range": "LeadHistory!A1:I10000"},
+        for changes in ({"range": "LeadHistory!A2:J10000"}, {"range": "LeadHistory!A1:G10000"},
                         {"range": "Other!A1:J10000"}, {"range": None},
                         {"majorDimension": "COLUMNS"}, {"values": None}, {"values": "invalid"}):
             bad = deepcopy(good)

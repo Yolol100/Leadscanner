@@ -134,8 +134,13 @@ def read_history_approved(session):
             raise RuntimeError("missing_ranges")
         results = []
         for tab, value_range in zip(tabs, ranges):
-            # Sheets can normalize whole-column A1 notation to A1:J<grid rows>.
-            expected = r"(?:'" + re.escape(tab) + r"'|" + re.escape(tab) + r")!A(?:1)?:J(?:[1-9][0-9]*)?"
+            # Sheets clamps A:J to the actual grid width. The live history
+            # grid ends at H and Approved ends at I. Still require all schema
+            # columns, the same tab and a range starting at row 1; retain
+            # wider responses through J to detect unexpected populated cells.
+            end_columns = "[HIJ]" if tab == LEAD_HISTORY_TAB else "[IJ]"
+            expected = (r"(?:'" + re.escape(tab) + r"'|" + re.escape(tab)
+                        + r")!A(?:1)?:" + end_columns + r"(?:[1-9][0-9]*)?")
             if (not isinstance(value_range, dict)
                     or not isinstance(value_range.get("range"), str)
                     or not re.fullmatch(expected, value_range["range"])
