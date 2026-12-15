@@ -112,11 +112,49 @@ def require_current_approved_batch(approved, history, run_id):
     return len(expected)
 
 
+def read_history_approved(session):
+    """One read-only batchGet for the same full columns as the two old GETs."""
+    if not _ID.fullmatch(LEAD_HISTORY_ID):
+        raise RuntimeError("registry_location_invalid")
+    tabs = (LEAD_HISTORY_TAB, "Approved")
+    url = ("https://sheets.googleapis.com/v4/spreadsheets/"
+           + LEAD_HISTORY_ID + "/values:batchGet")
+    try:
+        response = session.get(
+            url, params={"ranges": [tab + "!A:J" for tab in tabs],
+                         "majorDimension": "ROWS", "valueRenderOption": "FORMATTED_VALUE"},
+            timeout=20)
+        if response.status_code != 200:
+            raise RuntimeError("read_failed")
+        data = response.json()
+        if not isinstance(data, dict) or data.get("spreadsheetId") != LEAD_HISTORY_ID:
+            raise RuntimeError("wrong_spreadsheet")
+        ranges = data.get("valueRanges")
+        if not isinstance(ranges, list) or len(ranges) != len(tabs):
+            raise RuntimeError("missing_ranges")
+        results = []
+        for tab, value_range in zip(tabs, ranges):
+            # Sheets can normalize whole-column A1 notation to A1:J<grid rows>.
+            expected = r"(?:'" + re.escape(tab) + r"'|" + re.escape(tab) + r")!A(?:1)?:J(?:[1-9][0-9]*)?"
+            if (not isinstance(value_range, dict)
+                    or not isinstance(value_range.get("range"), str)
+                    or not re.fullmatch(expected, value_range["range"])
+                    or value_range.get("majorDimension") != "ROWS"
+                    or not isinstance(value_range.get("values"), list)):
+                raise RuntimeError("invalid_range")
+            results.append(value_range["values"])
+        return tuple(results)
+    except Exception:
+        # Preserve the old fail-closed read contract: never fall back to a
+        # partial snapshot, a different spreadsheet, or an automatic retry.
+        raise RuntimeError("registry_read_failed") from None
+
+
 def load_discovery_snapshot(session=None, *, current_run=None):
     """Read complete suppression state and its exact history once per stage."""
     session = session if session is not None else authorized_session()
     baseline = load_suppressions(session=session)
-    values = read_values(session, LEAD_HISTORY_ID, LEAD_HISTORY_TAB)
+    values, approved = read_history_approved(session)
     if not values or values[0] != LEAD_HISTORY_HEADERS:
         raise RuntimeError("lead_history_headers_invalid")
     history = []
@@ -143,7 +181,6 @@ def load_discovery_snapshot(session=None, *, current_run=None):
         history.append({"identity": identity, "status": status, "row_number": number,
                         "source": "LeadHistory", "first_seen_run": run_id})
 
-    approved = read_values(session, LEAD_HISTORY_ID, "Approved")
     validate_approved_snapshot(approved, values)
     if current_run is not None:
         require_current_approved_batch(approved, values, current_run)
