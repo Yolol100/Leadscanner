@@ -137,7 +137,8 @@ jobs:
       github.event.issue.number == 1720 &&
       !github.event.issue.pull_request &&
       github.event.comment.user.login == 'Yolol100' &&
-      startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_')
+      startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_') &&
+      contains(github.event.comment.body, '_WITH_AUDITS:')
     uses: Yolol100/seochecker/.github/workflows/lead-batch-technical.yml@686df3122f3399eff0638e6b3b41c27603f0abe7
     with:
       lead_goal: ${{ needs.execute.outputs.verified_batch_goal }}
@@ -160,7 +161,8 @@ jobs:
       github.event.issue.number == 1720 &&
       !github.event.issue.pull_request &&
       github.event.comment.user.login == 'Yolol100' &&
-      startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_')
+      startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_') &&
+      contains(github.event.comment.body, '_WITH_AUDITS:')
     uses: Yolol100/Designchecker/.github/workflows/lead-batch-design.yml@134e5d7aca1f5e0ed71cd5663be3fa130ac9b40d
     with:
       lead_goal: ${{ needs.execute.outputs.verified_batch_goal }}
