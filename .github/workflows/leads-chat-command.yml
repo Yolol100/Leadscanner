@@ -44,7 +44,10 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
-          cache-dependency-path: requirements.txt
+          cache-dependency-path: |
+            requirements.txt
+            requirements-constraints.txt
+            requirements-evidence.txt
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_UX_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:CAPTURE_UX_EVIDENCE_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:FINAL_UX_DIAG_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:DIAGNOSE_ALTERNATE_HOMEPAGE_47144650987:')
         with:
