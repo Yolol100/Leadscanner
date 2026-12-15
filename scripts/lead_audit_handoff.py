@@ -205,7 +205,8 @@ def main(hint_pool=None):
         count = verify_private_batch(history, evidence,
                                      os.environ["GITHUB_RUN_ID"], goal)
         ready = count == goal
-        audit_ready = specialist_schema_ready(conn, base, ready=ready, goal=goal)
+        audit_ready = (os.environ.get("LEAD_SPECIALISTS_REQUESTED") == "1"
+                       and specialist_schema_ready(conn, base, ready=ready, goal=goal))
         hint_result = "skipped"
         added = 0
         if ready:
