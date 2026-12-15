@@ -15,7 +15,7 @@
 ## Zoekregels en meting
 - Behoud een ondersteunde Overture `basic_category`; gebruik alleen een exact ondersteunde `taxonomy.primary` als de basiscategorie onbekend is. Geen taxonomy-alternates of willekeurige hierarchy-items; brancheconflict = overslaan.
 - Eén primaire hint per domein; parent/subdomein telt als duplicaat. Alleen bij onbewezen homepage-identiteit maximaal één anders genaamde hint op exact hetzelfde domein, binnen hetzelfde budget en met volledige historische uitsluiting. Geen alternatief na robots-, HTTP-, sluitings- of e-mailproblemen.
-- Rapporteer anoniem dekking, hints, sitechecks/budget, historische matches, dubbelen, vaste afwijzingen, alternatieve hints en privé-readback. Vergelijk uitsluitend gelijke regio's, branches, bronrelease en budget. Classificatie is geen lead.
+- Rapporteer anoniem dekking, hints, sitechecks/budget, historische matches, dubbelen, vaste afwijzingen, alternatieve hints en privé-readback. De 16 bestaande toegangsfoutcodes worden als vaste `access_reason_*` subtellers gerapporteerd; de som is `site_rejected_access`. Alleen nieuwe afgewezen websitechecks tellen, niet memo-replays of goedgekeurde kandidaten. Geen extra verzoeken, ruwe foutmeldingen, identiteiten of wijzigingen aan toegangsbeleid. Deze subtellers zijn verklarend en worden niet opnieuw opgeteld bij de algemene afwijzingen. Vergelijk uitsluitend gelijke regio's, branches, bronrelease en budget. Classificatie is geen lead.
 - Code op main; onafhankelijke live acceptatie nog open. Zie [releasecontract](release-receipt-contract.md).
 
 ## Vervolg binnen dezelfde leadopdracht
