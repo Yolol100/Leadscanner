@@ -288,11 +288,11 @@ jobs:
       !github.event.issue.pull_request &&
       github.event.comment.user.login == 'Yolol100' &&
       startsWith(github.event.comment.body, 'LEADS_CHAT_V2:AUDIT_EXISTING_')
-    uses: Yolol100/seochecker/.github/workflows/lead-batch-technical.yml@8bdbc2ee0b8c02a4eb799a87af556af534d509fa
+    uses: Yolol100/seochecker/.github/workflows/lead-batch-technical.yml@12d9374f09e1f20a4e7d6df23a05a976fe6faf00
     with:
       lead_goal: ${{ needs.execute.outputs.existing_audit_goal }}
       source_run: ${{ needs.execute.outputs.existing_audit_source_run }}
-      source_ref: 8bdbc2ee0b8c02a4eb799a87af556af534d509fa
+      source_ref: 12d9374f09e1f20a4e7d6df23a05a976fe6faf00
     secrets:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
@@ -310,12 +310,12 @@ jobs:
       !github.event.issue.pull_request &&
       github.event.comment.user.login == 'Yolol100' &&
       startsWith(github.event.comment.body, 'LEADS_CHAT_V2:AUDIT_EXISTING_')
-    uses: Yolol100/Designchecker/.github/workflows/lead-batch-design.yml@7f6ec33484d6eaab8328e7cd984ccf2a0fce9131
+    uses: Yolol100/Designchecker/.github/workflows/lead-batch-design.yml@9c995c3734c20ffe7c8a66617703d834807836f2
     with:
       lead_goal: ${{ needs.execute.outputs.existing_audit_goal }}
       source_run: ${{ needs.execute.outputs.existing_audit_source_run }}
-      designchecker_ref: 7f6ec33484d6eaab8328e7cd984ccf2a0fce9131
-      seochecker_ref: 8bdbc2ee0b8c02a4eb799a87af556af534d509fa
+      designchecker_ref: 9c995c3734c20ffe7c8a66617703d834807836f2
+      seochecker_ref: 12d9374f09e1f20a4e7d6df23a05a976fe6faf00
     secrets:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
