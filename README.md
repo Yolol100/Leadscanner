@@ -1,27 +1,21 @@
 # Leadscanner
 
-Vind Nederlandse lokale bedrijven voor Webactueel. De scanner zoekt, controleert en bewaart uitsluitend bewezen bedrijven in het bestaande privéregister.
+Eén zoekopdracht, één bestaande engine, één privéregister. Webactueel Workflow is de enige controller; de Leads-skill bepaalt de inhoudelijke route.
 
-## Standaardfocus
+## Normale zoekflow
 
-- Installatiebedrijven, inclusief garage-deurinstallateurs
-- Bouwbedrijven
-- Autogarages en motorreparatiebedrijven
+1. **Opdracht:** neem het gewenste aantal en de bestaande doelgroepregels. Standaard: 15 Nederlandse installatiebedrijven (inclusief garagedeurinstallateurs), bouwbedrijven, autogarages en motorreparatiebedrijven. Alleen passende primaire broncategorieën.
+2. **Zoeken en verifiëren:** start één owner-only V2-opdracht via [issue #1720](https://github.com/Yolol100/Leadscanner/issues/1720), met `VERIFIED_GOAL_<aantal>` (1–1000) en één uniek opaque request-ID. De bestaande GitHub Actions-engine leest de volledige historische uitsluitingen vóór websitebezoek, gebruikt PDOK/Overture en verifieert de officiële bedrijfswebsite, actuele lokale activiteit en het letterlijk gepubliceerde algemene zakelijke e-mailadres. Geen losse CHECK vooraf als de engine dezelfde preflight zelf uitvoert.
+3. **Registreren:** laat de bestaande engine uitsluitend geverifieerde nieuwe bedrijven atomair registreren in Approved, WebsiteEvidence en LeadHistory. Hergebruik dezelfde run en bestaande readback; hervat geen onzekere write met een nieuwe opdracht.
+4. **Opleveren:** lees het eindresultaat van dezelfde run. Rapporteer exact het geverifieerde aantal, eventueel tekort en echte blokkades. Candidates en maximaal 25 bestaande NoWebsiteHints zijn afzonderlijke onbewezen hints en tellen niet mee.
 
-Zonder opgegeven aantal: 15 geverifieerde bedrijven in Nederland. De standaardzoekopdracht accepteert alleen passende primaire broncategorieën; een naamovereenkomst alleen is onvoldoende. Andere branches blijven buiten deze standaardroute.
+## Alleen wanneer nodig
 
-## Wat telt als lead
-
-Een bedrijf telt pas mee na controle van de officiële website, actuele lokale activiteit en een exact gepubliceerd algemeen zakelijk e-mailadres. Candidates zijn alleen zoekhints. Historische leads, dubbelen, bounces en afmeldingen worden vóór websitebezoek uitgesloten.
-
-Een eventuele websitebeoordeling gebeurt afzonderlijk, uitsluitend op verzoek. Een geverifieerde lead is geen bewezen koopintentie.
-
-## Gebruik
-
-De eigenaar start één opdracht via [issue #1720](https://github.com/Yolol100/Leadscanner/issues/1720). De normale route is `LEADS_CHAT_V2:VERIFIED_GOAL_15:r-<32hex>`. De uitvoering bewaart de resultaten in het bestaande privéregister en controleert de exacte readback.
+- SEO/UX en commerciële voorbereiding zijn geen onderdeel van de inhoudelijke leadverificatie. De bestaande owner-workflow kan voor een volledig geverifieerd doel van 100, 200 of 300 onder de bestaande schema- en vrijgavepoorten aparte specialistische jobs starten. Dit gedrag blijft behouden; een gewone leadvraag is op zichzelf geen opdracht om nieuwe audits of outreach te starten. Zie het bestaande [vervolgcontract](docs/chatgpt-followup.md).
+- Gebruik historische diagnose- en herstelcommando's alleen bij een concrete blokkade of onderhoudsopdracht; nooit als standaard zoekstap. Gebruik de bestaande run/evidence in plaats van een tweede scan.
 
 ## Grenzen
 
-Geen tweede CRM of leadlijst, geen scraping van afgeschermde bronnen, geen verzonnen contactgegevens, geen automatische e-mailconcepten of verzending. Een gepubliceerd info@-adres is geen toestemming voor commerciële e-mail.
+Geen tweede CRM, scanner of register; geen persoonsverrijking, verzonnen e-mailadressen, scraping van afgeschermde bronnen, automatische mailconcepten of verzending. Historische leads, dubbelen, bounces en opt-outs blijven uitgesloten. Een gepubliceerd info@-adres is geen contacttoestemming of koopintentie.
 
-Technische details: [zoekcontract](docs/lead-only-scope.md), [vervolgworkflow](docs/chatgpt-followup.md), [releasebewijs](docs/release-receipt-contract.md).
+GitHub Actions voert de bestaande engine en CI uit. ChatGPT coördineert en presenteert; bestaande plugins geven toegang tot de private gegevens. Technische details: [zoekcontract](docs/lead-only-scope.md), [vervolgworkflow](docs/chatgpt-followup.md), [releasebewijs](docs/release-receipt-contract.md).
