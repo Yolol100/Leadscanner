@@ -5,6 +5,7 @@ from unittest.mock import Mock, patch
 import registry_readonly as reg
 from approved_handoff import COLS, STATUS
 from test_lead_audit_handoff import rows
+from test_registry_readonly import batch_response
 
 
 def batch_fixture(sizes, run="1234567"):
@@ -63,9 +64,9 @@ class RollingSnapshotTests(unittest.TestCase):
     def test_history_and_suppression_share_one_read_per_stage(self):
         approved, history, _ = batch_fixture((1, 8, 10, 81))
         conn = Mock()
+        conn.get.return_value = batch_response(history, approved)
         def read(_conn, _sid, tab):
-            return {"LeadHistory": history, "Approved": approved,
-                    "DraftQueue": [reg.DRAFT_QUEUE_HEADERS]}[tab]
+            return {"DraftQueue": [reg.DRAFT_QUEUE_HEADERS]}[tab]
         with patch.object(reg, "load_suppressions", return_value=[]) as base, \
              patch.object(reg, "read_values", side_effect=read) as reader:
             suppressions, actual = reg.load_discovery_snapshot(
@@ -73,18 +74,24 @@ class RollingSnapshotTests(unittest.TestCase):
             self.assertIs(actual, history)
             self.assertEqual(len(suppressions), 100)
             self.assertEqual([c.args[2] for c in reader.call_args_list],
-                             ["LeadHistory", "Approved", "DraftQueue"])
+                             ["DraftQueue"])
             base.assert_called_once_with(session=conn)
+            conn.get.assert_called_once()
+            conn.get.reset_mock()
             reader.reset_mock()
             self.assertEqual(reg.load_discovery_suppressions(session=conn), suppressions)
             self.assertEqual([c.args[2] for c in reader.call_args_list],
-                             ["LeadHistory", "Approved", "DraftQueue"])
+                             ["DraftQueue"])
+            conn.get.assert_called_once()
         conn.post.assert_not_called()
 
     def test_snapshot_failure_blocks_before_draftqueue_and_hints(self):
         approved, history, _ = batch_fixture((19, 81))
+        conn = Mock()
+        conn.get.return_value = batch_response(history, approved[:-1])
         with patch.object(reg, "load_suppressions", return_value=[]), \
-             patch.object(reg, "read_values", side_effect=[history, approved[:-1]]) as reader:
+             patch.object(reg, "read_values") as reader:
             with self.assertRaisesRegex(RuntimeError, "approved_latest_batch_mismatch"):
-                reg.load_discovery_snapshot(session=Mock(), current_run="1234567")
-            self.assertEqual(reader.call_count, 2)
+                reg.load_discovery_snapshot(session=conn, current_run="1234567")
+            reader.assert_not_called()
+            conn.get.assert_called_once()
