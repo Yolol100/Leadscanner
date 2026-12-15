@@ -269,6 +269,22 @@ class ChatCommandTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 command.validate(versioned_event(mode))
 
+    def test_specialists_require_explicit_bounded_owner_command(self):
+        for goal in (100, 200, 300):
+            for suffix, expected in (("", "0"), ("_WITH_AUDITS", "1")):
+                mode = f"VERIFIED_GOAL_{goal}{suffix}"
+                request = versioned_event(mode)
+                request["comment"]["created_at"] = "2026-11-12T10:00:00Z"
+                self.assertEqual(command.validate(request), mode)
+                self.assertEqual(command.requested_goal(mode), goal)
+                with patch.dict("os.environ", {"LEAD_SPECIALISTS_REQUESTED": "1"}), \
+                     patch.object(command.subprocess, "run") as runner:
+                    command.execute(mode, event=request)
+                self.assertEqual(runner.call_args.kwargs["env"]["LEAD_SPECIALISTS_REQUESTED"], expected)
+        for goal in (1, 90, 301, 1000):
+            with self.assertRaises(ValueError):
+                command.validate(versioned_event(f"VERIFIED_GOAL_{goal}_WITH_AUDITS"))
+
     def test_exact_goal_needs_trusted_event_time(self):
         for value in ("", "not-a-date", "9999-01-01T00:00:00Z"):
             request = versioned_event("VERIFIED_GOAL_450")
