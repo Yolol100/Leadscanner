@@ -285,6 +285,22 @@ class ChatCommandTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 command.validate(versioned_event(f"VERIFIED_GOAL_{goal}_WITH_AUDITS"))
 
+    def test_existing_audit_is_owner_only_and_never_discovery(self):
+        from unittest.mock import patch
+        import existing_batch_audit
+        mode = "AUDIT_EXISTING_1234567_100"
+        request = versioned_event(mode)
+        self.assertEqual(command.existing_audit_scope(command.validate(request)), ("1234567", 100))
+        with self.assertRaises(ValueError):
+            command.validate(event(mode))
+        for bad in ("AUDIT_EXISTING_0_100", "AUDIT_EXISTING_123_10", "AUDIT_EXISTING_123_100_extra"):
+            with self.assertRaises(ValueError):
+                command.validate(versioned_event(bad))
+        with patch.object(existing_batch_audit, "run_for_owner") as audit, patch.object(command.subprocess, "run") as runner:
+            command.execute(mode, event=request)
+            audit.assert_called_once_with(request)
+            runner.assert_not_called()
+
     def test_exact_goal_needs_trusted_event_time(self):
         for value in ("", "not-a-date", "9999-01-01T00:00:00Z"):
             request = versioned_event("VERIFIED_GOAL_450")
