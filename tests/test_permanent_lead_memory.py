@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from dedupe_preflight import match_candidate
+from test_registry_readonly import batch_response
 from registry_readonly import (
     DRAFT_QUEUE_HEADERS, LEAD_HISTORY_HEADERS, load_discovery_suppressions,
 )
@@ -30,8 +31,10 @@ class PermanentLeadMemoryTests(unittest.TestCase):
 
         from approved_handoff import COLS, STATUS
         approved = [list(COLS), self.HISTORY[:5] + ["1", "hoveniers", "Goedendag,", STATUS]]
+        session.get.return_value = batch_response(history, approved)
+
         def read(_session, _spreadsheet_id, tab):
-            return {"LeadHistory": history, "Approved": approved, "DraftQueue": queue}[tab]
+            return {"DraftQueue": queue}[tab]
 
         return session, read
 
@@ -41,7 +44,9 @@ class PermanentLeadMemoryTests(unittest.TestCase):
              patch("registry_readonly.read_values", side_effect=read) as reads:
             registry = load_discovery_suppressions(session)
         hmac.assert_called_once_with(session=session)
-        self.assertEqual(reads.call_count, 3)
+        session.get.assert_called_once()
+        self.assertEqual(reads.call_count, 1)
+        self.assertEqual(reads.call_args.args[2], "DraftQueue")
         # A different name with the same site must still be excluded.
         self.assertIsNotNone(match_candidate({
             "name_hint": "Andere bedrijfsnaam", "website_hint": "https://hovenier-fictief.nl/"
