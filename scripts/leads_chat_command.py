@@ -79,9 +79,16 @@ MODES = frozenset({
 def requested_goal(mode):
     """New owner-only V2 mode. Numbers are strict, never shell input."""
     match = re.fullmatch(r"VERIFIED_GOAL_([1-9][0-9]{0,3})", str(mode))
+    if specialists_requested(mode):
+        return int(str(mode).split("_")[2])
     goal = int(match[1]) if match else 0
     return goal if 1 <= goal <= 1000 else None
 
+
+
+def specialists_requested(mode):
+    """Only an explicit, bounded owner command may request both audits."""
+    return re.fullmatch(r"VERIFIED_GOAL_(100|200|300)_WITH_AUDITS", str(mode)) is not None
 
 
 def parse_command(raw: object) -> tuple[str, str | None]:
@@ -313,6 +320,7 @@ def execute(mode: str, *, event=None) -> None:
             RADIUS="30",
             LEAD_CAMPAIGN_SINCE_UTC=created.isoformat(),
             LEAD_CAMPAIGN_GOAL=str(goal),
+            LEAD_SPECIALISTS_REQUESTED="1" if specialists_requested(mode) else "0",
         )
         subprocess.run([sys.executable, *args], check=True, env=environment)
     elif mode in REGIONAL_VERIFIED or mode in EXTRA_VERIFIED:
