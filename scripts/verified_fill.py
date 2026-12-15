@@ -41,6 +41,7 @@ ACCESS_REJECTION_REASONS = (
     "homepage_http_unavailable", "homepage_non_html", "homepage_size_limit",
     "homepage_request_timeout", "homepage_network_unavailable",
     "homepage_redirect_limit", "homepage_unavailable",
+    "homepage_robots_disallowed_redirect", "access_challenge",
 )
 # Fixed, not user-configurable region sets for the additional 450 -> 500 goal.
 # Continue beyond the already sampled 24 regions without unbounded scanning.

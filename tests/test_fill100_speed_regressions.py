@@ -131,6 +131,11 @@ class FastRefillTests(unittest.TestCase):
     def test_access_reasons_are_fixed_exact_and_not_counted_again_on_cache_hit(self):
         from verified_fill import ACCESS_REJECTION_REASONS, RunScanMemo
 
+        # Keep the producer contract covered independently of the list used below.
+        self.assertIn("homepage_robots_disallowed_redirect", ACCESS_REJECTION_REASONS)
+        self.assertIn("access_challenge", ACCESS_REJECTION_REASONS)
+        self.assertEqual(len(set(ACCESS_REJECTION_REASONS)), len(ACCESS_REJECTION_REASONS))
+
         # Exact existing access codes, plus arbitrary private callback text,
         # missing/multiple reasons and a successful verifier outcome.
         reasons = [(reason,) for reason in ACCESS_REJECTION_REASONS]
