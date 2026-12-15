@@ -11,7 +11,7 @@ Eén zoekopdracht, één bestaande engine, één privéregister. Webactueel Work
 
 ## Alleen wanneer nodig
 
-- SEO/UX en commerciële voorbereiding zijn geen onderdeel van de inhoudelijke leadverificatie. De bestaande owner-workflow kan voor een volledig geverifieerd doel van 100, 200 of 300 onder de bestaande schema- en vrijgavepoorten aparte specialistische jobs starten. Dit gedrag blijft behouden; een gewone leadvraag is op zichzelf geen opdracht om nieuwe audits of outreach te starten. Zie het bestaande [vervolgcontract](docs/chatgpt-followup.md).
+- SEO/UX en commerciële voorbereiding zijn geen onderdeel van de inhoudelijke leadverificatie. De normale `VERIFIED_GOAL_<aantal>`-opdracht start nooit SEO/UX-jobs en leest geen auditcapaciteit. Alleen wanneer de eigenaar uitdrukkelijk bij dezelfde zoekopdracht beide audits verlangt, accepteert de bestaande route voor 100, 200 of 300 `VERIFIED_GOAL_<aantal>_WITH_AUDITS` met dezelfde opaque ID en alle bestaande vrijgavepoorten. Dit is een opt-in compatibiliteitsroute, geen generieke vervolgrun op een oude batch. Hergebruik bestaande audits bij latere afzonderlijke specialistische opdrachten; geen nieuwe discovery alleen om audits te starten. Zie het bestaande [vervolgcontract](docs/chatgpt-followup.md).
 - Gebruik historische diagnose- en herstelcommando's alleen bij een concrete blokkade of onderhoudsopdracht; nooit als standaard zoekstap. Gebruik de bestaande run/evidence in plaats van een tweede scan.
 
 ## Grenzen
