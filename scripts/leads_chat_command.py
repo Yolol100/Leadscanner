@@ -94,7 +94,7 @@ def specialists_requested(mode):
 
 
 def existing_audit_scope(mode):
-    match = re.fullmatch(r"AUDIT_EXISTING_([1-9][0-9]{0,19})_(100|200|300)", str(mode))
+    match = re.fullmatch(r"AUDIT_EXISTING_([1-9][0-9]{0,19})_(15|100|200|300)", str(mode))
     return (match[1], int(match[2])) if match else None
 
 
