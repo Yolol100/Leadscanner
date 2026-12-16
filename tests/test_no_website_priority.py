@@ -84,6 +84,9 @@ class NoWebsitePriorityTests(unittest.TestCase):
         self.assertEqual(len(state["rows"]),2)
         self.assertEqual(state["rows"][1][6],STATUS)
         self.assertNotIn("email", " ".join(HEADERS))
+        with self.assertRaisesRegex(RuntimeError, "replay_conflict"):
+            store_hints(conn,base,"123",[("ow-2","Different fixture","Breda","schilders")])
+        self.assertEqual(conn.post.call_count,1)
 
 class SharedHintTests(unittest.TestCase):
     def test_failed_source_region_is_counted_as_partial_hint_coverage(self):
