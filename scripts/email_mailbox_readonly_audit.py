@@ -103,7 +103,6 @@ def run_for_owner(event):
 
     from registry_readonly import authorized_session, load_discovery_snapshot
     from fast_website_evidence import _read
-    from private_candidate_handoff import SHEET_ID
 
     execution = mx.base.valid_run(os.environ.get("GITHUB_RUN_ID", ""))
     session = authorized_session()
