@@ -45,7 +45,8 @@ def run():
     sheets = meta.json().get("sheets")
     if not isinstance(sheets, list):
         return {"state": "BLOCKED", "stage": "SHEET_METADATA", "reason": "INVALID_RESPONSE",
-                "writer_credentials": writer_ready, "lead_readback": "NOT_CHECKED"}
+                "writer_credentials_constructed": writer_ready, "live_write_verified": False,
+                "lead_readback": "NOT_CHECKED"}
     matches = [s.get("properties", {}) for s in sheets
                if s.get("properties", {}).get("title") == TAB]
     tab_capacity, tab_id_present = None, False
