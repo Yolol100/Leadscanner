@@ -72,18 +72,12 @@ def run():
             elif rows[0] != HEADERS:
                 tab_state, tab_reason = "BLOCKED", "HEADER_MISMATCH"
             else:
-                ids, names, invalid = set(), set(), 0
-                for row in rows[1:]:
-                    if (not isinstance(row, list) or len(row) != 8 or
-                            not row[1] or not row[2] or not row[3] or
-                            row[5:7] != ["Overture Maps Places", "WEBSITE_NOT_LISTED_UNVERIFIED"] or
-                            row[1] in ids):
-                        invalid += 1
-                    else:
-                        ids.add(row[1])
-                        names.add((row[2].casefold(), row[3].casefold()))
-                tab_state = "READY" if invalid == 0 else "BLOCKED"
-                tab_reason = "SCHEMA_OK" if invalid == 0 else "ROW_SHAPE_OR_DUPLICATE"
+                from no_website_priority import _hint_keys
+                try:
+                    _hint_keys(rows)
+                    tab_state, tab_reason = "READY", "SCHEMA_OK"
+                except Exception:
+                    tab_state, tab_reason = "BLOCKED", "ROW_SHAPE_OR_DUPLICATE"
         tab_capacity = grid.get("rowCount")
         tab_id_present = isinstance(tab_id, int)
     try:
