@@ -56,7 +56,7 @@ class NativeHandoffTests(unittest.TestCase):
                 self.assertEqual(receipt[key], "NOT_RUN")
 
     def test_plain_eligible_goals_complete_leads_without_audits(self):
-        for goal in (100, 200, 300):
+        for goal in (15, 100, 200, 300):
             env = environment(goal, RESULT_TECHNICAL_SEO="skipped", RESULT_UX_BOOKING="skipped",
                               PRIVATE_READBACK_STATE="PARTIAL", PRIVATE_REVIEW_EVIDENCE_GAP=str(goal),
                               PRIVATE_REVIEW_TECHNICAL_REVIEW="0")
