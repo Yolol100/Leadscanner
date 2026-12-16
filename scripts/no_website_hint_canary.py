@@ -36,7 +36,6 @@ def run() -> int:
     if not spreadsheet_id or spreadsheet_id == PRODUCTION_SHEET_ID:
         raise RuntimeError("canary_target_invalid")
 
-    from registry_readonly import authorized_session
     session = authorized_writer()
     base = "https://sheets.googleapis.com/v4/spreadsheets/" + spreadsheet_id
     meta = session.get(base + "?fields=sheets(properties(sheetId,title,gridProperties))",
