@@ -86,6 +86,23 @@ class NoWebsitePriorityTests(unittest.TestCase):
         self.assertNotIn("email", " ".join(HEADERS))
 
 class SharedHintTests(unittest.TestCase):
+    def test_failed_source_region_is_counted_as_partial_hint_coverage(self):
+        from verified_fill import fill_verified
+        from no_website_priority import HintPool
+        from dedupe_preflight import candidate_identity
+        registry = [{"identity": candidate_identity({"name_hint": n}),
+                     "status": "sent", "row_number": i}
+                    for i, n in enumerate(("Old fixture A", "Old fixture B"), 2)]
+        pool = HintPool([list(HEADERS)])
+        discover = Mock(side_effect=RuntimeError("fixture source unavailable"))
+        result = fill_verified("Delft", ["vakbedrijven"], 25, target=1,
+                               discoverer=discover, verifier=Mock(),
+                               load_registry=lambda: registry, hint_pool=pool)
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["counts"]["source_errors"], 1)
+        self.assertEqual(pool.incomplete_sources, 1)
+        self.assertFalse(pool.failed)
+
     def test_one_source_call_preserves_verified_capacity_and_no_site_hint(self):
         from verified_fill import fill_verified
         from no_website_priority import HintPool
