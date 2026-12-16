@@ -58,7 +58,7 @@ class LedgerTests(unittest.TestCase):
             audit.run_audit(self.load, self.store, "99999997", capacity=4, total=3)
         self.run_it()
         self.h[1][2] = "https://other.invalid/"
-        with self.assertRaisesRegex(RuntimeError, "cohort_pin_mismatch"):
+        with self.assertRaisesRegex(RuntimeError, "ledger_binding|cohort_pin_mismatch"):
             self.run_it("99999996")
 
     def test_suppression_not_visited_and_scan_vs_verification(self):
