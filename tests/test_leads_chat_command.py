@@ -306,6 +306,8 @@ class ChatCommandTests(unittest.TestCase):
                     "AUDIT_EXISTING_123_100_extra"):
             with self.assertRaises(ValueError):
                 command.validate(versioned_event(bad))
+        mode = "AUDIT_EXISTING_1234567_100"
+        request = versioned_event(mode)
         with TemporaryDirectory() as tmp:
             output = Path(tmp) / "output"
             with patch.dict("os.environ", {"GITHUB_OUTPUT":str(output), "GITHUB_EVENT_NAME":"issue_comment",
