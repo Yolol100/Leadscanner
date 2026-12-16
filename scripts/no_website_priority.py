@@ -183,6 +183,8 @@ class HintPool:
             raise RuntimeError("private_no_site_suppression_unavailable")
         hints = [item for item in self.items if not match_candidate(
             {**self.identities[item[0]], "name_hint": item[1]}, fresh_registry)]
+        if not hints:
+            return 0
         base = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID
         return store_hints(authorized_writer(), base, run_id, hints)
 
