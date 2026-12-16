@@ -25,8 +25,8 @@ class ReadonlyMailboxAuditTests(unittest.TestCase):
         ]
         load = Mock(side_effect=[self.state, self.state])
         scope, existing = self._patch_scope(records, records, {"a": "MX_PRESENT"})
-        with scope, existing, patch.object(
-                audit.mx, "classify_domain", return_value="MX_PRESENT") as classify, \
+        with scope, existing, patch.object(audit.mx, "EXPECTED_UNRESOLVED", 2), \
+             patch.object(audit.mx, "classify_domain", return_value="MX_PRESENT") as classify, \
              patch.object(audit.mx.base, "suppressed", return_value=False):
             result = audit.run_readonly(load, resolver_factory=lambda **kwargs: object())
         self.assertEqual(result["dns_observed_records"], 2)
@@ -45,7 +45,8 @@ class ReadonlyMailboxAuditTests(unittest.TestCase):
         records = [{"record_key": "a", "email": "info@example.test"}]
         load = Mock(side_effect=[self.state, self.state])
         scope, existing = self._patch_scope(records, records)
-        with scope, existing, patch.object(audit.mx, "classify_domain") as classify, \
+        with scope, existing, patch.object(audit.mx, "EXPECTED_UNRESOLVED", 1), \
+             patch.object(audit.mx, "classify_domain") as classify, \
              patch.object(audit.mx.base, "suppressed", return_value=True):
             result = audit.run_readonly(load, resolver_factory=lambda **kwargs: object())
         classify.assert_not_called()
@@ -56,8 +57,8 @@ class ReadonlyMailboxAuditTests(unittest.TestCase):
         changed = (self.state[0], self.state[1], [["header"], ["changed"]])
         load = Mock(side_effect=[self.state, changed])
         scope, existing = self._patch_scope(records, records)
-        with scope, existing, patch.object(
-                audit.mx, "classify_domain", return_value="MX_PRESENT"), \
+        with scope, existing, patch.object(audit.mx, "EXPECTED_UNRESOLVED", 1), \
+             patch.object(audit.mx, "classify_domain", return_value="MX_PRESENT"), \
              patch.object(audit.mx.base, "suppressed", return_value=False):
             with self.assertRaisesRegex(RuntimeError, "readonly_source_changed"):
                 audit.run_readonly(load, resolver_factory=lambda **kwargs: object())
