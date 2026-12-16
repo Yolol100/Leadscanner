@@ -226,14 +226,17 @@ def main():
         # Same existing register, same read-only credential, no new provider.
         # The optional hint step is explicitly partial if its append was uncertain.
         hint_result = os.environ.get("RESULT_NO_WEBSITE_HINTS", "")
-        if hint_result == "success":
+        if hint_result in {"success", "partial"}:
             from no_website_priority import _read as read_tab
             try:
                 receipt["website_hint_review"] = prepare_hint_summary(
                     read_tab(conn, base, "NoWebsiteHints!A1:H10000"),
                     registry, run_id,
                     int(os.environ.get("EXPECTED_NO_WEBSITE_ADDED", "")))
-                receipt["website_hint_review"]["state"] = "READY"
+                receipt["website_hint_review"]["state"] = (
+                    "PARTIAL" if hint_result == "partial" else "READY")
+                if hint_result == "partial":
+                    receipt["state"] = "PARTIAL"
             except Exception:
                 receipt["website_hint_review"] = {"state": "BLOCKED"}
                 receipt["state"] = "PARTIAL"
