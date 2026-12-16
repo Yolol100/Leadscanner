@@ -80,7 +80,7 @@ jobs:
           path: seochecker
           persist-credentials: false
       - name: Checkout the existing private append/readback helper for the historical email audit
-        if: startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_FRESH_AUDIT_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_GAP_RETEST_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_GAP_RESUME_2097:')
+        if: startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_FRESH_AUDIT_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_GAP_RETEST_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_GAP_RESUME_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_MX_DIAGNOSTIC_2097:')
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Yolol100/seochecker
