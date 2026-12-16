@@ -209,18 +209,40 @@ def main(hint_pool=None):
                        and specialist_schema_ready(conn, base, ready=ready, goal=goal))
         hint_result = "skipped"
         added = 0
+        hint_diagnostic = "NOT_APPLICABLE"
         if ready:
             hint_result = "failure"
+            hint_diagnostic = "HINT_POOL_UNAVAILABLE"
             if hint_pool is not None:
                 try:
                     added = hint_pool.save_after_verified_readback(run_id, all_suppressions)
-                    hint_result = "success"
-                except Exception:
-                    # Lead readback remains valid; the hint step is partial.
-                    # Never retry an uncertain private append here.
-                    pass
+                    hint_result = "partial" if hint_pool.incomplete_sources else "success"
+                    hint_diagnostic = ("SOURCE_CROSSCHECK_INCOMPLETE"
+                                       if hint_pool.incomplete_sources else "NONE")
+                except Exception as exc:
+                    # Never expose exception text, credentials, identities or URLs.
+                    safe = {
+                        "private_no_site_collection_failed": "HINT_COLLECTION_FAILED",
+                        "private_no_site_suppression_unavailable": "HINT_SUPPRESSION_UNAVAILABLE",
+                        "private_no_site_run_invalid": "HINT_RUN_INVALID",
+                        "private_no_site_record_incomplete": "HINT_RECORD_INVALID",
+                        "private_no_site_capacity_exhausted": "HINT_CAPACITY_EXHAUSTED",
+                        "private_no_site_tab_unavailable": "HINT_TAB_METADATA_FAILED",
+                        "private_no_site_duplicate_tab": "HINT_DUPLICATE_TAB",
+                        "private_no_site_create_failed": "HINT_TAB_CREATE_FAILED",
+                        "private_no_site_create_unverified": "HINT_TAB_CREATE_UNVERIFIED",
+                        "private_no_site_read_failed": "HINT_REGISTER_READ_FAILED",
+                        "private_no_site_read_invalid": "HINT_REGISTER_READ_INVALID",
+                        "private_no_site_header_conflict": "HINT_REGISTER_HEADER_CONFLICT",
+                        "private_no_site_history_invalid": "HINT_REGISTER_HISTORY_INVALID",
+                        "private_no_site_append_failed": "HINT_APPEND_FAILED",
+                        "private_no_site_readback_invalid": "HINT_READBACK_INVALID",
+                        "private_no_site_readback_mismatch": "HINT_READBACK_MISMATCH",
+                    }
+                    hint_diagnostic = safe.get(str(exc), "HINT_STORAGE_UNCLASSIFIED")
         print("PRIVATE_NO_SITE_HINTS=" + hint_result + " added=" + str(added)
-              + " verified=0 extra_discovery_calls=0")
+              + " verified=0 extra_discovery_calls=0 diagnostic=" + hint_diagnostic
+              + " incomplete_sources=" + str(getattr(hint_pool, "incomplete_sources", 0)))
         output = os.environ.get("GITHUB_OUTPUT")
         if output:
             with open(output, "a", encoding="utf-8") as stream:
