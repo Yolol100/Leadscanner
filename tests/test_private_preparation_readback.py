@@ -124,6 +124,39 @@ class PreparationReadbackTests(unittest.TestCase):
                 self.assertEqual(receipt["preparation"]["website_hint_review"]["hints"], 0)
                 self.assertEqual(receipt["preparation"]["review_workload"]["evidence_gap"], goal)
 
+    def test_partial_hint_storage_is_read_back_but_never_marked_ready(self):
+        import os
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import Mock, patch
+        from test_chatgpt_followup_receipt import event
+        from private_preparation_readback import main
+
+        with TemporaryDirectory() as tmp:
+            h, e = rows(2)
+            conn = Mock()
+            event_path = Path(tmp) / "event.json"
+            output_path = Path(tmp) / "output"
+            event_path.write_text(json.dumps(event(2)), encoding="utf-8")
+            env = {"GITHUB_EVENT_PATH": str(event_path), "GITHUB_EVENT_NAME": "issue_comment",
+                   "GITHUB_RUN_ID": "1234567", "GITHUB_RUN_ATTEMPT": "1",
+                   "EXPECTED_LEAD_GOAL": "2", "GITHUB_OUTPUT": str(output_path),
+                   "RESULT_NO_WEBSITE_HINTS": "partial", "EXPECTED_NO_WEBSITE_ADDED": "1",
+                   "RESULT_TECHNICAL_SEO": "skipped", "RESULT_UX_BOOKING": "skipped"}
+            with patch.dict(os.environ, env), \
+                 patch("registry_readonly.authorized_session", return_value=conn), \
+                 patch("registry_readonly.load_discovery_snapshot", return_value=([], h)), \
+                 patch("fast_website_evidence._read", return_value=e), \
+                 patch("no_website_priority._read", return_value=[["header"]]), \
+                 patch("private_preparation_readback.prepare_hint_summary",
+                       return_value={"hints":1,"suppressed":0,"ready":1}):
+                self.assertEqual(main(), 0)
+            output = output_path.read_text(encoding="utf-8")
+            self.assertIn("state=PARTIAL", output)
+            self.assertIn("hint_state=PARTIAL", output)
+            self.assertNotIn("hint_state=READY", output)
+            conn.post.assert_not_called()
+
     def test_missing_or_uncertain_is_partial(self):
         h, e, a = sample(100, include_design=True)
         a[1][5] = "NIET_VERIFIEERBAAR"
