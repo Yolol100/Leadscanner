@@ -27,6 +27,34 @@ FOLLOWUP_ACTIONS = {"CONTACT_CTA_REVIEW", "BOOKING_ROUTE_REVIEW"}
 SEO_ACTIONS = {"SEO_INDEXABILITY_REVIEW", "SEO_METADATA_REVIEW",
                "SEO_CANONICAL_REVIEW", "NEEDS_EVIDENCE", "NO_TECHNICAL_NEED_PROVEN"}
 UX_ISSUES = {"mobile_horizontal_overflow_observed", "broken_images_on_both_viewports"}
+def _safe_diagnostic(exc, prefix):
+    """Map known private failures to fixed non-sensitive diagnostic identifiers."""
+    known = {
+        "readback_hint_count_invalid": "HINT_COUNT_INVALID",
+        "readback_hint_count_mismatch": "HINT_COUNT_MISMATCH",
+        "private_no_site_read_failed": "HINT_REGISTER_READ_FAILED",
+        "private_no_site_read_invalid": "HINT_REGISTER_READ_INVALID",
+        "private_no_site_header_conflict": "HINT_REGISTER_HEADER_CONFLICT",
+        "private_no_site_history_invalid": "HINT_REGISTER_HISTORY_INVALID",
+        "readback_owner_gate_invalid": "OWNER_GATE_INVALID",
+        "readback_audit_unavailable": "AUDIT_REGISTER_UNAVAILABLE",
+        "readback_specialist_result_invalid": "SPECIALIST_RESULT_INVALID",
+        "readback_specialist_scope_invalid": "SPECIALIST_SCOPE_INVALID",
+        "readback_batch_incomplete": "VERIFIED_BATCH_INCOMPLETE",
+        "readback_audit_rows_invalid": "AUDIT_ROWS_INVALID",
+        "readback_audit_headers_invalid": "AUDIT_HEADERS_INVALID",
+        "readback_audit_shape_invalid": "AUDIT_ROW_SHAPE_INVALID",
+        "readback_audit_binding_invalid": "AUDIT_BINDING_INVALID",
+        "readback_audit_status_invalid": "AUDIT_STATUS_INVALID",
+        "readback_audit_payload_invalid": "AUDIT_PAYLOAD_INVALID",
+        "readback_timestamp_invalid": "TIMESTAMP_INVALID",
+        "readback_confirmed_seo_payload_invalid": "SEO_PAYLOAD_INVALID",
+        "readback_review_actions_invalid": "SEO_ACTIONS_INVALID",
+        "readback_confirmed_ux_payload_invalid": "UX_PAYLOAD_INVALID",
+        "readback_ux_signals_invalid": "UX_SIGNALS_INVALID",
+    }
+    return prefix + known.get(str(exc), "UNCLASSIFIED")
+
 UX_WARNINGS = {"no_visible_contact_cta_on_sampled_homepage": "CONTACT_CTA_REVIEW",
                "no_visible_booking_link_on_sampled_homepage": "BOOKING_ROUTE_REVIEW"}
 
@@ -237,8 +265,10 @@ def main():
                     "PARTIAL" if hint_result == "partial" else "READY")
                 if hint_result == "partial":
                     receipt["state"] = "PARTIAL"
-            except Exception:
-                receipt["website_hint_review"] = {"state": "BLOCKED"}
+            except Exception as exc:
+                receipt["website_hint_review"] = {
+                    "state": "BLOCKED",
+                    "diagnostic": _safe_diagnostic(exc, "HINT_")}
                 receipt["state"] = "PARTIAL"
         else:
             receipt["website_hint_review"] = {"state": "NOT_RUN"}
@@ -253,8 +283,9 @@ def main():
                     stream.write(key + "=" + value + "\n")
         print("PRIVATE_PREPARATION_READBACK=" + json.dumps(receipt, sort_keys=True, separators=(",", ":")))
         return 0
-    except Exception:
-        print("PRIVATE_PREPARATION_READBACK=BLOCKED")
+    except Exception as exc:
+        print("PRIVATE_PREPARATION_READBACK=BLOCKED diagnostic=" +
+              _safe_diagnostic(exc, "READBACK_"))
         return 1
 
 
