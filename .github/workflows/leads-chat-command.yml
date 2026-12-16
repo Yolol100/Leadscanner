@@ -228,6 +228,7 @@ jobs:
           RESULT_UX_BOOKING: ${{ needs.ux-booking.result }}
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
+          LEAD_HINT_QA_SPREADSHEET_ID: 12296HTBDu9HjBXfC2_BT_vokj8NtgWwHwBDilAJ-MA4
         run: python3 scripts/private_preparation_readback.py
       - name: Emit anonymous continuation receipt (no searches, no secrets)
         if: always() && steps.checkout.outcome == 'success'
