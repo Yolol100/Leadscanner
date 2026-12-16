@@ -198,7 +198,7 @@ def store_hints(conn, base, run_id, hints):
         raise ValueError("private_no_site_run_invalid")
     sid = _ensure_tab(conn, base)
     old = _read(conn, base, TAB + "!A1:H10000")
-    seen_ids, seen_names = _hint_keys(old)
+    _hint_keys(old)
     existing_run = [row for row in old[1:] if row[0] == str(run_id)]
     # Build the deterministic expected set excluding this run's own rows.
     # A replay after an uncertain network response is a no-op only if the
