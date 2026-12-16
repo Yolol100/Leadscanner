@@ -70,6 +70,14 @@ class ChatCommandTests(unittest.TestCase):
             with self.subTest(mode=mode):
                 self.assertEqual(command.validate(event(mode)), mode)
 
+    def test_website_hint_canary_requires_owner_versioned_command(self):
+        payload = versioned_event("NO_WEBSITE_HINTS_CANARY")
+        self.assertEqual(command.validate(payload), "NO_WEBSITE_HINTS_CANARY")
+        self.assertIn("NO_WEBSITE_HINTS_CANARY", command.REQUIRES_ID)
+        self.assertIn("NO_WEBSITE_HINTS_CANARY", command.MODES)
+        with self.assertRaises(ValueError):
+            command.validate(event("NO_WEBSITE_HINTS_CANARY"))
+
     def test_website_hint_diagnostic_is_owner_only_v2(self):
         payload = versioned_event("NO_WEBSITE_HINTS_DIAGNOSTIC")
         self.assertEqual(command.validate(payload), "NO_WEBSITE_HINTS_DIAGNOSTIC")
