@@ -259,7 +259,7 @@ jobs:
       github.run_attempt == '1' &&
       needs.execute.result == 'success' &&
       needs.execute.outputs.existing_audit_ready == 'true' &&
-      contains(fromJSON('["100","200","300"]'), needs.execute.outputs.existing_audit_goal) &&
+      contains(fromJSON('["15","100","200","300"]'), needs.execute.outputs.existing_audit_goal) &&
       github.event_name == 'issue_comment' &&
       github.event.issue.number == 1720 &&
       !github.event.issue.pull_request &&
@@ -281,7 +281,7 @@ jobs:
       github.run_attempt == '1' &&
       needs.execute.result == 'success' &&
       needs.execute.outputs.existing_audit_ready == 'true' &&
-      contains(fromJSON('["100","200","300"]'), needs.execute.outputs.existing_audit_goal) &&
+      contains(fromJSON('["15","100","200","300"]'), needs.execute.outputs.existing_audit_goal) &&
       github.event_name == 'issue_comment' &&
       github.event.issue.number == 1720 &&
       !github.event.issue.pull_request &&
