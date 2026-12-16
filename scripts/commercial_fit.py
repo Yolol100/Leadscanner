@@ -118,6 +118,7 @@ def score_commercial_fit(lead, evidence, *, now=None):
                 "fit_score": score,
                 "evidence_count": len(independent_keys),
                 "signal_codes": sorted(unique_signal_weights),
+                "evidence_refs": sorted({item["evidence_ref"] for item in matched}),
                 "status": "POTENTIAL_FIT",
                 "evidence_assessment": "MINIMUM_CRITERIA_MET",
             }

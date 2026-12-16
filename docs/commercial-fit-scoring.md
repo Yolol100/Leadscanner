@@ -78,3 +78,8 @@ Weights are deterministic first-pass rules, not calibrated predictive parameters
 7. Explicit approval before production integration or any outbound contact.
 
 Until these gates pass, this remains an offline prototype and no commercial scores are added to Leads production records.
+
+
+## Human review gate
+
+scripts/commercial_fit_review.py builds an explicit REVIEW_REQUIRED packet from a scored result. The packet contains the exact service score, opaque evidence references and a canonical score fingerprint. A human reviewer must submit an explicit approve/reject decision, reviewer identifier, review timestamp, exact fingerprint and complete set of reviewed evidence references. Missing, changed or incomplete evidence blocks the decision. The resulting status is only HUMAN_APPROVED_POTENTIAL_FIT or HUMAN_REJECTED_POTENTIAL_FIT. Even approval never authorizes outreach, CRM writes or email. This is a pure validation gate, not a UI, identity provider, audit log, or persistence layer; those require a separately approved integration.
