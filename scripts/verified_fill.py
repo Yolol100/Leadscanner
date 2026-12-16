@@ -242,10 +242,17 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                         hint_pool.incomplete_sources += 1
                     else:
                         missing = result.get("website_not_listed")
-                        if scope_categories is not None and isinstance(missing, list):
-                            missing = [row for row in missing if in_scope(row)]
-                        hint_pool.capture(missing, registry)
+                        if not isinstance(missing, list):
+                            # A malformed/missing optional source payload affects
+                            # this region only; keep hints from other complete regions.
+                            counts["website_reference_blocked"] += 1
+                            hint_pool.incomplete_sources += 1
+                        else:
+                            if scope_categories is not None:
+                                missing = [row for row in missing if in_scope(row)]
+                            hint_pool.capture(missing, registry)
                 except Exception:
+                    # Suppression or internal integrity failures remain fatal.
                     hint_pool.failed = True
                     hint_pool.failure_code = "HINT_COLLECTION_FAILED"
             hints = result["candidates"][:MAX_PER_REGION]
