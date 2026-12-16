@@ -137,6 +137,8 @@ class HintPool:
         self.items = []
         self.identities = {}
         self.failed = False
+        self.failure_code = ""
+        self.incomplete_sources = 0
 
     @classmethod
     def load(cls):
@@ -176,7 +178,7 @@ class HintPool:
         from dedupe_preflight import match_candidate
         from private_candidate_handoff import SHEET_ID, authorized_writer
         if self.failed:
-            raise RuntimeError("private_no_site_collection_failed")
+            raise RuntimeError(self.failure_code or "private_no_site_collection_failed")
         if not isinstance(fresh_registry, list) or len(fresh_registry) < 2:
             raise RuntimeError("private_no_site_suppression_unavailable")
         hints = [item for item in self.items if not match_candidate(
