@@ -109,7 +109,7 @@ def run_for_owner(event):
 
     def load():
         suppressions, history = load_discovery_snapshot(session=session)
-        audits = _read(session, "OpportunityAudits!A1:G10000")
+        audits = read_values(session, SHEET_ID, "OpportunityAudits")
         return history, suppressions, audits
 
     with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
