@@ -97,3 +97,13 @@ Onderzoek: Google Organization structured data (https://developers.google.com/se
 - Privacy decision: do not upload private lead rows as GitHub Actions artifacts. Persist only aggregate receipts; ephemeral source candidates remain in runner memory and are intentionally not recoverable after job completion.
 
 - Final audit verification: CI run `49905673012` (run #783) completed successfully with `560` Python tests, `5` specialist integration tests, historical integration, publication visibility fixtures and Python-to-Chromium stdin fixture all passing. Owner read-only diagnostic run `49905850788` (run #558) returned `PREFLIGHT_READY`, `tab_rows=175`, `tab_capacity=10000`, `lead_readback=PASS`, `lead_verified=15`, `writer_credentials_constructed=true`, `live_write_verified=false`, `sheet_writes=0`, `website_requests=0`, `emails_sent=0`. This confirms preflight only, not write permission.
+
+
+## Independent audit cycle 2026-12-17 (follow-up)
+
+- Additional source-isolation guard: if a region reports `website_reference_status=COMPLETE` but omits or malforms the optional `website_not_listed` list, that region is counted as incomplete; hints from other complete regions remain eligible. The main verified-lead batch still fails closed if no discovery region was successfully scanned.
+- Private hint-history validation now rejects duplicate normalized `(company, locality)` identities as well as duplicate Overture IDs, malformed rows and invalid source/status markers. This same validator is used by the read-only register diagnostic to avoid divergent checks.
+- Replay semantics remain strict: exact same run payload is a no-op after readback; a partial or changed same-run set fails with `private_no_site_replay_conflict`. No blind retry is introduced.
+- Local fresh-checkout verification: 562 Python tests passed; focused hint/handoff/diagnostic suite: 90 tests passed; compileall passed. GitHub Actions CI run #789 (`49907996921`) passed with the full test job, 5 specialist integration tests, historical integration, offline browser fixtures and Python-to-Chromium stdin fixture.
+- Owner-only read-only diagnostic run #559 (`49908197802`) returned `PREFLIGHT_READY`, `tab_rows=175`, `tab_capacity=10000`, `lead_readback=PASS`, `lead_verified=15`, `writer_credentials_constructed=true`, `live_write_verified=false`, `sheet_writes=0`, `website_requests=0`, `emails_sent=0`. It uses the production validator against the current hint register but performs no write.
+- No cleanup/deletion of existing production data or security controls. No production lead run, website discovery, email, mailbox approval, SEO/UX audit, or write-canary was run in this cycle.
