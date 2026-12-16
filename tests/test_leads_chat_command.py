@@ -294,12 +294,16 @@ class ChatCommandTests(unittest.TestCase):
     def test_existing_audit_is_owner_only_and_never_discovery(self):
         from tempfile import TemporaryDirectory
         from pathlib import Path
-        mode = "AUDIT_EXISTING_1234567_100"
-        request = versioned_event(mode)
-        self.assertEqual(command.existing_audit_scope(command.validate(request)), ("1234567", 100))
+        for goal in (15, 100, 200, 300):
+            mode = f"AUDIT_EXISTING_1234567_{goal}"
+            request = versioned_event(mode)
+            self.assertEqual(command.existing_audit_scope(command.validate(request)),
+                             ("1234567", goal))
         with self.assertRaises(ValueError):
             command.validate(event(mode))
-        for bad in ("AUDIT_EXISTING_0_100", "AUDIT_EXISTING_123_10", "AUDIT_EXISTING_123_100_extra"):
+        for bad in ("AUDIT_EXISTING_0_100", "AUDIT_EXISTING_123_10",
+                    "AUDIT_EXISTING_123_14", "AUDIT_EXISTING_123_16",
+                    "AUDIT_EXISTING_123_100_extra"):
             with self.assertRaises(ValueError):
                 command.validate(versioned_event(bad))
         with TemporaryDirectory() as tmp:
@@ -326,6 +330,7 @@ class ChatCommandTests(unittest.TestCase):
             self.assertIn(dependency+"/.github/workflows/", job)
             self.assertIn("needs.execute.outputs.existing_audit_ready == 'true'",job)
             self.assertIn("github.run_attempt == '1'",job)
+            self.assertIn('"15","100","200","300"', job)
 
     def test_exact_goal_needs_trusted_event_time(self):
         for value in ("", "not-a-date", "9999-01-01T00:00:00Z"):
