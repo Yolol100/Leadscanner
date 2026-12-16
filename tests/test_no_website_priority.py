@@ -98,11 +98,11 @@ class SharedHintTests(unittest.TestCase):
                     for i, n in enumerate(("Old fixture A", "Old fixture B"), 2)]
         pool = HintPool([list(HEADERS)])
         discover = Mock(side_effect=RuntimeError("fixture source unavailable"))
-        result = fill_verified("Delft", ["vakbedrijven"], 25, target=1,
-                               discoverer=discover, verifier=Mock(),
-                               load_registry=lambda: registry, hint_pool=pool)
-        self.assertFalse(result["complete"])
-        self.assertEqual(result["counts"]["source_errors"], 1)
+        with self.assertRaisesRegex(RuntimeError, "source_unavailable"):
+            fill_verified("Delft", ["vakbedrijven"], 25, target=1,
+                          discoverer=discover, verifier=Mock(),
+                          load_registry=lambda: registry, hint_pool=pool)
+        self.assertEqual(discover.call_count, 1)
         self.assertEqual(pool.incomplete_sources, 1)
         self.assertFalse(pool.failed)
 
