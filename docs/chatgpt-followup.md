@@ -85,3 +85,13 @@ Onderzoek: Google Organization structured data (https://developers.google.com/se
 
 - `NO_WEBSITE_HINTS_DIAGNOSTIC`: owner-only read-only diagnosis of the existing `NoWebsiteHints` tab, writer credential construction, schema/capacity and the exact existing verified lead/evidence batch. No discovery, writes, website requests, mailbox checks or lead changes. Logs only fixed error codes and aggregate counts.
 - Website-hint collection treats each source-region website-reference check independently: only hints from regions with `website_reference_status=COMPLETE` are eligible for private storage. An incomplete region is skipped and counted; it no longer discards safe hints collected from other complete regions. Fatal collection, suppression, append or readback errors still block the hint branch. Partial source coverage remains `PARTIAL` after exact private readback; it is never reported as full coverage.
+
+
+## End-to-end audit follow-up (2026-12-17)
+
+- Source-region failure handling: a discovery exception increments `HintPool.incomplete_sources` when hint capture was active. It does not poison other complete regions; handoff remains `partial` when any region was incomplete.
+- Private hint append replay: a retry with the same run ID is a no-op only when the existing rows exactly match the requested hint identities; a partial or conflicting prior append fails closed with `private_no_site_replay_conflict`.
+- Handoff reports fixed allowlisted hint diagnostics and the incomplete source count. Partial hint rows are independently read back and remain `PARTIAL`, not `READY`.
+- Read-only hint diagnostic reports `PREFLIGHT_READY` and `live_write_verified=false`. Credential construction and schema/capacity/readback do not prove that a live write is permitted.
+- No production write-canary was executed: the existing `NoWebsiteHints` tab is production data, no disposable test tab/register has been authorized, and writing a synthetic row into it would contaminate the operational register. Run #554's in-memory hint candidates were not persisted and cannot be recovered from its run; no new discovery run was started in this audit.
+- Privacy decision: do not upload private lead rows as GitHub Actions artifacts. Persist only aggregate receipts; ephemeral source candidates remain in runner memory and are intentionally not recoverable after job completion.
