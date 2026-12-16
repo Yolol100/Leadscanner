@@ -135,3 +135,15 @@ Onderzoek: Google Organization structured data (https://developers.google.com/se
 - Existing SEO/UX reusable workflows require lead goals 100/200/300. Existing-audit dispatch parser also accepts only 100/200/300; source run #554 contains 15 leads. Run #560's SEO/UX jobs were skipped. No unsupported 15-lead specialist run was forced and no workflow guard was relaxed.
 - Individual mailbox deliverability remains unverified. DNS/MX evidence is not mailbox existence; no email or provider verification was attempted.
 - Live write-canary remains NOT_VERIFIED / NOT_RUN because no isolated NoWebsiteHints test spreadsheet with the existing service-account writer access exists. No Drive file was created/shared and no access permissions were expanded. Existing 175 hint rows, 15 Approved rows, 15 LeadHistory rows and matching 15 WebsiteEvidence records remain unchanged.
+
+
+## Existing 15-lead SEO/UX audit path (2026-12-16)
+
+- Added exact `AUDIT_EXISTING_<source_run>_15` parsing to the owner-only Leadscanner dispatch. The dispatch only emits the exact source run and goal to GitHub outputs; it does not call discovery or create leads.
+- Existing technical and UX workflow gates now accept exactly 15 in addition to 100/200/300. The 15 goal is limited to `AUDIT_EXISTING` historical cohorts; the normal new-lead `VERIFIED_GOAL_*_WITH_AUDITS` command remains 100/200/300 only.
+- Specialist coverage accounting recognizes 15 when the specialist path is actually attempted. If specialists are skipped for a plain 15-lead run, the receipt remains `PARTIAL` / `NOT_RUN`; no audit is inferred.
+- Designchecker PR #134 merged successfully at `aa06fdcf0db7129013aa9787f6a47e3cd2065eb5`; required `validate` CI #403 passed. Leadscanner's existing UX reusable workflow is pinned to this immutable merge commit. SEO remains pinned to `12d9374f09e1f20a4e7d6df23a05a976fe6faf00`.
+- Leadscanner CI #809 (`49913716258`) succeeded: 563 Python tests, 5 specialist tests, offline browser visibility fixtures (5 cases/2 viewports), Python-to-Chromium stdin fixture, historical integration and syntax passed. `source-smoke` was skipped on push event.
+- Fresh NovaCloud checkout local validation: Leadscanner 563/563 Python tests; SEO technical suite 8/8; Designchecker UX suite 6/6; compileall PASS; `TEMP_QA_CLEAN=PASS`.
+- The existing audit route is now available for the exact prior cohort using an owner-authored command on issue #1720: `LEADS_CHAT_V2:AUDIT_EXISTING_49899389486_15:<new-opaque-request-id>`. It was NOT triggered in this change; no live website audits, no Google Sheets writes, no new leads, no emails and no mailbox approvals occurred.
+- No isolated `NoWebsiteHints` QA spreadsheet with the existing service-account Editor permission was found. The existing test copy only contains DedupeRegistry and is owner-only; operational workbook remains off-limits for test writes. Live write-canary remains NOT_VERIFIED / NOT_RUN.
