@@ -119,6 +119,33 @@ class CommercialFitReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "review_packet_invalid"):
             finalize_human_review({}, **args)
 
+    def test_tampered_packet_services_or_required_refs_block(self):
+        packet = build_human_review_packet(RESULT)
+        packet["services"][0]["fit_score"] = 99
+        with self.assertRaisesRegex(ValueError, "review_packet_tampered"):
+            finalize_human_review(
+                packet,
+                reviewer_id="reviewer-1",
+                decision="APPROVE_POTENTIAL_FIT",
+                reviewed_evidence_refs=["ev-a", "ev-b"],
+                score_fingerprint_value=packet["score_fingerprint"],
+                reviewed_at="2026-12-17T11:00:00Z",
+                now=NOW,
+            )
+
+        packet = build_human_review_packet(RESULT)
+        packet["required_evidence_refs"] = ["ev-a"]
+        with self.assertRaisesRegex(ValueError, "review_packet_tampered"):
+            finalize_human_review(
+                packet,
+                reviewer_id="reviewer-1",
+                decision="APPROVE_POTENTIAL_FIT",
+                reviewed_evidence_refs=["ev-a"],
+                score_fingerprint_value=packet["score_fingerprint"],
+                reviewed_at="2026-12-17T11:00:00Z",
+                now=NOW,
+            )
+
     def test_fingerprint_changes_when_score_or_evidence_changes(self):
         changed = {
             **RESULT,
