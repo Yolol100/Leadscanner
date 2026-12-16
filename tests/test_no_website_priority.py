@@ -129,7 +129,8 @@ class SharedHintTests(unittest.TestCase):
                                discoverer=discover, verifier=Mock(side_effect=approved),
                                load_registry=lambda: registry, hint_pool=pool)
         self.assertTrue(result["complete"])
-        self.assertTrue(pool.failed)
+        self.assertFalse(pool.failed)
+        self.assertEqual(pool.incomplete_sources, 1)
         self.assertEqual(pool.items, [])
         self.assertEqual(result["counts"]["website_reference_blocked"], 1)
         self.assertEqual(result["counts"]["website_reference_download_attempts"], 1)
@@ -149,6 +150,7 @@ class SharedHintTests(unittest.TestCase):
         pool.capture([row("Old painter", "new-id"), first] +
                      [row("Painter " + str(i), str(i)) for i in range(30)], registry)
         self.assertEqual(len(pool.items), 25)
+        pool.incomplete_sources = 1
         self.assertFalse(pool.needs_more)
         fresh = registry + [{"identity": candidate_identity({"email":"info@first.invalid"}),
                              "status":"optout", "row_number":4}]
