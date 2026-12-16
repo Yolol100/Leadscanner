@@ -29,6 +29,7 @@ jobs:
           PYTHONPATH: scripts
         run: |
           python3 -m compileall -q scripts
+          python3 -m unittest test_email_mailbox_readonly_audit -v
           python3 -m unittest discover -s tests -p 'test_*.py' -q
       - name: Checkout the exact released SEO implementation for synthetic chain tests
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
