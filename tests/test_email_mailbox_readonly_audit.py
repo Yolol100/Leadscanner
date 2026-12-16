@@ -71,7 +71,8 @@ class ReadonlyMailboxAuditTests(unittest.TestCase):
                           "smtplib", "imaplib", "SMTP(", ".sendmail(",
                           "send_email(", "requests.post("):
             self.assertNotIn(forbidden, source)
-        self.assertIn("OpportunityAudits!A1:G10000", source)
+        self.assertIn("read_values(session, SHEET_ID, \"OpportunityAudits\")", source)
+        self.assertNotIn("fast_website_evidence", source)
         self.assertIn("opportunity_audits_writes", source)
 
     def test_workflow_uses_existing_read_only_owner_route(self):
