@@ -36,6 +36,7 @@ class HintDiagnosticTests(unittest.TestCase):
             result = diagnostic.run()
         self.assertEqual(result["state"], "PREFLIGHT_READY")
         self.assertTrue(result["writer_credentials_constructed"])
+        self.assertEqual(result["writer_diagnostic"], "NONE")
         self.assertFalse(result["live_write_verified"])
         self.assertEqual(result["lead_readback"], "PASS")
         self.assertEqual(result["tab_rows"], 1)
