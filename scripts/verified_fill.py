@@ -555,8 +555,13 @@ def main():
                 raise RuntimeError("owner_goal_mismatch")
             try:
                 hint_pool = HintPool.load()
-            except Exception:
-                print("PRIVATE_NO_SITE_HINTS_PREFLIGHT=blocked")
+            except Exception as exc:
+                safe = {"private_no_site_read_failed": "HINT_REGISTER_READ_FAILED",
+                        "private_no_site_read_invalid": "HINT_REGISTER_INVALID",
+                        "private_no_site_header_conflict": "HINT_REGISTER_HEADER_CONFLICT",
+                        "private_no_site_history_invalid": "HINT_REGISTER_HISTORY_INVALID"}
+                print("PRIVATE_NO_SITE_HINTS_PREFLIGHT=blocked diagnostic=" +
+                      safe.get(str(exc), "HINT_REGISTER_UNCLASSIFIED"))
         scope = {"run_id": os.environ["GITHUB_RUN_ID"]} if owner_run else {}
         # Reuse the progress snapshots for a conservative reservation BEFORE discovery.
         left = remaining(since, goal=goal, **scope, **({"check_capacity": True} if owner_run else {}))
