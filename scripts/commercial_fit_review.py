@@ -80,6 +80,15 @@ def finalize_human_review(packet, *, reviewer_id, decision,
         raise ValueError("reviewer_identity_required")
     if decision not in ALLOWED_DECISIONS:
         raise ValueError("human_decision_required")
+    try:
+        packet_services = _canonical_services({"status": "SCORED", "services": packet.get("services")})
+    except ValueError:
+        raise ValueError("review_packet_invalid") from None
+    packet_refs = sorted({ref for item in packet_services for ref in item["evidence_refs"]})
+    fingerprint_input = {"status": "SCORED", "services": packet_services}
+    if (packet_refs != packet.get("required_evidence_refs")
+            or score_fingerprint(fingerprint_input) != packet.get("score_fingerprint")):
+        raise ValueError("review_packet_tampered")
     if score_fingerprint_value != packet.get("score_fingerprint"):
         raise ValueError("review_score_changed")
     required = packet.get("required_evidence_refs")

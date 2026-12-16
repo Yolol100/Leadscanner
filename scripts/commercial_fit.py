@@ -15,7 +15,7 @@ SERVICE_RULES = {
     "WEB_DESIGN": {"mobile_navigation_problem": 30, "mobile_layout_overflow": 20, "broken_images_observed": 15, "broken_contact_path": 35, "core_web_vitals_poor": 25},
     "SEO": {"indexability_blocker": 35, "metadata_missing": 15, "structured_data_missing": 20, "organic_visibility_gap": 30, "core_web_vitals_poor": 20, "content_gap": 15},
     "SEA": {"paid_search_observed": 20, "landing_page_conversion_issue": 30, "conversion_tracking_missing": 35},
-    "CRO": {"broken_contact_path": 35, "contact_cta_not_observed": 15, "booking_link_not_observed": 15, "landing_page_conversion_issue": 30, "mobile_navigation_problem": 25, "analytics_tracking_missing": 20},
+    "CRO": {"broken_contact_path": 35, "landing_page_conversion_issue": 30, "mobile_navigation_problem": 25, "analytics_tracking_missing": 20},
     "ANALYTICS": {"analytics_tracking_missing": 40, "conversion_tracking_missing": 40, "call_tracking_missing": 20},
     "CONTENT_MARKETING": {"content_gap": 30, "organic_visibility_gap": 15, "structured_data_missing": 10},
     "SOCIAL_ADVERTISING": {"social_campaign_observed": 20, "campaign_landing_mismatch": 30, "social_conversion_tracking_missing": 30},

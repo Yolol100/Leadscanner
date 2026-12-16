@@ -82,10 +82,6 @@ def _signals(checker, raw, source_url):
             signals.append("mobile_layout_overflow")
         if "broken_images_on_both_viewports" in issues:
             signals.append("broken_images_observed")
-        if "no_visible_contact_cta_on_sampled_homepage" in warnings:
-            signals.append("contact_cta_not_observed")
-        if "no_visible_booking_link_on_sampled_homepage" in warnings:
-            signals.append("booking_link_not_observed")
     return signals
 
 def build_commercial_fit_evidence(audits, *, record_key, source_sha256, identity_key, source_url,

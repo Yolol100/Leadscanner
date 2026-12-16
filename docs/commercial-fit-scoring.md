@@ -33,7 +33,7 @@ The caller must pass the opaque record key, source SHA-256 from the already veri
 
 Only findings explicitly present in current specialist receipts are mapped:
 - SEO: non-empty indexability_blockers becomes indexability_blocker; missing title or meta description becomes metadata_missing.
-- UX: confirmed mobile horizontal overflow becomes mobile_layout_overflow; confirmed broken images on both viewports becomes broken_images_observed; manually reviewed missing contact CTA or booking link remains a literal *_not_observed signal, not a claim that a contact path is broken.
+- UX: confirmed mobile horizontal overflow becomes mobile_layout_overflow; confirmed broken images on both viewports becomes broken_images_observed; absence of a contact CTA or booking link on the sampled homepage is retained only as a manual-review warning and is not scored as a service-fit signal.
 - NOT_RUN, NIET_VERIFIEERBAAR, incomplete/truncated SEO pages, wrong-host results and malformed payloads do not create signals.
 
 No existing receipt currently proves paid-search/social campaign presence, conversion tracking gaps, analytics implementation, organic visibility, backlink authority, or content gaps. Those service categories remain unsupported by this adapter and must not be inferred from missing data. The adapter is not connected to the production lead workflow.
@@ -49,7 +49,7 @@ The scorer accepts only HTTPS URLs with a syntactically public hostname. It reje
 | Webdesign | Mobile layout overflow, broken images, mobile navigation problem, broken contact path, poor Core Web Vitals | 15–35 |
 | SEO | Indexability blocker, missing title/meta description, missing structured data, organic visibility gap, poor Core Web Vitals, content gap | 15–35 |
 | SEA | Publicly observed paid search, landing-page conversion issue, missing conversion tracking | 20–35 |
-| CRO | Broken contact path, contact CTA not observed, booking link not observed, landing-page issue, mobile navigation problem, missing analytics | 15–35 |
+| CRO | Confirmed broken contact path, landing-page issue, mobile navigation problem, missing analytics | 20–35 |
 | Analytics | Missing analytics, conversion tracking or call tracking | 20–40 |
 | Content marketing | Content gap, organic visibility gap, missing structured data | 10–30 |
 | Social advertising | Observed social campaign, campaign/landing mismatch, missing social conversion tracking | 20–30 |
@@ -82,4 +82,4 @@ Until these gates pass, this remains an offline prototype and no commercial scor
 
 ## Human review gate
 
-scripts/commercial_fit_review.py builds an explicit REVIEW_REQUIRED packet from a scored result. The packet contains the exact service score, opaque evidence references and a canonical score fingerprint. A human reviewer must submit an explicit approve/reject decision, reviewer identifier, review timestamp, exact fingerprint and complete set of reviewed evidence references. Missing, changed or incomplete evidence blocks the decision. The resulting status is only HUMAN_APPROVED_POTENTIAL_FIT or HUMAN_REJECTED_POTENTIAL_FIT. Even approval never authorizes outreach, CRM writes or email. This is a pure validation gate, not a UI, identity provider, audit log, or persistence layer; those require a separately approved integration.
+scripts/commercial_fit_review.py builds an explicit REVIEW_REQUIRED packet from a scored result. The packet contains the exact service score, opaque evidence references and a canonical score fingerprint. A human reviewer must submit an explicit approve/reject decision, reviewer identifier, review timestamp, exact fingerprint and complete set of reviewed evidence references. Missing, changed or incomplete evidence blocks the decision. The resulting status is only HUMAN_APPROVED_POTENTIAL_FIT or HUMAN_REJECTED_POTENTIAL_FIT. Even approval never authorizes outreach, CRM writes or email. This is a pure validation gate, not a UI, identity provider, audit log, or persistence layer; those require a separately approved integration. The reviewer identifier is an asserted field, not authenticated identity; a trusted authenticated application must supply it before this result is treated as an auditable human decision.

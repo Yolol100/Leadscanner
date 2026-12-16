@@ -49,8 +49,15 @@ class CommercialFitEvidenceTests(unittest.TestCase):
             issues=["mobile_horizontal_overflow_observed","broken_images_on_both_viewports"],
             warnings=["no_visible_contact_cta_on_sampled_homepage"]))))
         self.assertEqual({v["signal_code"] for v in result},
-                         {"mobile_layout_overflow","broken_images_observed","contact_cta_not_observed"})
+                         {"mobile_layout_overflow","broken_images_observed"})
         self.assertEqual(len({v["independence_key"] for v in result}),1)
+
+
+    def test_absence_of_cta_or_booking_link_is_not_a_scored_problem(self):
+        result = adapt(audits(row("ux-warnings-only", "design-ux-v1", ux_details(
+            warnings=["no_visible_contact_cta_on_sampled_homepage",
+                      "no_visible_booking_link_on_sampled_homepage"]))))
+        self.assertEqual(result, [])
 
     def test_two_signal_codes_from_one_audit_are_not_independent(self):
         result = adapt(audits(row("ux-1","design-ux-v1",ux_details(
