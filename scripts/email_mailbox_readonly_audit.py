@@ -101,15 +101,15 @@ def run_for_owner(event):
             or os.environ.get("GITHUB_RUN_ATTEMPT") != "1"):
         raise RuntimeError("mailbox_readonly_owner_gate")
 
-    from registry_readonly import authorized_session, load_discovery_snapshot, read_values
-    from private_candidate_handoff import SHEET_ID
+    from registry_readonly import (LEAD_HISTORY_ID, authorized_session,
+                                   load_discovery_snapshot, read_values)
 
     execution = mx.base.valid_run(os.environ.get("GITHUB_RUN_ID", ""))
     session = authorized_session()
 
     def load():
         suppressions, history = load_discovery_snapshot(session=session)
-        audits = read_values(session, SHEET_ID, "OpportunityAudits")
+        audits = read_values(session, LEAD_HISTORY_ID, "OpportunityAudits")
         return history, suppressions, audits
 
     with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
