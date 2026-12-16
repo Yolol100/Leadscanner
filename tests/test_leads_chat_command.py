@@ -70,6 +70,12 @@ class ChatCommandTests(unittest.TestCase):
             with self.subTest(mode=mode):
                 self.assertEqual(command.validate(event(mode)), mode)
 
+    def test_website_hint_diagnostic_is_owner_only_v2(self):
+        payload = versioned_event("NO_WEBSITE_HINTS_DIAGNOSTIC")
+        self.assertEqual(command.validate(payload), "NO_WEBSITE_HINTS_DIAGNOSTIC")
+        self.assertIn("NO_WEBSITE_HINTS_DIAGNOSTIC", command.REQUIRES_ID)
+        self.assertIn("NO_WEBSITE_HINTS_DIAGNOSTIC", command.MODES)
+
     def test_write_modes_require_opaque_versioned_ids(self):
         for mode in sorted(command.REQUIRES_ID):
             with self.subTest(mode=mode):
