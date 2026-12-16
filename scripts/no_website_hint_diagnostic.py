@@ -5,7 +5,6 @@ Only fixed status codes and aggregate counts are printed.
 """
 import json
 import os
-import re
 from urllib.parse import quote
 
 RUN_ID = "49899389486"
