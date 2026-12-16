@@ -32,7 +32,7 @@ def validate_summary(workload, hints, goal, readback):
         raise ValueError("handoff_workload_invalid")
     if not isinstance(hints, dict):
         raise ValueError("handoff_hint_review_invalid")
-    if hints.get("state") == "READY":
+    if hints.get("state") in {"READY", "PARTIAL"}:
         if (set(hints) != {"state", *HINT_KEYS} or
                 any(type(hints[k]) is not int or not 0 <= hints[k] <= 25
                     for k in HINT_KEYS) or
@@ -51,7 +51,7 @@ def summary_output_fields(workload, hints, goal, readback):
     fields = {"state": readback}
     fields.update(("review_" + k, str(workload[k])) for k in WORKLOAD_KEYS)
     fields["hint_state"] = hints["state"]
-    if hints["state"] == "READY":
+    if hints["state"] in {"READY", "PARTIAL"}:
         fields.update(("hint_" + k, str(hints[k])) for k in HINT_KEYS)
     return fields
 
@@ -66,7 +66,7 @@ def preparation_summary(env, goal, readback):
     workload = {k: _count(env.get("PRIVATE_REVIEW_" + k.upper(), ""))
                 for k in WORKLOAD_KEYS}
     hints = {"state": env.get("PRIVATE_HINT_STATE", "")}
-    if hints["state"] == "READY":
+    if hints["state"] in {"READY", "PARTIAL"}:
         hints.update((k, _count(env.get("PRIVATE_HINT_" + k.upper(), "")))
                      for k in HINT_KEYS)
     elif any(env.get("PRIVATE_HINT_" + k.upper(), "") != "" for k in HINT_KEYS):
