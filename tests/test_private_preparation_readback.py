@@ -29,6 +29,13 @@ def sample(n, *, include_design=False):
 
 
 class PreparationReadbackTests(unittest.TestCase):
+    def test_private_failures_map_to_fixed_safe_diagnostics(self):
+        from private_preparation_readback import _safe_diagnostic
+        self.assertEqual(_safe_diagnostic(RuntimeError("readback_hint_count_mismatch"), "HINT_"),
+                         "HINT_HINT_COUNT_MISMATCH")
+        self.assertEqual(_safe_diagnostic(RuntimeError("secret@example.com"), "READBACK_"),
+                         "READBACK_UNCLASSIFIED")
+
     def test_end_to_end_anonymous_receipt_for_all_specialist_goals(self):
         from test_chatgpt_followup_receipt import environment, event
         from chatgpt_followup_receipt import build_receipt, summary_output_fields
