@@ -297,7 +297,8 @@ def execute(mode: str, *, event=None) -> None:
         return
     if mode == NO_WEBSITE_HINT_DIAGNOSTIC_MODE:
         from no_website_hint_diagnostic import main as diagnose_hints
-        raise SystemExit(diagnose_hints())
+        diagnose_hints()
+        return
     if mode == "CHECK_SPECIALISTS":
         from specialist_canary import run_for_owner
         run_for_owner(event)
