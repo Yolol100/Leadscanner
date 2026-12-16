@@ -259,9 +259,30 @@ def main(hint_pool=None):
         print("LEAD_AUDIT_HANDOFF=" + ("ready" if ready else "partial") +
               " verified=" + str(count) + " target=" + str(goal))
         return 0
-    except Exception:
-        # Public GitHub logs contain no prospect data, URLs or credential errors.
-        print("LEAD_AUDIT_HANDOFF=blocked")
+    except Exception as exc:
+        # Keep private exception details out of Actions logs; expose only a
+        # fixed diagnostic code for known fail-closed gates.
+        safe = {
+            "handoff_not_owner_goal_run": "OWNER_GATE_INVALID",
+            "handoff_headers_invalid": "REGISTER_HEADERS_INVALID",
+            "handoff_evidence_shape_invalid": "EVIDENCE_SHAPE_INVALID",
+            "handoff_evidence_duplicate": "EVIDENCE_DUPLICATE",
+            "handoff_history_shape_invalid": "HISTORY_SHAPE_INVALID",
+            "handoff_history_incomplete": "HISTORY_INCOMPLETE",
+            "handoff_duplicate_identity": "HISTORICAL_DUPLICATE",
+            "handoff_history_not_verified": "HISTORY_NOT_VERIFIED",
+            "handoff_not_general_inbox": "CONTACT_TYPE_INVALID",
+            "handoff_source_or_date_invalid": "SOURCE_BINDING_INVALID",
+            "handoff_evidence_mismatch": "EVIDENCE_BINDING_INVALID",
+            "handoff_evidence_format_invalid": "EVIDENCE_PAYLOAD_INVALID",
+            "handoff_historical_conflict": "HISTORICAL_SUPPRESSION_CONFLICT",
+            "private_grid_unavailable": "REGISTER_METADATA_UNAVAILABLE",
+            "private_grid_duplicate": "REGISTER_DUPLICATE_TAB",
+            "private_grid_incompatible": "REGISTER_SCHEMA_INCOMPATIBLE",
+            "private_grid_missing": "REGISTER_TAB_MISSING",
+        }
+        print("LEAD_AUDIT_HANDOFF=blocked diagnostic=" +
+              safe.get(str(exc), "HANDOFF_UNCLASSIFIED"))
         return 1
 
 
