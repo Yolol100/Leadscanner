@@ -112,6 +112,20 @@ class LedgerTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "ledger_binding"):
             self.run_it("99999996")
 
+    def test_completed_historical_cohort_survives_later_history_appends(self):
+        self.run_it()
+        later = ["123457", "Later Fixture", "https://later.invalid/",
+                 "info@later.invalid", "https://later.invalid/contact",
+                 "verified_lead", "", "2026-12-16T12:00:00+00:00"]
+        self.h.append(later)
+        records, cohort, run, completed = audit.ledger(self.h, self.a, total=3)
+        self.assertEqual(len(records), 3)
+        self.assertEqual(run, "99999997")
+        self.assertEqual(len(completed), 3)
+        self.assertNotIn("History:" + audit._digest(later[1:4])[:24],
+                         {r["record_key"] for r in records})
+        self.assertEqual(audit.receipt(completed, 3, 0)["scan_state"], "COMPLETE")
+
 
 class WebsiteTests(unittest.TestCase):
     def setUp(self):
