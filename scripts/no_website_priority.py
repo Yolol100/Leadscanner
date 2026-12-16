@@ -197,21 +197,38 @@ def store_hints(conn, base, run_id, hints):
     sid = _ensure_tab(conn, base)
     old = _read(conn, base, TAB + "!A1:H10000")
     seen_ids, seen_names = _hint_keys(old)
-    # A previous successful write for this run is never expanded on retry.
-    if any(row[0] == str(run_id) for row in old[1:]):
-        return 0
+    existing_run = [row for row in old[1:] if row[0] == str(run_id)]
+    # Build the deterministic expected set excluding this run's own rows.
+    # A replay after an uncertain network response is a no-op only if the
+    # existing append exactly matches the same request; a partial/conflicting
+    # prior append must fail closed instead of silently claiming success.
+    prior_ids, prior_names = set(), set()
+    for row in old[1:]:
+        if row[0] == str(run_id):
+            continue
+        prior_ids.add(row[1])
+        prior_names.add((normalize_company(row[2]), row[3].casefold()))
     stamp = datetime.now(timezone.utc).isoformat()
     proposed = []
     for place_id, name, locality, branch in hints:
         if not all((place_id, name, locality, branch)) or not normalize_company(name):
             raise ValueError("private_no_site_record_incomplete")
         key = (normalize_company(name), locality.casefold())
-        if place_id in seen_ids or key in seen_names:
+        if place_id in prior_ids or key in prior_names:
             continue
-        seen_ids.add(place_id)
-        seen_names.add(key)
+        prior_ids.add(place_id)
+        prior_names.add(key)
         proposed.append([str(run_id), place_id, name, locality, branch,
                          SOURCE, STATUS, stamp])
+    if existing_run:
+        expected = {(row[1], normalize_company(row[2]), row[3].casefold(), row[4])
+                    for row in proposed}
+        actual = {(row[1], normalize_company(row[2]), row[3].casefold(), row[4])
+                  for row in existing_run}
+        if len(actual) != len(existing_run) or actual != expected:
+            raise RuntimeError("private_no_site_replay_conflict")
+        # Exact existing rows were verified below; never append them again.
+        proposed = []
     if len(old) + len(proposed) + (not old) > MAX_HISTORY:
         raise RuntimeError("private_no_site_capacity_exhausted")
     actions = []
