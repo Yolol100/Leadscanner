@@ -99,7 +99,7 @@ def _record_map(history, audits):
     return records, cohort, final, unresolved
 
 
-def _existing_mx(audits, records_by_key, cohort):
+def _existing_mx(audits, records_by_key, cohort, final):
     found = {}
     for row in audits[1:]:
         if not isinstance(row, list) or len(row) != 7 or row[3] != CHECKER:
@@ -107,16 +107,16 @@ def _existing_mx(audits, records_by_key, cohort):
         execution, key, digest, _, checked, status, raw = row
         record = records_by_key.get(key)
         payload = json.loads(raw)
-        if (record is None or key in found or digest != record["source_sha256"]
-                or status not in ALLOWED or payload != {
-                    "source_run": SOURCE_RUN, "cohort": cohort,
-                    "prior_status": payload.get("prior_status"),
-                    "prior_reason": payload.get("prior_reason"),
-                    "status": status, "method": "DNS_MX_A_AAAA",
-                    "mailbox_verified": False, "checked_at": checked
-                }
-                or payload["prior_status"] not in {"BLOCKED", "NOT_OBSERVED"}
-                or not isinstance(payload["prior_reason"], str)):
+        prior = final.get(key)
+        if (record is None or prior is None or key in found or digest != record["source_sha256"]
+                or status not in ALLOWED or not isinstance(payload, dict)
+                or set(payload) != {"source_run", "cohort", "prior_status", "prior_reason",
+                                    "status", "method", "mailbox_verified", "checked_at"}
+                or payload["source_run"] != SOURCE_RUN or payload["cohort"] != cohort
+                or payload["prior_status"] != prior["status"]
+                or payload["prior_reason"] != prior["reason"]
+                or payload["status"] != status or payload["method"] != "DNS_MX_A_AAAA"
+                or payload["mailbox_verified"] is not False or payload["checked_at"] != checked):
             raise RuntimeError("mx_existing_evidence_invalid")
         found[key] = status
     return found
@@ -128,7 +128,7 @@ def run_diagnostic(load, store, execution, *, capacity, resolver_factory=dns.res
     history, suppressions, audits = state
     records, cohort, final, unresolved = _record_map(history, audits)
     records_by_key = {r["record_key"]: r for r in records}
-    existing = _existing_mx(audits, records_by_key, cohort)
+    existing = _existing_mx(audits, records_by_key, cohort, final)
     if type(capacity) is not int or len(audits) + len(unresolved) - len(existing) > capacity:
         raise RuntimeError("mx_audit_capacity_insufficient")
 
