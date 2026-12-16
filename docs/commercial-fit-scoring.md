@@ -1,29 +1,42 @@
 # Evidence-bound commercial fit — offline scoring proposal
 
-Status: OFFLINE / REVIEW-ONLY. The scorer reads only the lead/evidence objects explicitly supplied by its caller. It performs no discovery, persistence, CRM, email, outreach, provider, or production I/O.
+Status: OFFLINE / REVIEW-ONLY. The scorer and audit adapter read only objects explicitly supplied by their caller. They perform no discovery, persistence, CRM, email, outreach, provider, or production I/O.
 
 ## Service catalogue source
 
 The public Webactueel services page describes webdesign/webdevelopment, WordPress sites, maintenance/hosting, SEO, SEA/Google Ads, social advertising, content marketing, CRO/UX, analytics, tag management, call tracking and linkbuilding:
 https://webactueel.nl/diensten/
 
-This catalogue is a public description, not a binding internal delivery-capacity or ideal-customer-profile document. Service availability, margins, capacity and preferred verticals require internal owner confirmation before commercial deployment. No internal ICP or capacity source was located during this review; therefore the current weights remain uncalibrated heuristics and no preferred segment is inferred.
+This catalogue is a public description, not a binding internal delivery-capacity or ideal-customer-profile document. Service availability, margins, capacity and preferred verticals require internal owner confirmation before commercial deployment. No approved internal ICP or capacity source was located in the connected company files searched for this review. No preferred segment is inferred.
 
 ## Scoring principle
 
-A score is only a transparent **potential service fit** derived from recent, verified, identity-bound observations. It is not a lead-quality guarantee, intent signal, contact permission, budget estimate, urgency, statistical confidence, purchase probability or sales priority.
+A score is only a transparent potential service fit derived from recent, verified, identity-bound observations. It is not a lead-quality guarantee, intent signal, contact permission, budget estimate, urgency, statistical confidence, purchase probability or sales priority.
 
 Hard gates:
-- Lead must be `verified_lead`.
+- Lead must be verified_lead.
 - Suppression must be explicitly false; true or unknown blocks scoring.
 - Every evidence item must match the same immutable lead identity key.
 - Evidence must be verified, sourced from an allowed audit/evidence class, have a public HTTPS source URL, and be no older than 90 days.
-- The evidence producer must supply an `independence_key` identifying the underlying audit run or observation. Multiple references from one run/observation count as one independent evidence item.
+- The evidence producer must supply an independence_key identifying the underlying audit run/observation. Multiple references from one run/observation count as one independent evidence item.
 - Missing independence keys are rejected. At least two distinct independence keys are required for each service result.
 - Duplicate evidence references count once.
 - Repeated copies of the same signal code never stack the score. Each signal code contributes its configured weight at most once per service.
 - A service requires at least two independent evidence keys and a score of at least 30.
 - Unknown, stale, mismatched, duplicate, or weak evidence is rejected and counted, never guessed.
+
+## Existing SEO/UX evidence adapter
+
+scripts/commercial_fit_evidence.py converts only exact, confirmed rows from the existing OpportunityAudits register. It expects the existing seven-column schema: run_id, record_key, source_sha256, checker, checked_at, status, findings_json. It is a pure offline function; it does not read Sheets itself.
+
+The caller must pass the opaque record key, source SHA-256 from the already verified private join, opaque identity key, canonical HTTPS website URL, and explicit successful identity/suppression attestations. Unknown, suppressed, non-confirmed, mismatched-hash or duplicate checker receipts cannot produce evidence. The adapter binds each receipt to run_id + record_key + checker; multiple signal labels in one receipt share one independence key.
+
+Only findings explicitly present in current specialist receipts are mapped:
+- SEO: non-empty indexability_blockers becomes indexability_blocker; missing title or meta description becomes metadata_missing.
+- UX: confirmed mobile horizontal overflow becomes mobile_layout_overflow; confirmed broken images on both viewports becomes broken_images_observed; manually reviewed missing contact CTA or booking link remains a literal *_not_observed signal, not a claim that a contact path is broken.
+- NOT_RUN, NIET_VERIFIEERBAAR, incomplete/truncated SEO pages, wrong-host results and malformed payloads do not create signals.
+
+No existing receipt currently proves paid-search/social campaign presence, conversion tracking gaps, analytics implementation, organic visibility, backlink authority, or content gaps. Those service categories remain unsupported by this adapter and must not be inferred from missing data. The adapter is not connected to the production lead workflow.
 
 ## Evidence URL boundary
 
@@ -33,32 +46,32 @@ The scorer accepts only HTTPS URLs with a syntactically public hostname. It reje
 
 | Service | Evidence signals | Weight |
 |---|---|---:|
-| Webdesign | Mobile navigation problem, broken contact path, poor Core Web Vitals | 25–35 |
-| SEO | Indexability blocker, missing structured data, organic visibility gap, poor Core Web Vitals, content gap | 15–35 |
+| Webdesign | Mobile layout overflow, broken images, mobile navigation problem, broken contact path, poor Core Web Vitals | 15–35 |
+| SEO | Indexability blocker, missing title/meta description, missing structured data, organic visibility gap, poor Core Web Vitals, content gap | 15–35 |
 | SEA | Publicly observed paid search, landing-page conversion issue, missing conversion tracking | 20–35 |
-| CRO | Broken contact path, landing-page issue, mobile navigation problem, missing analytics | 20–35 |
+| CRO | Broken contact path, contact CTA not observed, booking link not observed, landing-page issue, mobile navigation problem, missing analytics | 15–35 |
 | Analytics | Missing analytics, conversion tracking or call tracking | 20–40 |
 | Content marketing | Content gap, organic visibility gap, missing structured data | 10–30 |
 | Social advertising | Observed social campaign, campaign/landing mismatch, missing social conversion tracking | 20–30 |
 | Linkbuilding | Documented authority gap, organic visibility gap | 15–30 |
 
-Weights are first-pass deterministic rules, not calibrated predictive parameters. A public absence of a social account or advertisement is not evidence of demand. An observed campaign is not permission to contact. Repeated findings of one signal do not increase the score; independent evidence is a qualification gate, not a multiplier.
+Weights are deterministic first-pass rules, not calibrated predictive parameters. A public absence of a social account or advertisement is not evidence of demand. An observed campaign is not permission to contact. Repeated findings of one signal do not increase the score; independent evidence is a qualification gate, not a multiplier.
 
 ## Output and controls
 
-- Return only service, fit score, evidence count, signal codes and the neutral `evidence_assessment` label.
+- Return only service, fit score, evidence count, signal codes and the neutral evidence_assessment label.
 - The scorer does not emit company identity or contact fields; the caller retains the opaque identity binding.
 - Do not score Candidates, NoWebsiteHints, suppressed leads or non-verified records.
 - Do not merge the commercial score into PUBLISHED, DNS/MX, mailbox verification, or SEO/UX audit statuses.
-- `POTENTIAL_FIT` means only that current evidence aligns with a Webactueel service category.
-- `INSUFFICIENT_EVIDENCE` means no defensible fit can be established.
+- POTENTIAL_FIT means only that current evidence aligns with a Webactueel service category.
+- INSUFFICIENT_EVIDENCE means no defensible fit can be established.
 - No outreach authorization, CRM writes, exports, or automatic prioritization.
 
 ## Required gates before integration
 
 1. Internal approval of Webactueel service catalogue, capacity, preferred segments and explicit ICP.
 2. Internal owner review of signal definitions and weights against real completed work; no invented conversion labels.
-3. Evidence mapping from existing SEO/UX/analytics receipts, including a trustworthy independence key, source-host attestation, date, identity binding and readback.
+3. Evidence mapping from existing SEO/UX/analytics receipts, including a trustworthy independence key, source, date, identity binding and readback.
 4. Offline unit tests and a blind review of false-positive/false-negative examples.
 5. Separate privacy/legal review for any use of personal contact data.
 6. Human review of every potential fit before any CRM change or outreach.
