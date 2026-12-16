@@ -110,11 +110,7 @@ def run_for_owner(event):
 
     def load():
         suppressions, history = load_discovery_snapshot(session=session)
-        audits = _read(
-            session,
-            "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID,
-            "OpportunityAudits!A1:G10000",
-        )
+        audits = _read(session, "OpportunityAudits!A1:G10000")
         return history, suppressions, audits
 
     with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
