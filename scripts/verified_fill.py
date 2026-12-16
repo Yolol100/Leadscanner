@@ -216,6 +216,10 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                     counts["source_downloads"] += 1
                 except Exception:
                     counts["source_errors"] += 1
+                    # A failed discovery region is incomplete hint coverage,
+                    # not a reason to discard hints from other complete regions.
+                    if capture_hints:
+                        hint_pool.incomplete_sources += 1
                     continue
                 if not isinstance(result, dict) or not isinstance(result.get("candidates"), list):
                     raise RuntimeError("verified_fill_discovery_shape_invalid")
