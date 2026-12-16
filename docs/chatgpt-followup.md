@@ -159,3 +159,10 @@ Onderzoek: Google Organization structured data (https://developers.google.com/se
 - Fresh NovaCloud checkouts: Leadscanner full suite 563/563 PASS; SEO suite 8/8 PASS; Designchecker UX suites 6/6 PASS; compileall PASS; TEMP_QA_CLEAN=PASS.
 - Existing Leadscanner CI #809 remains SUCCESS (563 Python tests, 5 specialist tests, browser fixtures 5 cases/2 viewports, Python/Chromium stdin). Designchecker CI #403 validate remains SUCCESS.
 - No owner command was posted, no SEO/UX audit started, no new leads created, no email sent, no mailbox approved, no private register changed. Live write-canary remains NOT_VERIFIED / NOT_RUN; SEO/UX audits remain NOT_RUN; individual mailbox deliverability remains NOT_VERIFIED; production acceptance remains PARTIAL.
+
+
+## Individuele mailboxverificatie — status en strikte read-only uitbreiding (2026-12-17)
+
+- De bestaande labels blijven gescheiden: `PUBLISHED` betekent uitsluitend dat het algemene adres op een toegestane officiële pagina is waargenomen. DNS/MX-uitkomsten beschrijven uitsluitend domeinmailrouting. Elke DNS/MX-evidence behoudt `mailbox_verified=false`; geen van deze statussen mag worden gepromoveerd naar mailboxbestaan of afleverbaarheid.
+- Nieuwe owner-only opdracht `LEADS_CHAT_V2:EMAIL_MX_READONLY_2097:<opaque-request-id>` is ontworpen als afzonderlijke read-only route. Zij leest de bestaande broncohort, suppressies en auditstatus, controleert maximaal de bestaande 210 unresolved adressen via DNS MX/A/AAAA (gededupliceerd per domein), vergelijkt de bronreadback vóór/na en retourneert uitsluitend geaggregeerde tellingen. De code heeft geen writer-functie, importeert geen Sheets-writer, schrijft geen `OpportunityAudits`, wijzigt geen leadstatus, bezoekt geen websites en verstuurt geen e-mail. Deze route is alleen actief na merge en een afzonderlijke expliciete owner-opdracht; een groene CI-test is geen live DNS-resultaat.
+- Afzonderlijk ontwerpvoorstel: [Individuele mailboxverificatie — ontwerp en acceptatiegrenzen](mailbox-verification-design.md). Dit voorstel is documentatie, geen vrijgegeven verificatieroute of implementatie. Geen verificatie-e-mails worden in deze wijziging verstuurd.
