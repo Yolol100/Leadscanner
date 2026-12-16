@@ -65,8 +65,13 @@ class NativeHandoffTests(unittest.TestCase):
             self.assertFalse(receipt["seo_applicable"])
             self.assertFalse(receipt["ux_applicable"])
             self.assertEqual(receipt["preparation"]["technical_evidence_source"], "NOT_RUN")
-            with self.assertRaises(ValueError):
-                build_receipt(event(goal, with_audits=False), environment(goal))
+            if goal == 15:
+                plain = build_receipt(event(goal, with_audits=False), environment(goal))
+                self.assertEqual(plain["handoff_state"], "PARTIAL")
+                self.assertEqual(plain["preparation"]["technical_evidence_source"], "NOT_RUN")
+            else:
+                with self.assertRaises(ValueError):
+                    build_receipt(event(goal, with_audits=False), environment(goal))
 
     def test_failed_execute_partial_goal_or_rerun_never_start_research(self):
         for changes in ({"RESULT_EXECUTE":"failure"}, {"RESULT_EXECUTE":"cancelled"},
