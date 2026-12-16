@@ -81,7 +81,7 @@ def run_readonly(load, *, resolver_factory=None):
             "SUPPRESSED": mx.EXPECTED_FINAL["SUPPRESSED"],
         },
         "existing_mx_evidence_rows": len(existing),
-        "mailbox_verified": 0,
+        "mailbox_verified": False,
         "mailbox_verification_status": "NOT_VERIFIED",
         "source_readback": "PASS",
         "source_unchanged_after_dns": "PASS",
