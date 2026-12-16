@@ -40,7 +40,8 @@ def run():
                       timeout=20)
     if meta.status_code != 200:
         return {"state": "BLOCKED", "stage": "SHEET_METADATA", "reason": _http_code(meta),
-                "writer_credentials": writer_ready, "lead_readback": "NOT_CHECKED"}
+                "writer_credentials_constructed": writer_ready, "live_write_verified": False,
+                "lead_readback": "NOT_CHECKED"}
     sheets = meta.json().get("sheets")
     if not isinstance(sheets, list):
         return {"state": "BLOCKED", "stage": "SHEET_METADATA", "reason": "INVALID_RESPONSE",
@@ -92,12 +93,13 @@ def run():
     except Exception:
         lead_count, lead_state = 0, "BLOCKED"
     return {
-        "state": "READY" if tab_state == "READY" and writer_ready and lead_state == "PASS" else "PARTIAL",
+        "state": "PREFLIGHT_READY" if tab_state == "READY" and writer_ready and lead_state == "PASS" else "PARTIAL",
         "tab_state": tab_state, "tab_reason": tab_reason,
         "tab_rows": max(0, len(rows) - 1) if rows and rows[0] == HEADERS else 0,
         "tab_capacity": tab_capacity if matches else None,
         "tab_id_present": tab_id_present if matches else False,
-        "writer_credentials": writer_ready,
+        "writer_credentials_constructed": writer_ready,
+        "live_write_verified": False,
         "lead_readback": lead_state, "lead_verified": lead_count,
         "emails_sent": 0, "website_requests": 0, "sheet_writes": 0,
     }
@@ -110,7 +112,7 @@ def main():
         result = run()
         print("NO_WEBSITE_HINTS_DIAGNOSTIC=" +
               json.dumps(result, sort_keys=True, separators=(",", ":")))
-        return 0 if result["state"] == "READY" else 2
+        return 0 if result["state"] == "PREFLIGHT_READY" else 2
     except Exception:
         print("NO_WEBSITE_HINTS_DIAGNOSTIC=" +
               json.dumps({"state": "BLOCKED", "reason": "UNCLASSIFIED_READ_FAILURE",
