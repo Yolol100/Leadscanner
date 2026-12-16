@@ -57,6 +57,13 @@ class NoWebsitePriorityTests(unittest.TestCase):
         items[2]["website_hint"]="https://listed.nl"
         self.assertEqual(select_no_website(items,[],limit=25),[])
 
+    def test_private_hint_history_rejects_duplicate_company_locality(self):
+        from no_website_priority import _hint_keys, SOURCE, STATUS
+        row1 = ["1", "place-1", "Same painter", "Breda", "painter", SOURCE, STATUS, "date"]
+        row2 = ["2", "place-2", "Same Painter", "Breda", "painter", SOURCE, STATUS, "date"]
+        with self.assertRaisesRegex(RuntimeError, "history_invalid"):
+            _hint_keys([list(HEADERS), row1, row2])
+
     def test_private_append_only_and_readback_idempotency(self):
         state={"rows":[]}
         conn=Mock()
@@ -89,6 +96,31 @@ class NoWebsitePriorityTests(unittest.TestCase):
         self.assertEqual(conn.post.call_count,1)
 
 class SharedHintTests(unittest.TestCase):
+    def test_malformed_optional_hint_payload_does_not_discard_other_regions(self):
+        from verified_fill import fill_verified
+        from no_website_priority import HintPool
+        from test_verified_fill_100 import hint, approved
+        from dedupe_preflight import candidate_identity
+        registry = [{"identity": candidate_identity({"name_hint": n}),
+                     "status": "sent", "row_number": i}
+                    for i, n in enumerate(("Old fixture A", "Old fixture B"), 2)]
+        pool = HintPool([list(HEADERS)])
+        missing = row("New fixture painter", "no-site-2")
+        discover = Mock(side_effect=[
+            {"candidates": [hint(1)], "website_not_listed": None,
+             "download_diagnostics": {"website_reference_status": "COMPLETE"}},
+            {"candidates": [hint(2)], "website_not_listed": [missing],
+             "download_diagnostics": {"website_reference_status": "COMPLETE"}},
+        ])
+        result = fill_verified("extra opvolging", ["vakbedrijven"], 25, target=2,
+                               discoverer=discover, verifier=Mock(side_effect=approved),
+                               load_registry=lambda: registry, hint_pool=pool)
+        self.assertTrue(result["complete"])
+        self.assertEqual(discover.call_count, 2)
+        self.assertEqual(pool.incomplete_sources, 1)
+        self.assertFalse(pool.failed)
+        self.assertEqual([item[0] for item in pool.items], ["no-site-2"])
+
     def test_failed_source_region_is_counted_as_partial_hint_coverage(self):
         from verified_fill import fill_verified
         from no_website_priority import HintPool
