@@ -98,7 +98,7 @@ def scope(history, total=TOTAL):
                             history_number=number, run_id=row[0],
                             company=row[1], website=row[2], email=row[3],
                             official_url=row[4], recorded_at=row[7]))
-    if len(records) != total:
+    if total is not None and len(records) != total:
         raise RuntimeError("fresh_email_exact_cohort_changed")
     return records, _digest([[r["record_key"], r["source_sha256"]] for r in records])
 
@@ -319,25 +319,47 @@ def pack(run, record, data, cohort, execution):
 
 
 def ledger(history, audits, total=TOTAL):
-    records, cohort = scope(history, total)
-    by_key = {r["record_key"]: r for r in records}
+    # A completed audit is pinned to its original immutable cohort. Later
+    # verified leads may be appended to LeadHistory; they must not invalidate
+    # or expand the historical audit being resumed.
+    all_records, _ = scope(history, None)
+    all_by_key = {r["record_key"]: r for r in all_records}
     indexed = _audit_index(audits)
     relevant = [r for r in indexed.values() if r[3] == CHECKER]
     if not relevant:
-        return records, cohort, None, {}
+        if len(all_records) != total:
+            raise RuntimeError("fresh_email_exact_cohort_changed")
+        cohort = _digest([[r["record_key"], r["source_sha256"]] for r in all_records])
+        return all_records, cohort, None, {}
     markers = [r for r in relevant if r[1] == MARKER]
     if len(markers) != 1:
         raise RuntimeError("fresh_email_marker_missing")
     marker = markers[0]
     started = stamp(marker[4])
     run = valid_run(marker[0])
-    if (marker[2] != cohort or marker[5] != "COHORT_PINNED"
+    result_rows = [r for r in relevant if r is not marker]
+    if len(result_rows) == total:
+        selected = {}
+        for row in result_rows:
+            key, digest = row[1], row[2]
+            rec = all_by_key.get(key)
+            if rec is None or digest != rec["source_sha256"] or key in selected:
+                raise RuntimeError("fresh_email_ledger_binding_invalid")
+            selected[key] = rec
+        records = sorted(selected.values(), key=lambda r: r["history_number"])
+    else:
+        # Partial first-run ledgers are resumable only while the original
+        # history still has the exact cohort size; never guess missing keys.
+        if len(all_records) != total:
+            raise RuntimeError("fresh_email_exact_cohort_changed")
+        records = all_records
+    cohort = _digest([[r["record_key"], r["source_sha256"]] for r in records])
+    if (len(records) != total or marker[2] != cohort or marker[5] != "COHORT_PINNED"
             or json.loads(marker[6]) != {"total": total, "method": CHECKER}):
         raise RuntimeError("fresh_email_cohort_pin_mismatch")
+    by_key = {r["record_key"]: r for r in records}
     completed = {}
-    for row in relevant:
-        if row is marker:
-            continue
+    for row in result_rows:
         rid, key, digest, _, checked, state, raw = row
         rec = by_key.get(key)
         data = json.loads(raw)
