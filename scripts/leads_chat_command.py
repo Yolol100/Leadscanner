@@ -382,9 +382,28 @@ def main() -> int:
                 return 0
         execute(mode, event=event)
         return 0
-    except Exception:
-        # No secrets, identities, request IDs or tracebacks in public logs.
-        print("LEADS_CHAT_COMMAND=blocked details_suppressed")
+    except Exception as exc:
+        # Emit only a fixed allowlisted diagnostic code; never log exception
+        # text, credentials, identities, request IDs, URLs or tracebacks.
+        safe_codes = {
+            "fresh_email_exact_cohort_changed": "AUDIT_COHORT_MISMATCH",
+            "email_gap_original_incomplete": "AUDIT_SOURCE_RECEIPT_MISMATCH",
+            "email_gap_exact_scope_changed": "AUDIT_GAP_SCOPE_MISMATCH",
+            "email_gap_replay_or_capacity": "AUDIT_REPLAY_OR_CAPACITY_GUARD",
+            "email_gap_source_changed": "AUDIT_SOURCE_CHANGED",
+            "email_gap_append_unconfirmed": "AUDIT_APPEND_READBACK_FAILED",
+            "email_gap_result_binding_invalid": "AUDIT_RESULT_BINDING_FAILED",
+            "registry_credentials_missing": "REGISTRY_CREDENTIAL_MISSING",
+            "registry_auth_invalid": "REGISTRY_AUTH_INVALID",
+            "registry_read_failed": "REGISTRY_READ_FAILED",
+            "registry_read_error": "REGISTRY_READ_FAILED",
+            "historical_suppression_unavailable": "HISTORICAL_SUPPRESSION_UNAVAILABLE",
+            "command_history_unavailable": "OWNER_HISTORY_UNAVAILABLE",
+            "command_history_invalid": "OWNER_HISTORY_INVALID",
+            "command_history_too_large": "OWNER_HISTORY_LIMIT",
+        }
+        code = safe_codes.get(str(exc), "UNCLASSIFIED_EXCEPTION")
+        print("LEADS_CHAT_COMMAND=blocked diagnostic=" + code)
         return 1
 
 
