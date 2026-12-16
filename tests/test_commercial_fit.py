@@ -90,7 +90,11 @@ class CommercialFitTests(unittest.TestCase):
             ],
             now=NOW,
         )
-        self.assertEqual(result["status"], "INSUFFICIENT_EVIDENCE")
+        self.assertEqual(result["status"], "SCORED")
+        seo = next(item for item in result["services"] if item["service"] == "SEO")
+        self.assertEqual(seo["fit_score"], 35)
+        self.assertEqual(seo["evidence_count"], 3)
+        self.assertEqual(seo["signal_codes"], ["indexability_blocker"])
 
     def test_stale_or_future_evidence_is_rejected(self):
         result = score_commercial_fit(
