@@ -14,7 +14,7 @@ from leads_chat_command import requested_goal, specialists_requested, validate
 
 STAGES = ("execute", "no_website_hints", "technical_seo", "ux_booking", "private_readback")
 RESULTS = frozenset({"success", "failure", "cancelled", "skipped"})
-SPECIALIST_GOALS = frozenset({100, 200, 300})
+SPECIALIST_GOALS = frozenset({15, 100, 200, 300})
 
 
 WORKLOAD_KEYS = ("evidence_gap", "technical_review", "context_review",
