@@ -147,3 +147,15 @@ Onderzoek: Google Organization structured data (https://developers.google.com/se
 - Fresh NovaCloud checkout local validation: Leadscanner 563/563 Python tests; SEO technical suite 8/8; Designchecker UX suite 6/6; compileall PASS; `TEMP_QA_CLEAN=PASS`.
 - The existing audit route is now available for the exact prior cohort using an owner-authored command on issue #1720: `LEADS_CHAT_V2:AUDIT_EXISTING_49899389486_15:<new-opaque-request-id>`. It was NOT triggered in this change; no live website audits, no Google Sheets writes, no new leads, no emails and no mailbox approvals occurred.
 - No isolated `NoWebsiteHints` QA spreadsheet with the existing service-account Editor permission was found. The existing test copy only contains DedupeRegistry and is owner-only; operational workbook remains off-limits for test writes. Live write-canary remains NOT_VERIFIED / NOT_RUN.
+
+
+## Controlled follow-up check (2026-12-17)
+
+- Confirmed current code HEAD remains `c41ee50d16b60213b7a6024fb955e7ca6de7b529`; latest commit `d775ebaf63debf1c62c328e996773e376db9de2d` changes audit documentation only.
+- Rechecked owner issue #1720: no comment containing `AUDIT_EXISTING_49899389486_15` was posted. No historical SEO/UX audit was dispatched or started.
+- Rechecked Google Drive for a new QA spreadsheet. No suitable new empty NoWebsiteHints QA workbook was found; previously identified owner-only DedupeRegistry copies remain unsuitable. No writer permissions were expanded.
+- Re-read operational workbook: NoWebsiteHints 175 rows; Approved run #554 15; LeadHistory run #554 15/15 verified_lead; WebsiteEvidence 15/15 exact verified_activity_only matches; OpportunityAudits 2,857 total and zero rows for run #554. No writes performed.
+- Revalidated 15-goal parser, receipt specialist goal set, Leadscanner workflow gates, immutable Designchecker UX pin `aa06fdcf0db7129013aa9787f6a47e3cd2065eb5`, and merged PR #134.
+- Fresh NovaCloud checkouts: Leadscanner full suite 563/563 PASS; SEO suite 8/8 PASS; Designchecker UX suites 6/6 PASS; compileall PASS; TEMP_QA_CLEAN=PASS.
+- Existing Leadscanner CI #809 remains SUCCESS (563 Python tests, 5 specialist tests, browser fixtures 5 cases/2 viewports, Python/Chromium stdin). Designchecker CI #403 validate remains SUCCESS.
+- No owner command was posted, no SEO/UX audit started, no new leads created, no email sent, no mailbox approved, no private register changed. Live write-canary remains NOT_VERIFIED / NOT_RUN; SEO/UX audits remain NOT_RUN; individual mailbox deliverability remains NOT_VERIFIED; production acceptance remains PARTIAL.
