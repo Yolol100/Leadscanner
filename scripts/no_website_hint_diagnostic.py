@@ -28,11 +28,15 @@ def run():
 
     reader = authorized_session()
     writer_ready = False
+    writer_diagnostic = "NONE"
     try:
         authorized_writer()
         writer_ready = True
-    except Exception:
-        writer_ready = False
+    except Exception as exc:
+        writer_diagnostic = {
+            "private_handoff_credentials_missing": "WRITER_CREDENTIALS_MISSING",
+            "private_handoff_auth_invalid": "WRITER_AUTH_INVALID",
+        }.get(str(exc), "WRITER_AUTH_UNCLASSIFIED")
 
     base = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID
     meta = reader.get(base + "?fields=sheets(properties(sheetId,title,gridProperties))",
@@ -79,13 +83,18 @@ def run():
                     tab_state, tab_reason = "BLOCKED", "ROW_SHAPE_OR_DUPLICATE"
         tab_capacity = grid.get("rowCount")
         tab_id_present = isinstance(tab_id, int)
+    lead_diagnostic = "NONE"
     try:
         _, history = load_discovery_snapshot(session=reader, current_run=RUN_ID)
         evidence = _read(reader, "WebsiteEvidence!A1:N2200")
         lead_count = verify_private_batch(history, evidence, RUN_ID, GOAL)
         lead_state = "PASS" if lead_count == GOAL else "MISMATCH"
-    except Exception:
+    except Exception as exc:
         lead_count, lead_state = 0, "BLOCKED"
+        lead_diagnostic = {
+            "private_no_site_read_failed": "LEAD_EVIDENCE_READ_FAILED",
+            "readback_batch_incomplete": "LEAD_BATCH_INCOMPLETE",
+        }.get(str(exc), "LEAD_READBACK_UNCLASSIFIED")
     return {
         "state": "PREFLIGHT_READY" if tab_state == "READY" and writer_ready and lead_state == "PASS" else "PARTIAL",
         "tab_state": tab_state, "tab_reason": tab_reason,
@@ -93,8 +102,10 @@ def run():
         "tab_capacity": tab_capacity if matches else None,
         "tab_id_present": tab_id_present if matches else False,
         "writer_credentials_constructed": writer_ready,
+        "writer_diagnostic": writer_diagnostic,
         "live_write_verified": False,
-        "lead_readback": lead_state, "lead_verified": lead_count,
+        "lead_readback": lead_state, "lead_readback_diagnostic": lead_diagnostic,
+        "lead_verified": lead_count,
         "emails_sent": 0, "website_requests": 0, "sheet_writes": 0,
     }
 
