@@ -171,3 +171,11 @@ Onderzoek: Google Organization structured data (https://developers.google.com/se
 - CI #820 (`49921225450`) succeeded: 564 Python tests, 5 specialist tests, historical integration, publication visibility fixture 5 cases/2 viewports and Python-to-Chromium stdin fixture passed. Source-smoke skipped on push event. Fresh NovaCloud targeted tests passed 51/51; compileall passed; temporary checkout removed.
 - Independent production readback after cleanup: NoWebsiteHints 175; Approved run #554 15; LeadHistory run #554 15/15 verified_lead; WebsiteEvidence exact 1:1 15/15; OpportunityAudits 2,887 total and 30 for run #554 (15 SEO + 15 UX). No production rows were changed by the canary.
 - Mailbox deliverability remains unverified; no email or mailbox provider check was performed. Full acceptance remains PARTIAL until individual mailbox verification is independently evidenced.
+
+
+## Strict read-only mailbox/DNS audit mode and separate verification design (2026-12-17)
+
+- Added on branch `feature/mailbox-readonly-audit-design` the owner-only V2 mode `EMAIL_MAILBOX_READONLY_AUDIT_2097`. It reads the pinned historical source cohort, current suppression snapshot and existing OpportunityAudits evidence; refreshes DNS MX/A/AAAA for the exact unresolved cohort; and rereads the full source snapshot before issuing a receipt.
+- The mode has no writer argument or writer import. It does not call the append helper, does not write OpportunityAudits, does not send mail, does not connect to SMTP/IMAP, does not visit websites and does not call a paid provider. It reports `mailbox_verified=0` and `mailbox_verification_status=NOT_VERIFIED` regardless of DNS results.
+- Added `docs/mailbox-verification-design.md` as a proposal only. It preserves the separate meanings of PUBLISHED, DNS/MX and individual mailbox confirmation; any future confirmation-link system requires separate approval, a dedicated store, privacy/security gates and explicit sending approval. No real message is sent by this change.
+- The mode is not run from this branch. Runtime result remains `NOT_RUN` until an owner invokes the merged version through the existing authorized command channel. No OpportunityAudits write has been made by this change.
