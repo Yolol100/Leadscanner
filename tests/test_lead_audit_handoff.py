@@ -158,13 +158,15 @@ class FinalizationTests(unittest.TestCase):
         from pathlib import Path
         from tempfile import TemporaryDirectory
 
-        for count, goal, hint_error, expected in (
-                (1, 2, False, "skipped"), (2, 2, False, "success"),
-                (2, 2, True, "failure")):
-            with self.subTest(count=count, goal=goal, hint_error=hint_error):
+        for count, goal, hint_error, incomplete_sources, expected in (
+                (1, 2, False, 0, "skipped"), (2, 2, False, 0, "success"),
+                (2, 2, False, 1, "partial"), (2, 2, True, 0, "failure")):
+            with self.subTest(count=count, goal=goal, hint_error=hint_error,
+                              incomplete_sources=incomplete_sources):
                 history, evidence = rows(count)
                 pool = Mock()
                 pool.save_after_verified_readback.return_value = 1
+                pool.incomplete_sources = incomplete_sources
                 if hint_error:
                     pool.save_after_verified_readback.side_effect = RuntimeError("fixture")
                 registry = [{"source": "LeadHistory", "first_seen_run": "1234567",
