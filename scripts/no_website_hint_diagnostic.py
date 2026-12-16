@@ -47,6 +47,7 @@ def run():
                 "writer_credentials": writer_ready, "lead_readback": "NOT_CHECKED"}
     matches = [s.get("properties", {}) for s in sheets
                if s.get("properties", {}).get("title") == TAB]
+    tab_capacity, tab_id_present = None, False
     if len(matches) > 1:
         tab_state, tab_reason = "BLOCKED", "DUPLICATE_TAB"
         rows = []
@@ -91,7 +92,7 @@ def run():
     except Exception:
         lead_count, lead_state = 0, "BLOCKED"
     return {
-        "state": "READY" if tab_state in {"READY", "EMPTY"} and writer_ready and lead_state == "PASS" else "PARTIAL",
+        "state": "READY" if tab_state == "READY" and writer_ready and lead_state == "PASS" else "PARTIAL",
         "tab_state": tab_state, "tab_reason": tab_reason,
         "tab_rows": max(0, len(rows) - 1) if rows and rows[0] == HEADERS else 0,
         "tab_capacity": tab_capacity if matches else None,
