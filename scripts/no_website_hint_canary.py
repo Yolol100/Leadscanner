@@ -36,21 +36,32 @@ def run() -> int:
     if not spreadsheet_id or spreadsheet_id == PRODUCTION_SHEET_ID:
         raise RuntimeError("canary_target_invalid")
 
-    session = authorized_writer()
-    base = "https://sheets.googleapis.com/v4/spreadsheets/" + spreadsheet_id
-    meta = session.get(base + "?fields=sheets(properties(sheetId,title,gridProperties))",
-                       timeout=20)
-    if meta.status_code != 200:
-        raise RuntimeError("canary_metadata_" + _api_code(meta))
-    sheets = meta.json().get("sheets", [])
-    if len(sheets) != 1 or sheets[0].get("properties", {}).get("title") != "Sheet1":
-        raise RuntimeError("canary_target_not_empty")
-    default_values = session.get(
-        base + "/values/" + quote("Sheet1!A1:Z10", safe=""), timeout=20)
-    if default_values.status_code != 200:
-        raise RuntimeError("canary_blank_check_" + _api_code(default_values))
-    if default_values.json().get("values"):
-        raise RuntimeError("canary_target_not_empty")
+    stage = "PREFLIGHT"
+    try:
+        session = authorized_writer()
+        base = "https://sheets.googleapis.com/v4/spreadsheets/" + spreadsheet_id
+        meta = session.get(base + "?fields=sheets(properties(sheetId,title,gridProperties))",
+                           timeout=20)
+        if meta.status_code != 200:
+            raise RuntimeError("canary_metadata_" + _api_code(meta))
+        sheets = meta.json().get("sheets", [])
+        if len(sheets) != 1 or sheets[0].get("properties", {}).get("title") != "Sheet1":
+            raise RuntimeError("canary_target_not_empty")
+        default_values = session.get(
+            base + "/values/" + quote("Sheet1!A1:Z10", safe=""), timeout=20)
+        if default_values.status_code != 200:
+            raise RuntimeError("canary_blank_check_" + _api_code(default_values))
+        if default_values.json().get("values"):
+            raise RuntimeError("canary_target_not_empty")
+    
+    except Exception as exc:
+        code = str(exc)
+        safe = {"private_handoff_credentials_missing", "private_handoff_auth_invalid",
+                "canary_target_not_empty", "canary_target_invalid", "canary_attempt_invalid",
+                "canary_repository_invalid", "canary_run_id_invalid"}
+        diagnostic = code if code in safe or code.startswith("canary_metadata_HTTP_") or code.startswith("canary_blank_check_HTTP_") else "UNCLASSIFIED_PREFLIGHT"
+        print("NO_WEBSITE_HINTS_CANARY=" + json.dumps({"state":"BLOCKED","stage":stage,"diagnostic":diagnostic,"writes":0,"emails_sent":0,"website_requests":0},sort_keys=True,separators=(",",":")))
+        raise RuntimeError("canary_preflight_blocked") from None
 
     tab_id = None
     cleanup_ok = False
