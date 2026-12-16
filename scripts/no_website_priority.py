@@ -118,11 +118,13 @@ def _hint_keys(rows):
         raise RuntimeError("private_no_site_header_conflict")
     ids, names = set(), set()
     for row in rows[1:]:
-        if (len(row) != len(HEADERS) or not row[1] or not normalize_company(row[2])
-                or not row[3] or row[1] in ids or row[5:7] != [SOURCE, STATUS]):
+        name_key = (normalize_company(row[2]), row[3].casefold()) if len(row) == len(HEADERS) else ("", "")
+        if (len(row) != len(HEADERS) or not row[0] or not row[1]
+                or not name_key[0] or not row[3] or row[1] in ids
+                or name_key in names or row[5:7] != [SOURCE, STATUS]):
             raise RuntimeError("private_no_site_history_invalid")
         ids.add(row[1])
-        names.add((normalize_company(row[2]), row[3].casefold()))
+        names.add(name_key)
     return ids, names
 
 
