@@ -36,7 +36,7 @@ def run():
         writer_ready = False
 
     base = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID
-    meta = reader.get(base + "?fields=sheets(properties(sheetId,title,gridProperties,protectedRanges))",
+    meta = reader.get(base + "?fields=sheets(properties(sheetId,title,gridProperties))",
                       timeout=20)
     if meta.status_code != 200:
         return {"state": "BLOCKED", "stage": "SHEET_METADATA", "reason": _http_code(meta),
