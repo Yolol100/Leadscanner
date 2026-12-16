@@ -273,7 +273,6 @@ jobs:
     secrets:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
-
   existing-ux-booking:
     needs: [execute, existing-technical-seo]
     if: >-
@@ -287,11 +286,11 @@ jobs:
       !github.event.issue.pull_request &&
       github.event.comment.user.login == 'Yolol100' &&
       startsWith(github.event.comment.body, 'LEADS_CHAT_V2:AUDIT_EXISTING_')
-    uses: Yolol100/Designchecker/.github/workflows/lead-batch-design.yml@aa06fdcf0db7129013aa9787f6a47e3cd2065eb5
+    uses: Yolol100/Designchecker/.github/workflows/lead-batch-design.yml@12bd4d3478f1fa8dfdd0e8d5e05c9a7df9279ad2
     with:
       lead_goal: ${{ needs.execute.outputs.existing_audit_goal }}
       source_run: ${{ needs.execute.outputs.existing_audit_source_run }}
-      designchecker_ref: aa06fdcf0db7129013aa9787f6a47e3cd2065eb5
+      designchecker_ref: 12bd4d3478f1fa8dfdd0e8d5e05c9a7df9279ad2
       seochecker_ref: 12d9374f09e1f20a4e7d6df23a05a976fe6faf00
     secrets:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
