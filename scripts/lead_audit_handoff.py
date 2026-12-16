@@ -216,9 +216,12 @@ def main(hint_pool=None):
             if hint_pool is not None:
                 try:
                     added = hint_pool.save_after_verified_readback(run_id, all_suppressions)
-                    hint_result = "partial" if hint_pool.incomplete_sources else "success"
+                    incomplete_sources = getattr(hint_pool, "incomplete_sources", 0)
+                    incomplete_sources = (incomplete_sources if type(incomplete_sources) is int
+                                           and incomplete_sources > 0 else 0)
+                    hint_result = "partial" if incomplete_sources else "success"
                     hint_diagnostic = ("SOURCE_CROSSCHECK_INCOMPLETE"
-                                       if hint_pool.incomplete_sources else "NONE")
+                                       if incomplete_sources else "NONE")
                 except Exception as exc:
                     # Never expose exception text, credentials, identities or URLs.
                     safe = {
@@ -242,7 +245,9 @@ def main(hint_pool=None):
                     hint_diagnostic = safe.get(str(exc), "HINT_STORAGE_UNCLASSIFIED")
         print("PRIVATE_NO_SITE_HINTS=" + hint_result + " added=" + str(added)
               + " verified=0 extra_discovery_calls=0 diagnostic=" + hint_diagnostic
-              + " incomplete_sources=" + str(getattr(hint_pool, "incomplete_sources", 0)))
+              + " incomplete_sources=" + str(
+                  getattr(hint_pool, "incomplete_sources", 0)
+                  if type(getattr(hint_pool, "incomplete_sources", 0)) is int else 0))
         output = os.environ.get("GITHUB_OUTPUT")
         if output:
             with open(output, "a", encoding="utf-8") as stream:
