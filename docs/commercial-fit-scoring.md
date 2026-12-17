@@ -83,3 +83,16 @@ Until these gates pass, this remains an offline prototype and no commercial scor
 ## Human review gate
 
 scripts/commercial_fit_review.py builds an explicit REVIEW_REQUIRED packet from a scored result. The packet contains the exact service score, opaque evidence references and a canonical score fingerprint. A human reviewer must submit an explicit approve/reject decision, reviewer identifier, review timestamp, exact fingerprint and complete set of reviewed evidence references. Missing, changed or incomplete evidence blocks the decision. The resulting status is only HUMAN_APPROVED_POTENTIAL_FIT or HUMAN_REJECTED_POTENTIAL_FIT. Even approval never authorizes outreach, CRM writes or email. This is a pure validation gate, not a UI, identity provider, audit log, or persistence layer; those require a separately approved integration. The reviewer identifier is an asserted field, not authenticated identity; a trusted authenticated application must supply it before this result is treated as an auditable human decision.
+
+
+## Authenticated human review persistence
+
+`scripts/commercial_fit_review_ledger.py` adds an offline SQLite append-only decision ledger. A review can be recorded only with a short-lived HMAC-signed reviewer assertion from a trusted authentication gateway. The assertion is bound to an issuer, audience, reviewer subject, reviewer role, issued-at/expiry window and unique token ID. Signature verification uses a secret of at least 32 bytes supplied by the deployment environment; the repository contains no production secret and no default key.
+
+The ledger stores the packet fingerprint, decision, reviewer issuer/subject, one-time token ID, timestamp, opaque evidence references, previous event hash and current event hash. Unique constraints prevent duplicate decisions for one packet and replay of one reviewer token. SQLite triggers reject ordinary UPDATE and DELETE statements. The verifier checks the complete hash chain.
+
+Operational limitations:
+- This is a persistence component, not a login system, HTTP endpoint, key-management service, replicated database, backup system or tamper-proof external archive.
+- A trusted gateway must authenticate the person and issue the signed assertion. No gateway, secret or production database is configured by this PR.
+- SQLite triggers and an internal hash chain detect ordinary edits, but a privileged operator who can replace the database and rewrite the whole chain can defeat them. Production deployment needs access controls, backups and an externally anchored audit digest.
+- No persistent review store is enabled in production. No CRM or outreach action follows approval.

@@ -85,25 +85,48 @@ class CommercialFitReviewLedgerTests(unittest.TestCase):
             self.assertEqual(verify_review_ledger(path)["events"],1)
             self.assertTrue(verify_review_ledger(path)["valid"])
 
-    def test_duplicate_packet_or_replayed_token_is_rejected(self):
+    def test_duplicate_packet_is_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/"ledger.sqlite3"
-            for token in (assertion(jti="first"), assertion(jti="second")):
-                packet=build_human_review_packet(RESULT)
-                if token.endswith("invalid"):
-                    continue
-                try:
-                    record_human_review(
-                        packet,decision="REJECT_POTENTIAL_FIT",
-                        reviewed_evidence_refs=["ev-a","ev-b"],
-                        score_fingerprint_value=packet["score_fingerprint"],
-                        reviewed_at="2026-12-17T11:00:00Z",
-                        reviewer_assertion=token,database_path=path,
-                        gateway_secret=SECRET,trusted_issuer=ISSUER,
-                        expected_audience=AUDIENCE,now=NOW,
-                    )
-                except sqlite3.IntegrityError:
-                    pass
+            packet=build_human_review_packet(RESULT)
+            args=dict(
+                packet=packet,decision="REJECT_POTENTIAL_FIT",
+                reviewed_evidence_refs=["ev-a","ev-b"],
+                score_fingerprint_value=packet["score_fingerprint"],
+                reviewed_at="2026-12-17T11:00:00Z",
+                database_path=path,gateway_secret=SECRET,
+                trusted_issuer=ISSUER,expected_audience=AUDIENCE,now=NOW,
+            )
+            record_human_review(reviewer_assertion=assertion(jti="first"),**args)
+            with self.assertRaises(sqlite3.IntegrityError):
+                record_human_review(reviewer_assertion=assertion(jti="second"),**args)
+            self.assertEqual(verify_review_ledger(path)["events"],1)
+
+    def test_replayed_reviewer_token_is_rejected_for_a_different_packet(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/"ledger.sqlite3"
+            first=build_human_review_packet(RESULT)
+            record_human_review(
+                first,decision="REJECT_POTENTIAL_FIT",
+                reviewed_evidence_refs=["ev-a","ev-b"],
+                score_fingerprint_value=first["score_fingerprint"],
+                reviewed_at="2026-12-17T11:00:00Z",
+                reviewer_assertion=assertion(jti="replay-token"),
+                database_path=path,gateway_secret=SECRET,
+                trusted_issuer=ISSUER,expected_audience=AUDIENCE,now=NOW,
+            )
+            other_result={**RESULT,"services":[{**RESULT["services"][0],"fit_score":65}]}
+            second=build_human_review_packet(other_result)
+            with self.assertRaises(sqlite3.IntegrityError):
+                record_human_review(
+                    second,decision="APPROVE_POTENTIAL_FIT",
+                    reviewed_evidence_refs=["ev-a","ev-b"],
+                    score_fingerprint_value=second["score_fingerprint"],
+                    reviewed_at="2026-12-17T11:00:00Z",
+                    reviewer_assertion=assertion(jti="replay-token"),
+                    database_path=path,gateway_secret=SECRET,
+                    trusted_issuer=ISSUER,expected_audience=AUDIENCE,now=NOW,
+                )
             self.assertEqual(verify_review_ledger(path)["events"],1)
 
     def test_update_and_delete_are_blocked(self):
