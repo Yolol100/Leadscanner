@@ -76,7 +76,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Yolol100/seochecker
-          ref: 686df3122f3399eff0638e6b3b41c27603f0abe7
+          ref: 12d9374f09e1f20a4e7d6df23a05a976fe6faf00
           path: seochecker
           persist-credentials: false
       - name: Checkout the existing private append/readback helper for the historical email audit
@@ -84,7 +84,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Yolol100/seochecker
-          ref: 686df3122f3399eff0638e6b3b41c27603f0abe7
+          ref: 12d9374f09e1f20a4e7d6df23a05a976fe6faf00
           path: seochecker
           persist-credentials: false
       - name: Checkout pinned UX canary code
@@ -154,10 +154,10 @@ jobs:
       (startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_100_WITH_AUDITS:') ||
        startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_200_WITH_AUDITS:') ||
        startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_300_WITH_AUDITS:'))
-    uses: Yolol100/seochecker/.github/workflows/lead-batch-technical.yml@686df3122f3399eff0638e6b3b41c27603f0abe7
+    uses: Yolol100/seochecker/.github/workflows/lead-batch-technical.yml@12d9374f09e1f20a4e7d6df23a05a976fe6faf00
     with:
       lead_goal: ${{ needs.execute.outputs.verified_batch_goal }}
-      source_ref: 686df3122f3399eff0638e6b3b41c27603f0abe7
+      source_ref: 12d9374f09e1f20a4e7d6df23a05a976fe6faf00
     secrets:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
@@ -184,7 +184,7 @@ jobs:
     with:
       lead_goal: ${{ needs.execute.outputs.verified_batch_goal }}
       designchecker_ref: 134e5d7aca1f5e0ed71cd5663be3fa130ac9b40d
-      seochecker_ref: 686df3122f3399eff0638e6b3b41c27603f0abe7
+      seochecker_ref: 12d9374f09e1f20a4e7d6df23a05a976fe6faf00
     secrets:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
