@@ -65,6 +65,35 @@ class CommercialFitReviewLedgerTests(unittest.TestCase):
                     verify_reviewer_assertion(token,secret=SECRET,issuer=ISSUER,
                                               audience=AUDIENCE,now=NOW)
 
+    def test_noncanonical_base64_duplicate_claims_and_extra_claims_block(self):
+        token=assertion()
+        payload, signature=token.split(".")
+        padded=payload+"="
+        padded_signature=signature
+        with self.assertRaises(ValueError):
+            verify_reviewer_assertion(padded+"."+padded_signature,secret=SECRET,
+                                      issuer=ISSUER,audience=AUDIENCE,now=NOW)
+
+        duplicate_payload=b64(
+            ('{"iss":"'+ISSUER+'","iss":"'+ISSUER+'","aud":"'+AUDIENCE+
+             '","sub":"reviewer","role":"commercial_fit_reviewer",'
+             '"iat":'+str(int(NOW.timestamp()))+',"exp":'+str(int(NOW.timestamp()+300))+
+             ',"jti":"duplicate"}').encode()
+        )
+        duplicate_sig=b64(hmac.new(SECRET,duplicate_payload.encode("ascii"),hashlib.sha256).digest())
+        with self.assertRaisesRegex(ValueError,"review_assertion_payload_invalid"):
+            verify_reviewer_assertion(duplicate_payload+"."+duplicate_sig,secret=SECRET,
+                                      issuer=ISSUER,audience=AUDIENCE,now=NOW)
+
+        claims={"iss":ISSUER,"aud":AUDIENCE,"sub":"reviewer",
+                "role":"commercial_fit_reviewer","iat":int(NOW.timestamp()),
+                "exp":int(NOW.timestamp()+300),"jti":"extra","admin":True}
+        raw=b64(json.dumps(claims,separators=(",",":")).encode())
+        sig=b64(hmac.new(SECRET,raw.encode("ascii"),hashlib.sha256).digest())
+        with self.assertRaisesRegex(ValueError,"review_assertion_claims_missing_or_unexpected"):
+            verify_reviewer_assertion(raw+"."+sig,secret=SECRET,
+                                      issuer=ISSUER,audience=AUDIENCE,now=NOW)
+
     def test_review_is_persisted_and_chain_verifies(self):
         packet=build_human_review_packet(RESULT)
         with tempfile.TemporaryDirectory() as folder:

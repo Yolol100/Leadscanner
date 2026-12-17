@@ -11,6 +11,7 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -43,12 +44,27 @@ END;
 
 
 def _b64decode(value):
-    if not isinstance(value, str) or not value:
+    if (not isinstance(value, str) or not value or len(value) > 12000
+            or not re.fullmatch(r"[A-Za-z0-9_-]+", value)):
         raise ValueError("review_assertion_invalid")
     try:
-        return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
-    except Exception:
+        decoded = base64.b64decode(
+            value + "=" * (-len(value) % 4), altchars=b"-_", validate=True
+        )
+    except (ValueError, base64.binascii.Error):
         raise ValueError("review_assertion_invalid") from None
+    if base64.urlsafe_b64encode(decoded).decode("ascii").rstrip("=") != value:
+        raise ValueError("review_assertion_noncanonical")
+    return decoded
+
+
+def _unique_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("review_assertion_duplicate_claim")
+        result[key] = value
+    return result
 
 
 def _canonical(value):
@@ -63,25 +79,33 @@ def verify_reviewer_assertion(assertion, *, secret, issuer, audience, now=None):
     if not isinstance(assertion, str) or assertion.count(".") != 1:
         raise ValueError("review_assertion_invalid")
     payload_part, signature_part = assertion.split(".", 1)
+    if len(payload_part) > 8192:
+        raise ValueError("review_assertion_too_large")
     payload_bytes = _b64decode(payload_part)
     supplied_signature = _b64decode(signature_part)
+    if len(supplied_signature) != hashlib.sha256().digest_size:
+        raise ValueError("review_assertion_signature_invalid")
     expected_signature = hmac.new(secret, payload_part.encode("ascii"),
                                   hashlib.sha256).digest()
     if not hmac.compare_digest(supplied_signature, expected_signature):
         raise ValueError("review_assertion_signature_invalid")
     try:
-        claims = json.loads(payload_bytes)
+        claims = json.loads(payload_bytes, object_pairs_hook=_unique_json_object)
     except (TypeError, ValueError):
         raise ValueError("review_assertion_payload_invalid") from None
     if not isinstance(claims, dict):
         raise ValueError("review_assertion_payload_invalid")
     required = {"iss", "aud", "sub", "role", "iat", "exp", "jti"}
-    if not required.issubset(claims):
-        raise ValueError("review_assertion_claims_missing")
+    if set(claims) != required:
+        raise ValueError("review_assertion_claims_missing_or_unexpected")
     if claims["iss"] != issuer or claims["aud"] != audience or claims["role"] != "commercial_fit_reviewer":
         raise ValueError("review_assertion_scope_invalid")
-    if (not isinstance(claims["sub"], str) or not claims["sub"].strip()
+    if (not isinstance(claims["iss"], str) or not claims["iss"].strip()
+            or not isinstance(claims["aud"], str) or not claims["aud"].strip()
+            or not isinstance(claims["sub"], str) or not claims["sub"].strip()
+            or len(claims["sub"]) > 200
             or not isinstance(claims["jti"], str) or not claims["jti"].strip()
+            or len(claims["jti"]) > 200
             or type(claims["iat"]) is not int or type(claims["exp"]) is not int
             or claims["exp"] <= claims["iat"]):
         raise ValueError("review_assertion_claims_invalid")
@@ -137,8 +161,15 @@ def record_human_review(
         now=current,
     )
     path = Path(database_path)
-    path.parent.mkdir(parents=True, exist_ok=True)
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if path.is_symlink():
+        raise ValueError("review_ledger_symlink_blocked")
     connection = sqlite3.connect(str(path), timeout=10, isolation_level=None)
+    try:
+        path.chmod(0o600)
+    except OSError:
+        connection.close()
+        raise ValueError("review_ledger_permissions_failed") from None
     try:
         connection.execute("PRAGMA foreign_keys = ON")
         connection.executescript(SCHEMA)
