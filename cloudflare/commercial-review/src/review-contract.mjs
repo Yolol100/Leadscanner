@@ -1,5 +1,10 @@
 const encoder = new TextEncoder();
 export const REVIEW_SCOPE = "leads:commercial-review";
+
+export function hasRequiredReviewScopes(scope) {
+  return Array.isArray(scope) && scope.length === 2 &&
+    scope.includes("sites:read") && scope.includes(REVIEW_SCOPE);
+}
 const ALLOWED_SERVICES = new Set(["WEB_DESIGN","SEO","SEA","CRO","ANALYTICS","CONTENT_MARKETING","SOCIAL_ADVERTISING","LINKBUILDING"]);
 const ALLOWED_SOURCES = new Set(["SEO_AUDIT","UX_AUDIT"]);
 const ALLOWED_SIGNALS = new Set([

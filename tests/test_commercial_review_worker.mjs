@@ -49,3 +49,14 @@ test("client metadata is a public PKCE client with no refresh grant",()=>{
  assert.equal(metadata.token_endpoint_auth_method,"none");assert.equal(metadata.redirect_uris[0],"https://review.example.test/callback");
  assert.equal(metadata.scope,"sites:read leads:commercial-review");
 });
+
+import {hasRequiredReviewScopes} from "../cloudflare/commercial-review/src/review-contract.mjs";
+
+test("callback accepts exactly the read scope and dedicated commercial review scope",()=>{
+ assert.equal(hasRequiredReviewScopes(["sites:read","leads:commercial-review"]),true);
+ assert.equal(hasRequiredReviewScopes(["leads:commercial-review","sites:read"]),true);
+ assert.equal(hasRequiredReviewScopes(["sites:read"]),false);
+ assert.equal(hasRequiredReviewScopes(["leads:commercial-review"]),false);
+ assert.equal(hasRequiredReviewScopes(["sites:read","leads:commercial-review","wp:write"]),false);
+ assert.equal(hasRequiredReviewScopes(["sites:read","sites:read","leads:commercial-review"]),false);
+});

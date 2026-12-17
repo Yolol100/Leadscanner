@@ -1,4 +1,4 @@
-import {canonicalReviewPayload,validateReviewPacket,clientMetadata} from "./review-contract.mjs";
+import {canonicalReviewPayload,validateReviewPacket,clientMetadata,hasRequiredReviewScopes} from "./review-contract.mjs";
 
 const encoder = new TextEncoder();
 const COOKIE = "__Host-webactueel-review";
@@ -138,7 +138,7 @@ async function callback(request,env) {
   const scope=Array.isArray(claims?.scope)?claims.scope:[];
   if(!claims||claims.audience!==env.REVIEW_RESOURCE||claims.clientId!==env.REVIEW_CLIENT_ID||
      claims.userId!==env.REVIEW_OWNER_GITHUB_ID||claims.props?.tenantId!==env.REVIEW_TENANT_ID||
-     !exactStrings(scope,["sites:read"]))return redirect("/review?login=failed");
+     !hasRequiredReviewScopes(scope))return redirect("/review?login=failed");
   const sessionToken=randomToken(32),sessionHash=await sha256(sessionToken);
   const expires=Math.floor(Date.now()/1000)+SESSION_SECONDS;
   await env.REVIEW_DB.prepare(
