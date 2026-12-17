@@ -92,7 +92,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Yolol100/Designchecker
-          ref: 134e5d7aca1f5e0ed71cd5663be3fa130ac9b40d
+          ref: 12bd4d3478f1fa8dfdd0e8d5e05c9a7df9279ad2
           path: designchecker
           persist-credentials: false
       - name: Checkout pinned UX navigation diagnostic only for final two gaps
@@ -180,10 +180,10 @@ jobs:
       (startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_100_WITH_AUDITS:') ||
        startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_200_WITH_AUDITS:') ||
        startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_300_WITH_AUDITS:'))
-    uses: Yolol100/Designchecker/.github/workflows/lead-batch-design.yml@134e5d7aca1f5e0ed71cd5663be3fa130ac9b40d
+    uses: Yolol100/Designchecker/.github/workflows/lead-batch-design.yml@12bd4d3478f1fa8dfdd0e8d5e05c9a7df9279ad2
     with:
       lead_goal: ${{ needs.execute.outputs.verified_batch_goal }}
-      designchecker_ref: 134e5d7aca1f5e0ed71cd5663be3fa130ac9b40d
+      designchecker_ref: 12bd4d3478f1fa8dfdd0e8d5e05c9a7df9279ad2
       seochecker_ref: 12d9374f09e1f20a4e7d6df23a05a976fe6faf00
     secrets:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
