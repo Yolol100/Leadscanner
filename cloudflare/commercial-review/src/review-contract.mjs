@@ -117,5 +117,5 @@ export async function validateReviewPacket(packet) {
 export function clientMetadata(env) {
   return {client_id:env.REVIEW_CLIENT_ID,client_name:"Webactueel Commercial Review (staging)",
     redirect_uris:[env.PUBLIC_ORIGIN+"/callback"],grant_types:["authorization_code"],response_types:["code"],
-    token_endpoint_auth_method:"none",scope:"sites:read leads:commercial-review"};
+    token_endpoint_auth_method:"none",scope:"sites:read"};
 }

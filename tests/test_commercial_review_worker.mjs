@@ -47,5 +47,5 @@ test("client metadata is a public PKCE client with no refresh grant",()=>{
  const metadata=clientMetadata(env);
  assert.deepEqual(metadata.grant_types,["authorization_code"]);assert.deepEqual(metadata.response_types,["code"]);
  assert.equal(metadata.token_endpoint_auth_method,"none");assert.equal(metadata.redirect_uris[0],"https://review.example.test/callback");
- assert.equal(metadata.scope,"sites:read leads:commercial-review");
+ assert.equal(metadata.scope,"sites:read");
 });

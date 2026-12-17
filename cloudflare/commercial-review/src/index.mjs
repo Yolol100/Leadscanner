@@ -2,7 +2,6 @@ import {canonicalReviewPayload,validateReviewPacket,clientMetadata} from "./revi
 
 const encoder = new TextEncoder();
 const COOKIE = "__Host-webactueel-review";
-const REVIEW_SCOPE = "leads:commercial-review";
 const MAX_PACKET_BYTES = 65536;
 const MAX_REQUEST_BYTES = 8192;
 const SESSION_SECONDS = 8 * 60 * 60;
@@ -110,7 +109,7 @@ async function beginLogin(env) {
   authorize.searchParams.set("client_id",env.REVIEW_CLIENT_ID);
   authorize.searchParams.set("redirect_uri",env.PUBLIC_ORIGIN+"/callback");
   authorize.searchParams.set("response_type","code");
-  authorize.searchParams.set("scope","sites:read "+REVIEW_SCOPE);
+  authorize.searchParams.set("scope","sites:read");
   authorize.searchParams.set("resource",env.REVIEW_RESOURCE);
   authorize.searchParams.set("state",state);
   authorize.searchParams.set("code_challenge",challenge);
@@ -138,7 +137,7 @@ async function callback(request,env) {
   const scope=Array.isArray(claims?.scope)?claims.scope:[];
   if(!claims||claims.audience!==env.REVIEW_RESOURCE||claims.clientId!==env.REVIEW_CLIENT_ID||
      claims.userId!==env.REVIEW_OWNER_GITHUB_ID||claims.props?.tenantId!==env.REVIEW_TENANT_ID||
-     !exactStrings(scope,["sites:read",REVIEW_SCOPE]))return redirect("/review?login=failed");
+     !exactStrings(scope,["sites:read"]))return redirect("/review?login=failed");
   const sessionToken=randomToken(32),sessionHash=await sha256(sessionToken);
   const expires=Math.floor(Date.now()/1000)+SESSION_SECONDS;
   await env.REVIEW_DB.prepare(
