@@ -1,4 +1,13 @@
 const encoder = new TextEncoder();
+const ALLOWED_SERVICES = new Set(["WEB_DESIGN","SEO","SEA","CRO","ANALYTICS","CONTENT_MARKETING","SOCIAL_ADVERTISING","LINKBUILDING"]);
+const ALLOWED_SOURCES = new Set(["SEO_AUDIT","UX_AUDIT"]);
+const ALLOWED_SIGNALS = new Set([
+  "mobile_navigation_problem","mobile_layout_overflow","broken_images_observed","broken_contact_path","core_web_vitals_poor",
+  "indexability_blocker","metadata_missing","structured_data_missing","organic_visibility_gap","content_gap",
+  "paid_search_observed","landing_page_conversion_issue","conversion_tracking_missing","contact_cta_not_observed",
+  "booking_link_not_observed","analytics_tracking_missing","call_tracking_missing","social_campaign_observed",
+  "campaign_landing_mismatch","social_conversion_tracking_missing","documented_authority_gap"
+]);
 
 export function canonicalReviewPayload(value) {
   function encode(item) {
@@ -25,9 +34,12 @@ function normalizeServices(services) {
   if (!Array.isArray(services) || services.length === 0) throw new Error("review_services_missing");
   return services.map(item => {
     if (!item || typeof item !== "object" || Array.isArray(item) ||
-        typeof item.service !== "string" || !item.service ||
-        !Number.isInteger(item.fit_score) || item.fit_score < 0 || item.fit_score > 100 ||
-        !Array.isArray(item.signal_codes) || item.signal_codes.some(code => typeof code !== "string") ||
+        typeof item.service !== "string" || !ALLOWED_SERVICES.has(item.service) ||
+        !Number.isInteger(item.fit_score) || item.fit_score < 30 || item.fit_score > 100 ||
+        !Number.isInteger(item.evidence_count) || item.evidence_count < 2 ||
+        item.status !== "POTENTIAL_FIT" || item.evidence_assessment !== "MINIMUM_CRITERIA_MET" ||
+        !Array.isArray(item.signal_codes) || item.signal_codes.length === 0 ||
+        item.signal_codes.some(code => typeof code !== "string" || !ALLOWED_SIGNALS.has(code)) ||
         !Array.isArray(item.evidence_refs) || item.evidence_refs.length === 0 ||
         item.evidence_refs.some(ref => typeof ref !== "string" || !ref) ||
         new Set(item.evidence_refs).size !== item.evidence_refs.length) {
@@ -46,12 +58,16 @@ function normalizeEvidence(items) {
   return items.map(item=>{
     if(!item||typeof item!=="object"||Array.isArray(item)||keys.some(key=>typeof item[key]!=="string"||!item[key])||
        Object.keys(item).some(key=>!keys.includes(key)))throw new Error("review_evidence_invalid");
+    if (!ALLOWED_SOURCES.has(item.source_kind) || !ALLOWED_SIGNALS.has(item.signal_code))
+      throw new Error("review_evidence_kind_invalid");
     const url=new URL(item.source_url);
     const host=url.hostname.toLowerCase();
     const ipLiteral=/^[0-9.]+$/.test(host)||host.includes(":");
+    const observed=Date.parse(item.observed_at);
     if(url.protocol!=="https:"||url.username||url.password||url.search||url.hash||(url.port&&url.port!=="443")||
-       !host.includes(".")||host.endsWith(".")||ipLiteral||/(^|\\.)(localhost|local|internal|test|invalid)$/i.test(host))
-      throw new Error("review_evidence_url_invalid");
+       !host.includes(".")||host.endsWith(".")||ipLiteral||/(^|\\.)(localhost|local|internal|test|invalid)$/i.test(host)||
+       !Number.isFinite(observed)||observed>Date.now()||Date.now()-observed>90*24*60*60*1000)
+      throw new Error("review_evidence_url_or_age_invalid");
     return Object.fromEntries(keys.map(key=>[key,item[key]]));
   }).sort((a,b)=>a.evidence_ref.localeCompare(b.evidence_ref));
 }
@@ -78,6 +94,19 @@ export async function validateReviewPacket(packet) {
      !Array.isArray(packet.required_evidence_refs)||refs.length!==packet.required_evidence_refs.length||
      refs.some((ref,index)=>ref!==[...packet.required_evidence_refs].sort()[index]))
     throw new Error("review_evidence_binding_invalid");
+  const businessHost=new URL(business.website_url).hostname.toLowerCase().replace(/^www\\./,"");
+  for(const item of evidenceItems){
+    const evidenceHost=new URL(item.source_url).hostname.toLowerCase().replace(/^www\\./,"");
+    if(evidenceHost!==businessHost)throw new Error("review_evidence_business_mismatch");
+  }
+  for(const service of services){
+    const matching=evidenceItems.filter(item=>service.evidence_refs.includes(item.evidence_ref));
+    const independent=new Set(matching.map(item=>item.independence_key));
+    const signals=[...new Set(matching.map(item=>item.signal_code))].sort();
+    if(independent.size<2||independent.size!==service.evidence_count||
+       signals.length!==service.signal_codes.length||signals.some((code,index)=>code!==service.signal_codes[index]))
+      throw new Error("review_service_evidence_mismatch");
+  }
   const fingerprintInput={services,evidence_items:evidenceItems,business};
   const digest=await crypto.subtle.digest("SHA-256",encoder.encode(canonicalReviewPayload(fingerprintInput)));
   const fingerprint=[...new Uint8Array(digest)].map(v=>v.toString(16).padStart(2,"0")).join("");

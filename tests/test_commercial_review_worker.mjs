@@ -35,6 +35,13 @@ test("rejects unsafe evidence URLs and contact data",async()=>{
  await assert.rejects(validateReviewPacket(await makePacket({evidence_items:[{...p.evidence_items[0],source_url:"https://8.8.8.8/audit"},p.evidence_items[1]]})),/review_evidence_url_invalid/);
  await assert.rejects(validateReviewPacket(await makePacket({business:{...p.business,email:"person@example.nl"}})),/review_business_invalid/);
 });
+test("rejects evidence from another host, stale/future evidence, and non-independent score claims",async()=>{
+ const p=await makePacket();
+ await assert.rejects(validateReviewPacket(await makePacket({evidence_items:[{...p.evidence_items[0],source_url:"https://other.example/audit"},p.evidence_items[1]]})),/review_evidence_business_mismatch/);
+ await assert.rejects(validateReviewPacket(await makePacket({evidence_items:[{...p.evidence_items[0],observed_at:"2020-01-01T00:00:00+00:00"},p.evidence_items[1]]})),/review_evidence_url_or_age_invalid/);
+ await assert.rejects(validateReviewPacket(await makePacket({services:[{...p.services[0],evidence_count:3}]})),/review_service_evidence_mismatch/);
+ await assert.rejects(validateReviewPacket(await makePacket({services:[{...p.services[0],signal_codes:["indexability_blocker"]}]})),/review_service_evidence_mismatch/);
+});
 test("client metadata is a public PKCE client with no refresh grant",()=>{
  const env={REVIEW_CLIENT_ID:"https://review.example.test/oauth/client.json",PUBLIC_ORIGIN:"https://review.example.test"};
  const metadata=clientMetadata(env);
