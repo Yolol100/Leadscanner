@@ -47,8 +47,10 @@ function normalizeEvidence(items) {
     if(!item||typeof item!=="object"||Array.isArray(item)||keys.some(key=>typeof item[key]!=="string"||!item[key])||
        Object.keys(item).some(key=>!keys.includes(key)))throw new Error("review_evidence_invalid");
     const url=new URL(item.source_url);
+    const host=url.hostname.toLowerCase();
+    const ipLiteral=/^[0-9.]+$/.test(host)||host.includes(":");
     if(url.protocol!=="https:"||url.username||url.password||url.search||url.hash||(url.port&&url.port!=="443")||
-       !url.hostname.includes(".")||/(^|\.)(localhost|local|internal|test|invalid)$/i.test(url.hostname))
+       !host.includes(".")||host.endsWith(".")||ipLiteral||/(^|\\.)(localhost|local|internal|test|invalid)$/i.test(host))
       throw new Error("review_evidence_url_invalid");
     return Object.fromEntries(keys.map(key=>[key,item[key]]));
   }).sort((a,b)=>a.evidence_ref.localeCompare(b.evidence_ref));
