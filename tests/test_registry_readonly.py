@@ -25,6 +25,25 @@ class RegistryTests(unittest.TestCase):
         session.post.assert_not_called()
         session.delete.assert_not_called()
 
+    def test_empty_private_history_fails_closed_before_discovery(self):
+        with patch.object(reg, "load_suppressions", return_value=[{"status": "historical_v2_suppression"}]), \
+             patch.object(reg, "read_history_approved",
+                          return_value=([reg.LEAD_HISTORY_HEADERS.copy()], [["run_id", "company", "website", "email", "source_url", "cluster", "branche_meervoud", "greeting", "status"]])):
+            with self.assertRaisesRegex(RuntimeError, "lead_history_empty_suppression"):
+                reg.load_discovery_snapshot(session=Mock())
+
+    def test_empty_draft_queue_fails_closed_before_discovery(self):
+        history = [reg.LEAD_HISTORY_HEADERS,
+                   ["123", "Company", "https://example.nl", "info@example.nl",
+                    "https://example.nl", "verified_lead", "", "2026-12-17"]]
+        approved = [["run_id", "company", "website", "email", "source_url",
+                     "cluster", "branche_meervoud", "greeting", "status"]]
+        with patch.object(reg, "load_suppressions", return_value=[{"status": "historical_v2_suppression"}]), \
+             patch.object(reg, "read_history_approved", return_value=(history, approved)), \
+             patch.object(reg, "read_values", return_value=[reg.DRAFT_QUEUE_HEADERS]):
+            with self.assertRaisesRegex(RuntimeError, "draft_queue_empty_suppression"):
+                reg.load_discovery_snapshot(session=Mock())
+
     def test_historical_suppression_required(self):
         with patch.object(reg, "read_values", return_value=[["dummy"]]),              patch.object(reg, "load_registry_values", return_value=[{"identity": {}}]),              patch.object(reg, "read_production_state",
                           return_value={"status": "missing"}):
