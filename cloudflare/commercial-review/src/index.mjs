@@ -179,17 +179,21 @@ export async function verifyGitHubActionsToken(token,env,fetcher=fetch) {
   if(!await crypto.subtle.verify("RSASSA-PKCS1-v1_5",key,signature,signingInput))
     throw new Error("github_oidc_signature_invalid");
   const now=Math.floor(Date.now()/1000),audiences=Array.isArray(claims.aud)?claims.aud:[claims.aud];
-  if(!audiences.includes(env.GITHUB_OIDC_AUDIENCE)||
-     !Number.isInteger(claims.exp)||claims.exp<=now||
-     !Number.isInteger(claims.iat)||claims.iat>now+60||now-claims.iat>600||claims.exp-claims.iat>600||
-     (claims.nbf!==undefined&&(!Number.isInteger(claims.nbf)||claims.nbf>now+60))||
-     claims.repository!=="Yolol100/Leadscanner"||claims.repository_owner!=="Yolol100"||
-     claims.actor_id!==env.GITHUB_OIDC_ACTOR_ID||claims.ref!==env.GITHUB_OIDC_REF||
-     claims.sub!=="repo:Yolol100/Leadscanner:ref:"+env.GITHUB_OIDC_REF||
-     claims.workflow_ref!==env.GITHUB_OIDC_WORKFLOW_REF||claims.event_name!=="workflow_dispatch"||
-     typeof claims.run_id!=="string"||!/^\d{6,20}$/.test(claims.run_id)||
-     typeof claims.run_attempt!=="string"||!/^\d{1,3}$/.test(claims.run_attempt))
-    throw new Error("github_oidc_claims_invalid");
+  const invalid=[];
+  if(!audiences.includes(env.GITHUB_OIDC_AUDIENCE))invalid.push("audience");
+  if(!Number.isInteger(claims.exp)||claims.exp<=now)invalid.push("expiry");
+  if(!Number.isInteger(claims.iat)||claims.iat>now+60||now-claims.iat>600||claims.exp-claims.iat>600)invalid.push("issued_at");
+  if(claims.nbf!==undefined&&(!Number.isInteger(claims.nbf)||claims.nbf>now+60))invalid.push("not_before");
+  if(claims.repository!=="Yolol100/Leadscanner")invalid.push("repository");
+  if(claims.repository_owner!=="Yolol100")invalid.push("repository_owner");
+  if(claims.actor_id!==env.GITHUB_OIDC_ACTOR_ID)invalid.push("actor_id");
+  if(claims.ref!==env.GITHUB_OIDC_REF)invalid.push("ref");
+  if(claims.sub!=="repo:Yolol100/Leadscanner:ref:"+env.GITHUB_OIDC_REF)invalid.push("subject");
+  if(claims.workflow_ref!==env.GITHUB_OIDC_WORKFLOW_REF)invalid.push("workflow_ref");
+  if(claims.event_name!=="workflow_dispatch")invalid.push("event_name");
+  if(typeof claims.run_id!=="string"||!/^\\d{6,20}$/.test(claims.run_id))invalid.push("run_id");
+  if(typeof claims.run_attempt!=="string"||!/^\\d{1,3}$/.test(claims.run_attempt))invalid.push("run_attempt");
+  if(invalid.length)throw new Error("github_oidc_claims_invalid:"+invalid.join(","));
   return claims;
 }
 async function ingestPacket(request,env) {
