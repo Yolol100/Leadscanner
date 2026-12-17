@@ -288,12 +288,12 @@ const REVIEW_JS = [
 ].join("\n");
 
 const REVIEW_HTML=[
-"<!doctype html><html lang=\\"nl\\"><head><meta charset=\\"utf-8\\"><meta name=\\"viewport\\" content=\\"width=device-width,initial-scale=1\\">",
-"<title>Webactueel — commerciële beoordeling</title><link rel=\\"stylesheet\\" href=\\"/review.css\\"></head><body>",
-"<header><h1>Commerciële beoordelingen</h1><button id=\\"logout\\">Uitloggen</button></header>",
-"<p class=\\"notice\\">Alle beoordelingen zijn intern. Goedkeuring geeft geen toestemming voor CRM-wijzigingen of commerciële benadering.</p>",
-"<div id=\\"status\\" class=\\"muted\\">Beoordelingen laden…</div><main id=\\"items\\"></main>",
-"<script src=\\"/review.js\\" defer></script></body></html>"
+"<!doctype html><html lang=\"nl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">",
+"<title>Webactueel — commerciële beoordeling</title><link rel=\"stylesheet\" href=\"/review.css\"></head><body>",
+"<header><h1>Commerciële beoordelingen</h1><button id=\"logout\">Uitloggen</button></header>",
+"<p class=\"notice\">Alle beoordelingen zijn intern. Goedkeuring geeft geen toestemming voor CRM-wijzigingen of commerciële benadering.</p>",
+"<div id=\"status\" class=\"muted\">Beoordelingen laden…</div><main id=\"items\"></main>",
+"<script src=\"/review.js\" defer></script></body></html>"
 ].join("");
 export default {
   async fetch(request,env) {
