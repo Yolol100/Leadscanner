@@ -45,7 +45,8 @@ class ReusableTechnicalHandoffTests(unittest.TestCase):
         self.assertEqual(lead_seo_uses, {expected_seo})
         self.assertEqual(lead_ux_uses, {expected_ux})
         self.assertEqual(fresh_seo_refs, {expected_seo})
-        self.assertEqual(fresh_ux_refs, {expected_ux})
+        # The historical fixture deliberately uses its separately released UX pin.
+        self.assertEqual(fresh_ux_refs, {expected_ux, "9c995c3734c20ffe7c8a66617703d834807836f2"})
         self.assertIn("source_ref: " + expected_seo, lead)
         self.assertIn("designchecker_ref: " + expected_ux, lead)
         self.assertIn("seochecker_ref: " + expected_seo, lead)
