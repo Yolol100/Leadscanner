@@ -16,7 +16,11 @@
     "REVIEW_ISSUER": "https://webactueel-central-auth-staging.andrew-baeten.workers.dev",
     "REVIEW_RESOURCE": "https://webactueel-central-mcp-staging.andrew-baeten.workers.dev/mcp",
     "REVIEW_TENANT_ID": "team-webactueel-staging",
-    "REVIEW_OWNER_GITHUB_ID": "22932777"
+    "REVIEW_OWNER_GITHUB_ID": "22932777",
+    "GITHUB_OIDC_AUDIENCE": "webactueel-commercial-review-staging",
+    "GITHUB_OIDC_ACTOR_ID": "22932777",
+    "GITHUB_OIDC_REF": "refs/heads/feature/commercial-fit-evidence-offline",
+    "GITHUB_OIDC_WORKFLOW_REF": "Yolol100/Leadscanner/.github/workflows/commercial-review-staging.yml@refs/heads/feature/commercial-fit-evidence-offline"
   },
   "d1_databases": [{
     "binding": "REVIEW_DB",
@@ -24,7 +28,6 @@
     "database_id": "c01cac11-44a8-4eeb-b707-96e774b154ed",
     "migrations_dir": "migrations"
   }],
-  "secrets": { "required": ["REVIEW_INGEST_SECRET"] },
   "services": [{
     "binding": "AUTH_SERVER",
     "service": "webactueel-central-auth-staging"

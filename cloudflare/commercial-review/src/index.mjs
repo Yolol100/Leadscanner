@@ -146,21 +146,64 @@ async function callback(request,env) {
   ).bind(sessionHash,env.REVIEW_ISSUER,claims.userId,expires,Math.floor(Date.now()/1000)).run();
   return redirect("/review",cookie(sessionToken,SESSION_SECONDS));
 }
+let githubJwksCache = null;
+let githubJwksExpiresAt = 0;
+function decodeJwtPart(value) {
+  return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(fromB64url(value)));
+}
+async function getGitHubJwks(fetcher = fetch) {
+  if(githubJwksCache&&githubJwksExpiresAt>Date.now())return githubJwksCache;
+  const response=await fetcher("https://token.actions.githubusercontent.com/.well-known/jwks",{
+    headers:{accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(5000),
+  });
+  if(!response.ok||response.redirected)throw new Error("github_oidc_jwks_unavailable");
+  const data=JSON.parse(await readBoundedText(response,65536));
+  if(!Array.isArray(data.keys)||data.keys.length===0)throw new Error("github_oidc_jwks_invalid");
+  githubJwksCache=data.keys;githubJwksExpiresAt=Date.now()+300000;
+  return githubJwksCache;
+}
+export async function verifyGitHubActionsToken(token,env,fetcher=fetch) {
+  if(typeof token!=="string"||token.length<100||token.length>8192)throw new Error("github_oidc_token_invalid");
+  const parts=token.split(".");
+  if(parts.length!==3)throw new Error("github_oidc_token_invalid");
+  const header=decodeJwtPart(parts[0]),claims=decodeJwtPart(parts[1]);
+  if(header.alg!=="RS256"||typeof header.kid!=="string"||!header.kid||
+     claims.iss!=="https://token.actions.githubusercontent.com")throw new Error("github_oidc_token_invalid");
+  const keys=await getGitHubJwks(fetcher);
+  const jwk=keys.find(key=>key.kid===header.kid&&key.kty==="RSA"&&
+    (!key.use||key.use==="sig")&&(!key.alg||key.alg==="RS256")&&
+    (!Array.isArray(key.key_ops)||key.key_ops.includes("verify")));
+  if(!jwk)throw new Error("github_oidc_signing_key_unknown");
+  const key=await crypto.subtle.importKey("jwk",jwk,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["verify"]);
+  const signature=fromB64url(parts[2]),signingInput=encoder.encode(parts[0]+"."+parts[1]);
+  if(!await crypto.subtle.verify("RSASSA-PKCS1-v1_5",key,signature,signingInput))
+    throw new Error("github_oidc_signature_invalid");
+  const now=Math.floor(Date.now()/1000),audiences=Array.isArray(claims.aud)?claims.aud:[claims.aud];
+  if(!audiences.includes(env.GITHUB_OIDC_AUDIENCE)||
+     !Number.isInteger(claims.exp)||claims.exp<=now||
+     !Number.isInteger(claims.iat)||claims.iat>now+60||now-claims.iat>600||claims.exp-claims.iat>600||
+     (claims.nbf!==undefined&&(!Number.isInteger(claims.nbf)||claims.nbf>now+60))||
+     claims.repository!=="Yolol100/Leadscanner"||claims.repository_owner!=="Yolol100"||
+     claims.actor_id!==env.GITHUB_OIDC_ACTOR_ID||claims.ref!==env.GITHUB_OIDC_REF||
+     claims.sub!=="repo:Yolol100/Leadscanner:ref:"+env.GITHUB_OIDC_REF||
+     claims.workflow_ref!==env.GITHUB_OIDC_WORKFLOW_REF||claims.event_name!=="workflow_dispatch"||
+     typeof claims.run_id!=="string"||!/^\\d{6,20}$/.test(claims.run_id)||
+     typeof claims.run_attempt!=="string"||!/^\\d{1,3}$/.test(claims.run_attempt))
+    throw new Error("github_oidc_claims_invalid");
+  return claims;
+}
 async function ingestPacket(request,env) {
-  if(!env.REVIEW_INGEST_SECRET||env.REVIEW_INGEST_SECRET.length<32)return json({error:"ingest_not_configured"},503);
-  if(!(request.headers.get("content-type")||"").toLowerCase().startsWith("application/json"))return json({error:"content_type_invalid"},415);
+  if(!(request.headers.get("content-type")||"").toLowerCase().startsWith("application/json"))
+    return json({error:"content_type_invalid"},415);
+  const match=(request.headers.get("authorization")||"").match(/^Bearer ([A-Za-z0-9._-]+)$/);
+  if(!match)return json({error:"github_oidc_required"},401);
+  let claims;
+  try{claims=await verifyGitHubActionsToken(match[1],env);}
+  catch{return json({error:"github_oidc_invalid"},401);}
   const raw=await readBoundedText(request,MAX_PACKET_BYTES),payload=JSON.parse(raw);
-  if(!payload||typeof payload!=="object"||typeof payload.request_id!=="string"||
-     !/^[A-Za-z0-9_-]{16,128}$/.test(payload.request_id))return json({error:"ingest_payload_invalid"},400);
-  const timestamp=request.headers.get("x-webactueel-review-timestamp")||"";
-  const signature=request.headers.get("x-webactueel-review-signature")||"";
-  if(!/^\d{10}$/.test(timestamp)||Math.abs(Math.floor(Date.now()/1000)-Number(timestamp))>INGEST_SKEW_SECONDS)
-    return json({error:"ingest_timestamp_invalid"},401);
-  let signatureBytes;try{signatureBytes=fromB64url(signature);}catch{return json({error:"ingest_signature_invalid"},401);}
-  const key=await crypto.subtle.importKey("raw",encoder.encode(env.REVIEW_INGEST_SECRET),
-    {name:"HMAC",hash:"SHA-256"},false,["verify"]);
-  const message=encoder.encode(timestamp+"."+payload.request_id+"."+raw);
-  if(!await crypto.subtle.verify("HMAC",key,signatureBytes,message))return json({error:"ingest_signature_invalid"},401);
+  const expected="gha-"+claims.run_id+"-"+claims.run_attempt;
+  if(!payload||typeof payload!=="object"||payload.request_id!==expected)
+    return json({error:"ingest_payload_invalid"},400);
   const packet=await validateReviewPacket(payload.packet),now=Math.floor(Date.now()/1000);
   try{
     await env.REVIEW_DB.batch([
@@ -170,7 +213,7 @@ async function ingestPacket(request,env) {
         .bind(packet.score_fingerprint,canonical(packet),now),
     ]);
   }catch{return json({error:"packet_already_received_or_conflict"},409);}
-  return json({accepted:true,review_status:"REVIEW_REQUIRED"},202);
+  return json({accepted:true,review_status:"REVIEW_REQUIRED",request_id:payload.request_id},202);
 }
 async function listPackets(env) {
   const result=await env.REVIEW_DB.prepare(

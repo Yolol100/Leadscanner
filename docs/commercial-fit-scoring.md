@@ -87,15 +87,17 @@ scripts/commercial_fit_review.py builds an explicit REVIEW_REQUIRED packet from 
 
 ## Authenticated human review persistence
 
-`cloudflare/commercial-review/` contains the staging-only review service. It uses the existing central OAuth Worker through a Cloudflare Service Binding, with a separate `leads:commercial-review` scope and a dedicated public OAuth client. Human identity is validated by the central Worker; the review service stores only an opaque, short-lived session hash. The packet ingestion endpoint is separately authenticated by a short-lived HMAC request signature from the Leadscanner workflow. This machine-to-machine secret is not used as human identity.
+`cloudflare/commercial-review/` contains the staging-only review service. It uses the existing central OAuth Worker through a Cloudflare Service Binding, with a separate `leads:commercial-review` scope and a dedicated public OAuth client. Human identity is validated by the central Worker; the review service stores only an opaque, short-lived session hash.
+
+Packet ingestion is restricted to a short-lived GitHub Actions OIDC token. The Worker verifies the JWT signature against GitHub's published JWKS and pins the repository, actor ID, branch, manual workflow, audience, run ID and attempt. No long-lived shared ingestion secret is stored. The companion `.github/workflows/commercial-review-staging.yml` workflow is manual-only and accepts one evidence-bound review packet as an explicit input.
 
 The D1 ledger stores the packet fingerprint, decision, reviewer issuer/subject, session hash, timestamp, opaque evidence references, previous event hash and current event hash. Unique constraints prevent duplicate packets, ingest request replay and duplicate decisions. D1 triggers reject UPDATE/DELETE of packets and review events and enforce a serialized hash-chain head. The verifier checks the complete chain. The service displays the business name, website and exact evidence references to the authenticated reviewer.
 
 Operational limitations:
-- This is a persistence component, not a login system, HTTP endpoint, key-management service, replicated database, backup system or tamper-proof external archive.
-- A trusted gateway must authenticate the person and issue the signed assertion. No gateway, secret or production database is configured by this PR.
-- SQLite triggers and an internal hash chain detect ordinary edits, but a privileged operator who can replace the database and rewrite the whole chain can defeat them. Production deployment needs access controls, backups and an externally anchored audit digest.
-- No persistent review store is enabled in production. No CRM or outreach action follows approval.
+- The review Worker and the dedicated OAuth scope are staging-only and are not yet deployed.
+- The central OAuth scope is proposed separately in WordPress Connector PR #1585 and remains disabled until that staging Worker is ready.
+- The D1 hash chain is tamper-evident, not a tamper-proof external archive; production would additionally need controlled access, backups and externally anchored digests.
+- No production review store is enabled. No CRM or outreach action follows approval.
 
 
 ## Offline end-to-end pipeline
