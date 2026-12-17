@@ -162,6 +162,8 @@ def load_discovery_snapshot(session=None, *, current_run=None):
     values, approved = read_history_approved(session)
     if not values or values[0] != LEAD_HISTORY_HEADERS:
         raise RuntimeError("lead_history_headers_invalid")
+    if len(values) <= 1:
+        raise RuntimeError("lead_history_empty_suppression")
     history = []
     names, domains, emails = set(), DomainOverlapIndex(), set()
     for number, raw in enumerate(values[1:], start=2):
@@ -195,6 +197,8 @@ def load_discovery_snapshot(session=None, *, current_run=None):
     queue = read_values(session, DRAFT_QUEUE_ID, "DraftQueue")
     if not queue or queue[0] != DRAFT_QUEUE_HEADERS:
         raise RuntimeError("draft_queue_registry_headers_invalid")
+    if len(queue) <= 1:
+        raise RuntimeError("draft_queue_empty_suppression")
     seen_ids = set()
     for number, raw in enumerate(queue[1:], start=2):
         if not isinstance(raw, list) or len(raw) > len(DRAFT_QUEUE_HEADERS):
@@ -213,6 +217,8 @@ def load_discovery_snapshot(session=None, *, current_run=None):
         if not identity["company"] or not identity["domains"] or not identity["emails"]:
             raise RuntimeError("draft_queue_registry_identity_missing")
         history.append({"identity": identity, "status": "draft_queued", "row_number": number})
+    if not seen_ids:
+        raise RuntimeError("draft_queue_empty_suppression")
     return baseline + history, values
 
 
