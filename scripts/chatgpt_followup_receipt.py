@@ -96,7 +96,8 @@ def build_receipt(event, env):
             or not re.fullmatch(r"[1-9][0-9]{0,8}", attempt)):
         raise ValueError("handoff_identity_invalid")
     results = {k: env.get("RESULT_" + k.upper(), "") for k in STAGES}
-    if any(v not in RESULTS for v in results.values()):
+    if any(v not in (RESULTS | {"partial"} if k == "no_website_hints" else RESULTS)
+           for k, v in results.items()):
         raise ValueError("handoff_stage_invalid")
     ready = (attempt == "1" and results["execute"] == "success"
              and env.get("VERIFIED_BATCH_READY") == "true"

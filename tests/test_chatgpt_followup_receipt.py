@@ -82,6 +82,23 @@ class NativeHandoffTests(unittest.TestCase):
             self.assertEqual(result["handoff_state"], "BLOCKED")
             self.assertEqual(result["next_action"], "RECONCILE_EXISTING_RUN")
 
+    def test_partial_no_website_hints_is_valid_but_never_ready(self):
+        env = environment(100, RESULT_NO_WEBSITE_HINTS="partial",
+                          RESULT_TECHNICAL_SEO="skipped", RESULT_UX_BOOKING="skipped",
+                          PRIVATE_READBACK_STATE="PARTIAL",
+                          PRIVATE_REVIEW_EVIDENCE_GAP="100",
+                          PRIVATE_REVIEW_TECHNICAL_REVIEW="0",
+                          PRIVATE_HINT_STATE="PARTIAL", PRIVATE_HINT_HINTS="25",
+                          PRIVATE_HINT_SUPPRESSED="0", PRIVATE_HINT_READY="25")
+        receipt = build_receipt(event(100, with_audits=False), env)
+        self.assertEqual(receipt["verified_lead_batch"], "COMPLETE")
+        self.assertEqual(receipt["job_results"]["no_website_hints"], "partial")
+        self.assertEqual(receipt["handoff_state"], "PARTIAL")
+        self.assertFalse(receipt["production_acceptance"])
+        with self.assertRaises(ValueError):
+            build_receipt(event(100, with_audits=False),
+                          {**env, "RESULT_TECHNICAL_SEO": "partial"})
+
     def test_optional_specialist_failure_retains_verified_cohort_but_partial(self):
         for changes in ({"RESULT_NO_WEBSITE_HINTS":"failure"},
                         {"RESULT_TECHNICAL_SEO":"cancelled"},
