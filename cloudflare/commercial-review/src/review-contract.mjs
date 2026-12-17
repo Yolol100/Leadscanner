@@ -61,7 +61,7 @@ function normalizeBusiness(business) {
   const url=new URL(business.website_url);
   if(url.protocol!=="https:"||url.username||url.password||url.search||url.hash||(url.port&&url.port!=="443")||!url.hostname.includes("."))
     throw new Error("review_business_url_invalid");
-  return {name:business.name.trim(),website_url:url.href};
+  return {name:business.name.trim(),website_url:business.website_url};
 }
 export async function validateReviewPacket(packet) {
   if(!packet||typeof packet!=="object"||Array.isArray(packet)||packet.review_status!=="REVIEW_REQUIRED"||

@@ -101,6 +101,9 @@ async function beginLogin(env) {
   const state=randomToken(32),verifier=randomToken(32);
   const challenge=b64url(new Uint8Array(await crypto.subtle.digest("SHA-256",encoder.encode(verifier))));
   const expires=Math.floor(Date.now()/1000)+STATE_SECONDS;
+  const now=Math.floor(Date.now()/1000);
+  await env.REVIEW_DB.prepare("DELETE FROM oauth_states WHERE expires_at <= ?").bind(now).run();
+  await env.REVIEW_DB.prepare("DELETE FROM review_sessions WHERE expires_at <= ?").bind(now).run();
   await env.REVIEW_DB.prepare("INSERT INTO oauth_states (state_hash, verifier, expires_at) VALUES (?, ?, ?)")
     .bind(await sha256(state),verifier,expires).run();
   const authorize=new URL("/oauth/authorize",env.REVIEW_ISSUER);
@@ -145,6 +148,7 @@ async function callback(request,env) {
 }
 async function ingestPacket(request,env) {
   if(!env.REVIEW_INGEST_SECRET||env.REVIEW_INGEST_SECRET.length<32)return json({error:"ingest_not_configured"},503);
+  if(!(request.headers.get("content-type")||"").toLowerCase().startsWith("application/json"))return json({error:"content_type_invalid"},415);
   const raw=await readBoundedText(request,MAX_PACKET_BYTES),payload=JSON.parse(raw);
   if(!payload||typeof payload!=="object"||typeof payload.request_id!=="string"||
      !/^[A-Za-z0-9_-]{16,128}$/.test(payload.request_id))return json({error:"ingest_payload_invalid"},400);
