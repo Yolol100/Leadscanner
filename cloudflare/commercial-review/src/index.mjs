@@ -7,6 +7,7 @@ const MAX_REQUEST_BYTES = 8192;
 const SESSION_SECONDS = 8 * 60 * 60;
 const STATE_SECONDS = 5 * 60;
 const INGEST_SKEW_SECONDS = 300;
+export const REVIEW_SCOPE = "leads:commercial-review";
 const ZERO_HASH = "0".repeat(64);
 
 function json(data, status = 200, extra = {}) {
@@ -109,7 +110,7 @@ async function beginLogin(env) {
   authorize.searchParams.set("client_id",env.REVIEW_CLIENT_ID);
   authorize.searchParams.set("redirect_uri",env.PUBLIC_ORIGIN+"/callback");
   authorize.searchParams.set("response_type","code");
-  authorize.searchParams.set("scope","sites:read");
+  authorize.searchParams.set("scope","sites:read "+REVIEW_SCOPE);
   authorize.searchParams.set("resource",env.REVIEW_RESOURCE);
   authorize.searchParams.set("state",state);
   authorize.searchParams.set("code_challenge",challenge);

@@ -1,4 +1,5 @@
 const encoder = new TextEncoder();
+export const REVIEW_SCOPE = "leads:commercial-review";
 const ALLOWED_SERVICES = new Set(["WEB_DESIGN","SEO","SEA","CRO","ANALYTICS","CONTENT_MARKETING","SOCIAL_ADVERTISING","LINKBUILDING"]);
 const ALLOWED_SOURCES = new Set(["SEO_AUDIT","UX_AUDIT"]);
 const ALLOWED_SIGNALS = new Set([
@@ -117,5 +118,5 @@ export async function validateReviewPacket(packet) {
 export function clientMetadata(env) {
   return {client_id:env.REVIEW_CLIENT_ID,client_name:"Webactueel Commercial Review (staging)",
     redirect_uris:[env.PUBLIC_ORIGIN+"/callback"],grant_types:["authorization_code"],response_types:["code"],
-    token_endpoint_auth_method:"none",scope:"sites:read"};
+    token_endpoint_auth_method:"none",scope:"sites:read "+REVIEW_SCOPE};
 }
