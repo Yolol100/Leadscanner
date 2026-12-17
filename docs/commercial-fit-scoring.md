@@ -87,7 +87,7 @@ scripts/commercial_fit_review.py builds an explicit REVIEW_REQUIRED packet from 
 
 ## Authenticated human review persistence
 
-`cloudflare/commercial-review/` contains the staging-only review service. It uses the existing central OAuth Worker through a Cloudflare Service Binding, with a separate `leads:commercial-review` scope and a dedicated public OAuth client. Human identity is validated by the central Worker; the review service stores only an opaque, short-lived session hash.
+`cloudflare/commercial-review/` contains the staging-only review service. It uses the existing central OAuth Worker through a Cloudflare Service Binding, with a dedicated public OAuth client that requests only the existing `sites:read` scope. The review Worker additionally pins the exact client ID, staging resource audience, tenant and owner GitHub identity. Human identity is validated by the central Worker; the review service stores only an opaque, short-lived session hash.
 
 Packet ingestion is restricted to a short-lived GitHub Actions OIDC token. The Worker verifies the JWT signature against GitHub's published JWKS and pins the repository, actor ID, branch, manual workflow, audience, run ID and attempt. No long-lived shared ingestion secret is stored. The companion `.github/workflows/commercial-review-staging.yml` workflow is manual-only and accepts one evidence-bound review packet as an explicit input.
 
@@ -95,7 +95,7 @@ The D1 ledger stores the packet fingerprint, decision, reviewer issuer/subject, 
 
 Operational limitations:
 - The review Worker and the dedicated OAuth scope are staging-only and are not yet deployed.
-- The central OAuth scope is proposed separately in WordPress Connector PR #1585 and remains disabled until that staging Worker is ready.
+- No new central OAuth scope or WordPress permission is required; the review client uses the already-supported read-only `sites:read` scope.
 - The D1 hash chain is tamper-evident, not a tamper-proof external archive; production would additionally need controlled access, backups and externally anchored digests.
 - No production review store is enabled. No CRM or outreach action follows approval.
 
