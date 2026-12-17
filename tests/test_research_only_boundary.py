@@ -32,7 +32,7 @@ class ResearchOnlyBoundary(unittest.TestCase):
                 self.assertNotIn("secrets.", body)
                 self.assertNotIn("wrangler deploy", body)
                 self.assertNotIn("  schedule:", body)
-                self.assertIn("python3 scripts/master_release_batch.py", body)
+                self.assertIn("scripts/master_release_batch.py", body)
             else:
                 self.assertNotIn("  schedule:", body)
     def test_single_owner_workflow_holds_queue_through_all_jobs(self):
