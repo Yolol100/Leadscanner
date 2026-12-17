@@ -273,7 +273,7 @@ const REVIEW_CSS = [
 "header{display:flex;justify-content:space-between;align-items:center;gap:16px}article{border:1px solid #ccd2d8;border-radius:10px;padding:20px;margin:20px 0}",
 "small,.muted{color:#59636e}.evidence{padding:12px 0;border-top:1px solid #e1e5e8}button{padding:10px 14px;margin:8px 8px 0 0;cursor:pointer}",
 ".notice{background:#f2f5f7;padding:12px;border-radius:8px}"
-].join("\\n");
+].join("\n");
 
 const REVIEW_JS = [
 "const statusNode=document.getElementById('status'),itemsNode=document.getElementById('items');",
@@ -285,7 +285,7 @@ const REVIEW_JS = [
 "const actions=node('div');for(const decision of ['APPROVE_POTENTIAL_FIT','REJECT_POTENTIAL_FIT']){const button=node('button',decision==='APPROVE_POTENTIAL_FIT'?'Potentiële aansluiting goedkeuren':'Afwijzen');button.disabled=true;card.addEventListener('change',()=>button.disabled=checked.length!==p.required_evidence_refs.length);",
 "button.addEventListener('click',async()=>{button.disabled=true;const r=await fetch('/api/review-packets/'+encodeURIComponent(entry.packet_fingerprint)+'/decision',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({decision,score_fingerprint:p.score_fingerprint,reviewed_evidence_refs:checked})});if(r.ok){await load();}else{statusNode.textContent='Beoordeling niet opgeslagen; controleer de gegevens opnieuw.';button.disabled=false;}});actions.append(button);}card.append(actions);itemsNode.append(card);}}",
 "document.getElementById('logout').addEventListener('click',async()=>{await fetch('/logout',{method:'POST'});location.href='/login';});load();"
-].join("\\n");
+].join("\n");
 
 const REVIEW_HTML=[
 "<!doctype html><html lang=\\"nl\\"><head><meta charset=\\"utf-8\\"><meta name=\\"viewport\\" content=\\"width=device-width,initial-scale=1\\">",
