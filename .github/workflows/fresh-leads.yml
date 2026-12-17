@@ -236,3 +236,34 @@ jobs:
               print(f'LEAD_SOURCE_SMOKE=red stage={stage}')
               raise SystemExit(1) from None
           PY
+
+  build-commercial-review-staging:
+    # Build only: no Cloudflare credentials, migrations, deployments or live writes.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22.23.2'
+          package-manager-cache: false
+      - name: Bundle the staging Worker without deploying it
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/commercial-review-worker"
+          npx --yes wrangler@4.166.0 deploy \
+            --config cloudflare/commercial-review/wrangler.jsonc \
+            --dry-run \
+            --outdir "$RUNNER_TEMP/commercial-review-worker"
+      - name: Preserve the exact staging Worker bundle for reviewed upload
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v4.6.2
+        with:
+          name: commercial-review-staging-worker-bundle
+          path: ${{ runner.temp }}/commercial-review-worker/
+          if-no-files-found: error
+          retention-days: 7
