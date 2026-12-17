@@ -96,3 +96,8 @@ Operational limitations:
 - A trusted gateway must authenticate the person and issue the signed assertion. No gateway, secret or production database is configured by this PR.
 - SQLite triggers and an internal hash chain detect ordinary edits, but a privileged operator who can replace the database and rewrite the whole chain can defeat them. Production deployment needs access controls, backups and an externally anchored audit digest.
 - No persistent review store is enabled in production. No CRM or outreach action follows approval.
+
+
+## Offline end-to-end pipeline
+
+scripts/commercial_fit_pipeline.py composes the receipt adapter, scorer and human-review packet for one opaque verified lead. It requires the exact private-readback identity/suppression attestations and source-hash binding. A score meeting the rule threshold produces a REVIEW_REQUIRED packet; insufficient or blocked evidence produces no review packet. The returned object explicitly keeps production integration, CRM writes and email disabled. This composition is covered by synthetic end-to-end tests and is not called from the production lead workflow.
