@@ -35,5 +35,61 @@ jobs:
         with:
           node-version: '22.23.2'
           package-manager-cache: false
-      - name: Execute phased master batch (no private data or production changes)
-        run: python3 scripts/master_release_batch.py
+      - name: Execute phased master batch and classify readiness separately from test failures
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          result = subprocess.run(
+              [sys.executable, "scripts/master_release_batch.py"],
+              capture_output=True, text=True, timeout=420,
+          )
+          print(result.stdout)
+          if result.stderr:
+              print(result.stderr, file=sys.stderr)
+          try:
+              report = json.loads(result.stdout)
+              phases = report["phases"]
+              preflight = phases[0]["checks"]
+              regressions = phases[1]["checks"]
+              gates = phases[2]["checks"]
+              release = phases[3]["checks"]
+              technical_ok = (
+                  all(x["status"] == "PASS" for x in preflight + regressions)
+                  and len(gates) == 10
+                  and all(x["status"] in ("PASS", "BLOCKED") for x in gates)
+                  and any(x["status"] == "BLOCKED" for x in gates)
+                  and len(release) == 1
+                  and release[0]["status"] == "BLOCKED"
+                  and report["overall"] == "BLOCKED"
+                  and report["production_mutations"] == 0
+                  and report["outreach_sent"] == 0
+                  and result.returncode == 2
+              )
+          except (ValueError, KeyError, IndexError, TypeError):
+              technical_ok = False
+          summary = Path(os.environ["GITHUB_STEP_SUMMARY"])
+          if technical_ok:
+              summary.write_text(
+                  "## Masterbatch: technische controles PASS; productie BLOCKED\\n\\n"
+                  "- Broncode, main-CI en staging: PASS.\\n"
+                  "- Python en OAuth/Worker regressies: PASS.\\n"
+                  "- Minstens een onafhankelijke productieacceptatie ontbreekt.\\n"
+                  "- Productieoverdracht: NIET uitgevoerd. Geen klantcontact.\\n"
+                  "- **Dit is GEEN productie-GO of 10/10.**\\n",
+                  encoding="utf-8",
+              )
+              print("::warning::TECHNICAL_PASS / PRODUCTION_BLOCKED: one or more independent release gates remain missing")
+              sys.exit(0)
+          summary.write_text(
+              "## Masterbatch: TECHNICAL_FAILURE\\n\\n"
+              "Controleer de ruwe JSON, regressies en foutcodes. Productie blijft geblokkeerd.\\n",
+              encoding="utf-8",
+          )
+          print("::error::Masterbatch technical check failed or returned an unexpected status")
+          sys.exit(1)
+          PY
