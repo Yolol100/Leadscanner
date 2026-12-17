@@ -187,8 +187,8 @@ export async function verifyGitHubActionsToken(token,env,fetcher=fetch) {
      claims.actor_id!==env.GITHUB_OIDC_ACTOR_ID||claims.ref!==env.GITHUB_OIDC_REF||
      claims.sub!=="repo:Yolol100/Leadscanner:ref:"+env.GITHUB_OIDC_REF||
      claims.workflow_ref!==env.GITHUB_OIDC_WORKFLOW_REF||claims.event_name!=="workflow_dispatch"||
-     typeof claims.run_id!=="string"||!/^\\d{6,20}$/.test(claims.run_id)||
-     typeof claims.run_attempt!=="string"||!/^\\d{1,3}$/.test(claims.run_attempt))
+     typeof claims.run_id!=="string"||!/^\d{6,20}$/.test(claims.run_id)||
+     typeof claims.run_attempt!=="string"||!/^\d{1,3}$/.test(claims.run_attempt))
     throw new Error("github_oidc_claims_invalid");
   return claims;
 }
