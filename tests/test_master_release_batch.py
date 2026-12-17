@@ -11,6 +11,18 @@ spec.loader.exec_module(module)
 
 
 class MasterReleaseBatchTests(unittest.TestCase):
+    def test_manual_workflow_distinguishes_expected_gate_block(self):
+        workflow = (ROOT / ".github/workflows/webactueel-master-release.yml").read_text(encoding="utf-8")
+        self.assertIn('result.returncode == 2', workflow)
+        self.assertIn('all(x["status"] == "PASS" for x in preflight + regressions)', workflow)
+        self.assertIn('and any(x["status"] == "BLOCKED" for x in gates)', workflow)
+        self.assertIn('report["production_mutations"] == 0', workflow)
+        self.assertIn('sys.exit(1)', workflow)
+        self.assertIn('sys.exit(0)', workflow)
+        self.assertIn('PRODUCTION_BLOCKED', workflow)
+        self.assertIn('GEEN productie-GO of 10/10', workflow)
+        self.assertNotIn('wrangler deploy', workflow)
+
     def test_no_evidence_blocks_all_production_gates(self):
         gates = module.evidence_gates({})
         self.assertEqual(len(gates), len(module.REQUIRED_GATES))
