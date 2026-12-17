@@ -61,7 +61,8 @@ jobs:
               technical_ok = (
                   all(x["status"] == "PASS" for x in preflight + regressions)
                   and len(gates) == 10
-                  and all(x["status"] == "BLOCKED" for x in gates)
+                  and all(x["status"] in ("PASS", "BLOCKED") for x in gates)
+                  and any(x["status"] == "BLOCKED" for x in gates)
                   and len(release) == 1
                   and release[0]["status"] == "BLOCKED"
                   and report["overall"] == "BLOCKED"
@@ -77,12 +78,12 @@ jobs:
                   "## Masterbatch: technische controles PASS; productie BLOCKED\\n\\n"
                   "- Broncode, main-CI en staging: PASS.\\n"
                   "- Python en OAuth/Worker regressies: PASS.\\n"
-                  "- Alle tien onafhankelijke productieacceptaties ontbreken.\\n"
+                  "- Minstens een onafhankelijke productieacceptatie ontbreekt.\\n"
                   "- Productieoverdracht: NIET uitgevoerd. Geen klantcontact.\\n"
                   "- **Dit is GEEN productie-GO of 10/10.**\\n",
                   encoding="utf-8",
               )
-              print("::warning::TECHNICAL_PASS / PRODUCTION_BLOCKED: ten independent release gates remain missing")
+              print("::warning::TECHNICAL_PASS / PRODUCTION_BLOCKED: one or more independent release gates remain missing")
               sys.exit(0)
           summary.write_text(
               "## Masterbatch: TECHNICAL_FAILURE\\n\\n"
