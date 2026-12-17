@@ -190,8 +190,9 @@ export async function verifyGitHubActionsToken(token,env,fetcher=fetch) {
   if(claims.sub!=="repo:Yolol100/Leadscanner:ref:"+env.GITHUB_OIDC_REF)invalid.push("subject");
   if(claims.workflow_ref!==env.GITHUB_OIDC_WORKFLOW_REF)invalid.push("workflow_ref");
   if(claims.event_name!=="workflow_dispatch")invalid.push("event_name");
-  if(typeof claims.run_id!=="string"||!/^\d{6,20}$/.test(claims.run_id))invalid.push("run_id");
-  if(typeof claims.run_attempt!=="string"||!/^\d{1,3}$/.test(claims.run_attempt)||Number(claims.run_attempt)<1)invalid.push("run_attempt");
+  const runId=String(claims.run_id??""),runAttempt=String(claims.run_attempt??"");
+  if(!/^[0-9]{6,20}$/.test(runId))invalid.push("run_id");
+  if(!/^[1-9][0-9]{0,2}$/.test(runAttempt))invalid.push("run_attempt");
   if(invalid.length)throw new Error("github_oidc_claims_invalid:"+invalid.join(","));
   return claims;
 }
