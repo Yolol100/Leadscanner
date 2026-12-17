@@ -1,6 +1,6 @@
 """No-network guard: retired mailbox writers must not exist in active main."""
 from pathlib import Path
-import unittest
+import unittest\nimport re
 ROOT = Path(__file__).resolve().parents[1]
 class ResearchOnlyBoundary(unittest.TestCase):
     def test_only_research_workflows_enabled(self):
@@ -35,6 +35,30 @@ class ResearchOnlyBoundary(unittest.TestCase):
                 self.assertIn("scripts/master_release_batch.py", body)
             else:
                 self.assertNotIn("  schedule:", body)
+    def test_all_external_actions_are_immutable_and_permissions_are_explicit(self):
+        workflow_dir = ROOT / ".github/workflows"
+        for path in workflow_dir.glob("*.yml"):
+            body = path.read_text(encoding="utf-8")
+            header = body.split("\\njobs:\\n", 1)[0]
+            with self.subTest(workflow=path.name):
+                self.assertIn("\\npermissions:\\n", header)
+                self.assertNotIn("permissions: write-all", body)
+                for reference in re.findall(r"^\\s*(?:-\\s*)?uses:\\s*([^\\s#]+)", body, re.MULTILINE):
+                    if reference.startswith("./"):
+                        continue
+                    self.assertRegex(reference, r"@([0-9a-f]{40})$")
+                writes = re.findall(r"^\\s+([a-z-]+):\\s+write\\s*$", header, re.MULTILINE)
+                if writes:
+                    self.assertEqual(path.name, "commercial-review-staging.yml")
+                    self.assertEqual(writes, ["id-token"])
+        owner = (workflow_dir / "leads-chat-command.yml").read_text(encoding="utf-8")
+        self.assertIn("  issue_comment:", owner)
+        self.assertIn("github.event.comment.user.login == 'Yolol100'", owner)
+        self.assertIn("!github.event.issue.pull_request", owner)
+        self.assertIn("permissions:\\n  contents: read\\n  issues: read\\n  actions: read", owner)
+        self.assertNotIn("contents: write", owner)
+        self.assertNotIn("actions: write", owner)
+
     def test_single_owner_workflow_holds_queue_through_all_jobs(self):
         body = (ROOT / ".github/workflows/leads-chat-command.yml").read_text()
         header, jobs = body.split("\njobs:\n", 1)
