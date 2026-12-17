@@ -1,6 +1,7 @@
 """No-network guard: retired mailbox writers must not exist in active main."""
 from pathlib import Path
-import unittest\nimport re
+import unittest
+import re
 ROOT = Path(__file__).resolve().parents[1]
 class ResearchOnlyBoundary(unittest.TestCase):
     def test_only_research_workflows_enabled(self):
