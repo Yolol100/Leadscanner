@@ -11,12 +11,13 @@ const base={
  business:{name:"Voorbeeldbedrijf",website_url:"https://example.nl/"},
  required_evidence_refs:["ev-a","ev-b"],outreach_authorized:false,crm_writes:0,emails_sent:0,
 };
-async function makePacket(){
- const input={services:[{...base.services[0],signal_codes:[...base.services[0].signal_codes].sort(),evidence_refs:[...base.services[0].evidence_refs].sort()}],
-  evidence_items:[...base.evidence_items].sort((a,b)=>a.evidence_ref.localeCompare(b.evidence_ref)),business:base.business};
+async function makePacket(overrides={}){
+ const p={...base,...overrides};
+ const input={services:p.services.map(s=>({...s,signal_codes:[...s.signal_codes].sort(),evidence_refs:[...s.evidence_refs].sort()})).sort((a,b)=>a.service.localeCompare(b.service)),
+  evidence_items:[...p.evidence_items].sort((a,b)=>a.evidence_ref.localeCompare(b.evidence_ref)),business:p.business};
  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(canonicalReviewPayload(input)));
  const fingerprint=[...new Uint8Array(digest)].map(v=>v.toString(16).padStart(2,"0")).join("");
- return {...base,score_fingerprint:fingerprint};
+ return {...p,score_fingerprint:fingerprint};
 }
 test("accepts an exact evidence-bound review packet",async()=>{
  const p=await makePacket();const result=await validateReviewPacket(p);
@@ -30,8 +31,9 @@ test("rejects missing evidence, duplicate refs, or altered business identity",as
 });
 test("rejects unsafe evidence URLs and contact data",async()=>{
  const p=await makePacket();
- await assert.rejects(validateReviewPacket({...p,evidence_items:[{...p.evidence_items[0],source_url:"https://127.0.0.1/private"},p.evidence_items[1]]}));
- await assert.rejects(validateReviewPacket({...p,business:{...p.business,email:"person@example.nl"}}));
+ await assert.rejects(validateReviewPacket(await makePacket({evidence_items:[{...p.evidence_items[0],source_url:"https://127.0.0.1/private"},p.evidence_items[1]]})),/review_evidence_url_invalid/);
+ await assert.rejects(validateReviewPacket(await makePacket({evidence_items:[{...p.evidence_items[0],source_url:"https://8.8.8.8/audit"},p.evidence_items[1]]})),/review_evidence_url_invalid/);
+ await assert.rejects(validateReviewPacket(await makePacket({business:{...p.business,email:"person@example.nl"}})),/review_business_invalid/);
 });
 test("client metadata is a public PKCE client with no refresh grant",()=>{
  const env={REVIEW_CLIENT_ID:"https://review.example.test/oauth/client.json",PUBLIC_ORIGIN:"https://review.example.test"};

@@ -136,6 +136,8 @@ class CommercialFitTests(unittest.TestCase):
             "https://localhost/audit",
             "https://service.internal/audit",
             "https://printer.local/audit",
+            "https://8.8.8.8/audit",
+            "https://[2606:4700:4700::1111]/audit",
             "https://example.nl:8443/audit",
             "https://example.nl/audit?token=private",
             "https://user:pass@example.nl/audit",

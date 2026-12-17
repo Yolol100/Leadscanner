@@ -47,10 +47,10 @@ def _safe_source_url(value):
         if not host or host == "localhost" or host.endswith(BLOCKED_HOST_SUFFIXES):
             return False
         try:
-            address = ipaddress.ip_address(host)
+            ipaddress.ip_address(host)
         except ValueError:
-            return "." in host
-        return address.is_global
+            return "." in host and not host.endswith(".")
+        return False
     except ValueError:
         return False
 
