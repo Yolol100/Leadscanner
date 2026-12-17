@@ -94,7 +94,7 @@ Packet ingestion is restricted to a short-lived GitHub Actions OIDC token. The W
 The D1 ledger stores the packet fingerprint, decision, reviewer issuer/subject, session hash, timestamp, opaque evidence references, previous event hash and current event hash. Unique constraints prevent duplicate packets, ingest request replay and duplicate decisions. D1 triggers reject UPDATE/DELETE of packets and review events and enforce a serialized hash-chain head. The verifier checks the complete chain. The service displays the business name, website and exact evidence references to the authenticated reviewer.
 
 Operational limitations:
-- The review Worker and the dedicated OAuth scope are staging-only and are not yet deployed.
+- The review Worker is staging-only and is not yet deployed.
 - No new central OAuth scope or WordPress permission is required; the review client uses the already-supported read-only `sites:read` scope.
 - The D1 hash chain is tamper-evident, not a tamper-proof external archive; production would additionally need controlled access, backups and externally anchored digests.
 - No production review store is enabled. No CRM or outreach action follows approval.
