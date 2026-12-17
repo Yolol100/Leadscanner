@@ -1,6 +1,6 @@
 # Evidence-bound commercial fit — offline scoring proposal
 
-Status: OFFLINE / REVIEW-ONLY. The scorer and audit adapter read only objects explicitly supplied by their caller. They perform no discovery, persistence, CRM, email, outreach, provider, or production I/O.
+Scoring: OFFLINE / REVIEW-ONLY. The scorer and audit adapter read only objects explicitly supplied by their caller. They perform no discovery, persistence, CRM, email, outreach, provider, or production I/O. Human review: STAGING-DEPLOYED / END-TO-END LOGIN NOT YET VERIFIED.
 
 ## Service catalogue source
 
@@ -87,18 +87,27 @@ scripts/commercial_fit_review.py builds an explicit REVIEW_REQUIRED packet from 
 
 ## Authenticated human review persistence
 
-`cloudflare/commercial-review/` contains the staging-only review service. It uses the existing central OAuth Worker through a Cloudflare Service Binding, with a dedicated public OAuth client that requests only the existing `sites:read` scope. The review Worker additionally pins the exact client ID, staging resource audience, tenant and owner GitHub identity. Human identity is validated by the central Worker; the review service stores only an opaque, short-lived session hash.
+`cloudflare/commercial-review/` contains the staging-only review service. It uses the existing `webactueel-central-auth-staging` Worker through a Cloudflare Service Binding and a dedicated OAuth client. The client is pinned to the staging resource, tenant and owner GitHub identity, and requires the exact `sites:read` plus `leads:commercial-review` scope pair. The central OAuth policy remains default-off outside the explicitly configured staging client; no WordPress management permission is granted.
 
 Packet ingestion is restricted to a short-lived GitHub Actions OIDC token. The Worker verifies the JWT signature against GitHub's published JWKS and pins the repository, actor ID, branch, manual workflow, audience, run ID and attempt. No long-lived shared ingestion secret is stored. The companion `.github/workflows/commercial-review-staging.yml` workflow is manual-only and accepts one evidence-bound review packet as an explicit input.
 
 The D1 ledger stores the packet fingerprint, decision, reviewer issuer/subject, session hash, timestamp, opaque evidence references, previous event hash and current event hash. Unique constraints prevent duplicate packets, ingest request replay and duplicate decisions. D1 triggers reject UPDATE/DELETE of packets and review events and enforce a serialized hash-chain head. The verifier checks the complete chain. The service displays the business name, website and exact evidence references to the authenticated reviewer.
 
-Operational limitations:
-- The review Worker is staging-only and is not yet deployed.
-- No new central OAuth scope or WordPress permission is required; the review client uses the already-supported read-only `sites:read` scope.
-- The D1 hash chain is tamper-evident, not a tamper-proof external archive; production would additionally need controlled access, backups and externally anchored digests.
-- No production review store is enabled. No CRM or outreach action follows approval.
+### Verified staging state (2026-12-17)
 
+- The `webactueel-commercial-review-staging` Worker is deployed to its `workers.dev` hostname with 100% of configured traffic on the verified deployment.
+- The Worker has its D1 binding to `webactueel-commercial-review-staging` and its service binding to `webactueel-central-auth-staging`.
+- The D1 database is in the EU jurisdiction. The six application tables and append-only/hash-chain triggers are present.
+- The central OAuth staging policy and Leadscanner callback now require the dedicated `leads:commercial-review` permission together with `sites:read`.
+- A successful deployment and a passing CI run do not prove a completed human OAuth login. The authenticated browser callback still requires an end-to-end check by the owner.
+- At the latest read-only ledger check, there were no ingested review packets, human decisions, OIDC ingest requests or active review sessions.
+
+### Operational limitations
+
+- Staging deployment is not production approval. No production review store, production lead workflow, CRM write, export, email or outreach is enabled.
+- No approved internal ICP or delivery-capacity profile has been established in the connected company sources. Service weights remain first-pass rules, not calibrated commercial priorities.
+- A real packet may be submitted only after the exact private identity, suppression and audit-source joins are freshly verified. Historical receipts that do not match the current record key and source hash must not be reused.
+- The D1 hash chain is tamper-evident, not a tamper-proof external archive; production would additionally need controlled access, backups and externally anchored digests.
 
 ## Offline end-to-end pipeline
 
