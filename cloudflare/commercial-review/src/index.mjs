@@ -225,16 +225,14 @@ async function verifyLedger(env) {
   const head=await env.REVIEW_DB.prepare("SELECT head_hash FROM ledger_head WHERE id=1").first();
   return {valid:!!head&&head.head_hash===previous,events:(rows.results||[]).length,head_hash:previous};
 }
-const REVIEW_HTML=[
-"<!doctype html><html lang=\"nl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">",
-"<title>Webactueel — commerciële beoordeling</title><style>",
+const REVIEW_CSS = [
 "body{font:16px system-ui,sans-serif;max-width:980px;margin:40px auto;padding:0 20px;color:#17202a}",
 "header{display:flex;justify-content:space-between;align-items:center;gap:16px}article{border:1px solid #ccd2d8;border-radius:10px;padding:20px;margin:20px 0}",
 "small,.muted{color:#59636e}.evidence{padding:12px 0;border-top:1px solid #e1e5e8}button{padding:10px 14px;margin:8px 8px 0 0;cursor:pointer}",
-".notice{background:#f2f5f7;padding:12px;border-radius:8px}</style></head><body>",
-"<header><h1>Commerciële beoordelingen</h1><button id=\"logout\">Uitloggen</button></header>",
-"<p class=\"notice\">Alle beoordelingen zijn intern. Goedkeuring geeft geen toestemming voor CRM-wijzigingen of commerciële benadering.</p>",
-"<div id=\"status\" class=\"muted\">Beoordelingen laden…</div><main id=\"items\"></main><script>",
+".notice{background:#f2f5f7;padding:12px;border-radius:8px}"
+].join("\\n");
+
+const REVIEW_JS = [
 "const statusNode=document.getElementById('status'),itemsNode=document.getElementById('items');",
 "function node(tag,text){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;}",
 "async function load(){const response=await fetch('/api/review-packets',{cache:'no-store'});if(response.status===401){location.href='/login';return;}if(!response.ok){statusNode.textContent='Beoordelingen konden niet worden geladen.';return;}const data=await response.json();itemsNode.replaceChildren();statusNode.textContent=data.items.length+' openstaande beoordelingen';",
@@ -243,10 +241,17 @@ const REVIEW_HTML=[
 "for(const ev of p.evidence_items){const row=node('div');row.className='evidence';const label=node('label'),box=node('input');box.type='checkbox';box.addEventListener('change',()=>{if(box.checked)checked.push(ev.evidence_ref);else{const i=checked.indexOf(ev.evidence_ref);if(i>=0)checked.splice(i,1);}});label.append(box,document.createTextNode(' Gecontroleerd: '+ev.signal_code+' — '+ev.source_kind+' — '+ev.observed_at+' '));const link=node('a','Open bewijs');link.href=ev.source_url;link.target='_blank';link.rel='noopener noreferrer';row.append(label,link);card.append(row);}",
 "const actions=node('div');for(const decision of ['APPROVE_POTENTIAL_FIT','REJECT_POTENTIAL_FIT']){const button=node('button',decision==='APPROVE_POTENTIAL_FIT'?'Potentiële aansluiting goedkeuren':'Afwijzen');button.disabled=true;card.addEventListener('change',()=>button.disabled=checked.length!==p.required_evidence_refs.length);",
 "button.addEventListener('click',async()=>{button.disabled=true;const r=await fetch('/api/review-packets/'+encodeURIComponent(entry.packet_fingerprint)+'/decision',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({decision,score_fingerprint:p.score_fingerprint,reviewed_evidence_refs:checked})});if(r.ok){await load();}else{statusNode.textContent='Beoordeling niet opgeslagen; controleer de gegevens opnieuw.';button.disabled=false;}});actions.append(button);}card.append(actions);itemsNode.append(card);}}",
-"document.getElementById('logout').addEventListener('click',async()=>{await fetch('/logout',{method:'POST'});location.href='/login';});load();",
-"</script></body></html>"
-].join("");
+"document.getElementById('logout').addEventListener('click',async()=>{await fetch('/logout',{method:'POST'});location.href='/login';});load();"
+].join("\\n");
 
+const REVIEW_HTML=[
+"<!doctype html><html lang=\\"nl\\"><head><meta charset=\\"utf-8\\"><meta name=\\"viewport\\" content=\\"width=device-width,initial-scale=1\\">",
+"<title>Webactueel — commerciële beoordeling</title><link rel=\\"stylesheet\\" href=\\"/review.css\\"></head><body>",
+"<header><h1>Commerciële beoordelingen</h1><button id=\\"logout\\">Uitloggen</button></header>",
+"<p class=\\"notice\\">Alle beoordelingen zijn intern. Goedkeuring geeft geen toestemming voor CRM-wijzigingen of commerciële benadering.</p>",
+"<div id=\\"status\\" class=\\"muted\\">Beoordelingen laden…</div><main id=\\"items\\"></main>",
+"<script src=\\"/review.js\\" defer></script></body></html>"
+].join("");
 export default {
   async fetch(request,env) {
     try{
@@ -261,11 +266,13 @@ export default {
         if(token)await env.REVIEW_DB.prepare("DELETE FROM review_sessions WHERE token_hash=?").bind(await sha256(token)).run();
         return redirect("/login",cookie("",0));
       }
+      if(request.method==="GET"&&url.pathname==="/review.css")return new Response(REVIEW_CSS,{headers:{"content-type":"text/css; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}});
+      if(request.method==="GET"&&url.pathname==="/review.js")return new Response(REVIEW_JS,{headers:{"content-type":"application/javascript; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}});
       if(request.method==="GET"&&url.pathname==="/review"){
         const session=await getSession(request,env);if(!session)return redirect("/login");
         return new Response(REVIEW_HTML,{headers:{
           "content-type":"text/html; charset=utf-8","cache-control":"no-store",
-          "content-security-policy":"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+          "content-security-policy":"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'",
           "referrer-policy":"no-referrer","x-content-type-options":"nosniff",
         }});
       }

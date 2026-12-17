@@ -59,7 +59,10 @@ function normalizeBusiness(business) {
      typeof business.name!=="string"||!business.name.trim()||typeof business.website_url!=="string")
     throw new Error("review_business_invalid");
   const url=new URL(business.website_url);
-  if(url.protocol!=="https:"||url.username||url.password||url.search||url.hash||(url.port&&url.port!=="443")||!url.hostname.includes("."))
+  const host=url.hostname.toLowerCase();
+  const ipLiteral=/^[0-9.]+$/.test(host)||host.includes(":");
+  if(url.protocol!=="https:"||url.username||url.password||url.search||url.hash||(url.port&&url.port!=="443")||
+     !host.includes(".")||host.endsWith(".")||ipLiteral||/(^|\\.)(localhost|local|internal|test|invalid)$/i.test(host))
     throw new Error("review_business_url_invalid");
   return {name:business.name.trim(),website_url:business.website_url};
 }

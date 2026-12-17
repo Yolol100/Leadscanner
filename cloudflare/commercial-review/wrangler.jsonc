@@ -24,6 +24,7 @@
     "database_id": "c01cac11-44a8-4eeb-b707-96e774b154ed",
     "migrations_dir": "migrations"
   }],
+  "secrets": { "required": ["REVIEW_INGEST_SECRET"] },
   "services": [{
     "binding": "AUTH_SERVER",
     "service": "webactueel-central-auth-staging"
