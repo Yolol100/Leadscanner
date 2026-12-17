@@ -22,12 +22,7 @@ def evaluate_commercial_fit(
     suppression_checked,
     now=None,
 ):
-    """Return a score plus review-required packet for one exact verified lead.
-
-    lead must be the opaque private-readback object for this one identity.
-    The two attestations must come from the existing private readback gate.
-    No lead identifiers or contact details are copied into the returned result.
-    """
+    """Return a score plus a complete review packet for one verified lead."""
     if not isinstance(lead, dict) or lead.get("status") != "verified_lead":
         return {"status": "BLOCKED", "reason": "lead_not_verified", "services": []}
     if (identity_verified is not True or suppression_checked is not True
@@ -36,6 +31,9 @@ def evaluate_commercial_fit(
     identity_key = lead.get("identity_key")
     if not isinstance(identity_key, str) or not identity_key:
         return {"status": "BLOCKED", "reason": "identity_key_missing", "services": []}
+    business_name = lead.get("company_name") or lead.get("name")
+    if not isinstance(business_name, str) or not business_name.strip():
+        return {"status": "BLOCKED", "reason": "business_name_missing", "services": []}
 
     evidence = build_commercial_fit_evidence(
         audits,
@@ -49,10 +47,27 @@ def evaluate_commercial_fit(
         now=now,
     )
     scored = score_commercial_fit(lead, evidence, now=now)
+    review_packet = None
+    if scored["status"] == "SCORED":
+        used_refs = {ref for service in scored["services"] for ref in service["evidence_refs"]}
+        review_evidence = [
+            {
+                "evidence_ref": item["evidence_ref"],
+                "signal_code": item["signal_code"],
+                "source_kind": item["source_kind"],
+                "source_url": item["source_url"],
+                "observed_at": item["observed_at"],
+                "independence_key": item["independence_key"],
+            }
+            for item in evidence if item["evidence_ref"] in used_refs
+        ]
+        review_packet = build_human_review_packet(
+            scored,
+            evidence_items=review_evidence,
+            business={"name": business_name, "website_url": source_url},
+        )
     result = dict(scored)
-    result["review_packet"] = (
-        build_human_review_packet(scored) if scored["status"] == "SCORED" else None
-    )
+    result["review_packet"] = review_packet
     result["production_integration"] = False
     result["outreach_authorized"] = False
     result["crm_writes"] = 0

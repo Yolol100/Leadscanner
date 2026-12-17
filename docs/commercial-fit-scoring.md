@@ -87,9 +87,9 @@ scripts/commercial_fit_review.py builds an explicit REVIEW_REQUIRED packet from 
 
 ## Authenticated human review persistence
 
-`scripts/commercial_fit_review_ledger.py` adds an offline SQLite append-only decision ledger. A review can be recorded only with a short-lived HMAC-signed reviewer assertion from a trusted authentication gateway. The assertion is bound to an issuer, audience, reviewer subject, reviewer role, issued-at/expiry window and unique token ID. Signature verification uses a secret of at least 32 bytes supplied by the deployment environment; the repository contains no production secret and no default key.
+`cloudflare/commercial-review/` contains the staging-only review service. It uses the existing central OAuth Worker through a Cloudflare Service Binding, with a separate `leads:commercial-review` scope and a dedicated public OAuth client. Human identity is validated by the central Worker; the review service stores only an opaque, short-lived session hash. The packet ingestion endpoint is separately authenticated by a short-lived HMAC request signature from the Leadscanner workflow. This machine-to-machine secret is not used as human identity.
 
-The ledger stores the packet fingerprint, decision, reviewer issuer/subject, one-time token ID, timestamp, opaque evidence references, previous event hash and current event hash. Unique constraints prevent duplicate decisions for one packet and replay of one reviewer token. SQLite triggers reject ordinary UPDATE and DELETE statements. The verifier checks the complete hash chain.
+The D1 ledger stores the packet fingerprint, decision, reviewer issuer/subject, session hash, timestamp, opaque evidence references, previous event hash and current event hash. Unique constraints prevent duplicate packets, ingest request replay and duplicate decisions. D1 triggers reject UPDATE/DELETE of packets and review events and enforce a serialized hash-chain head. The verifier checks the complete chain. The service displays the business name, website and exact evidence references to the authenticated reviewer.
 
 Operational limitations:
 - This is a persistence component, not a login system, HTTP endpoint, key-management service, replicated database, backup system or tamper-proof external archive.

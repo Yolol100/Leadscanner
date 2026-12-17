@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "webactueel-commercial-review-staging",
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.1,
+    "logs": { "enabled": true, "head_sampling_rate": 0.1, "persist": false },
+    "traces": { "enabled": true, "head_sampling_rate": 0.05, "persist": false }
+  },
+  "vars": {
+    "PUBLIC_ORIGIN": "https://webactueel-commercial-review-staging.andrew-baeten.workers.dev",
+    "REVIEW_CLIENT_ID": "https://webactueel-commercial-review-staging.andrew-baeten.workers.dev/oauth/client.json",
+    "REVIEW_ISSUER": "https://webactueel-central-auth-staging.andrew-baeten.workers.dev",
+    "REVIEW_RESOURCE": "https://webactueel-central-mcp-staging.andrew-baeten.workers.dev/mcp",
+    "REVIEW_TENANT_ID": "team-webactueel-staging",
+    "REVIEW_OWNER_GITHUB_ID": "22932777"
+  },
+  "d1_databases": [{
+    "binding": "REVIEW_DB",
+    "database_name": "webactueel-commercial-review-staging",
+    "database_id": "c01cac11-44a8-4eeb-b707-96e774b154ed",
+    "migrations_dir": "migrations"
+  }],
+  "services": [{
+    "binding": "AUTH_SERVER",
+    "service": "webactueel-central-auth-staging"
+  }]
+}
