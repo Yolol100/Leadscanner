@@ -96,8 +96,12 @@ def local_source():
 def run_tests():
     root = Path(__file__).resolve().parents[1]
     args = [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py", "-q"]
+    # Match the existing Fresh Leads CI import path. Preserve inherited PYTHONPATH.
+    env = dict(__import__("os").environ)
+    existing = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = str(root / "scripts") + (__import__("os").pathsep + existing if existing else "")
     try:
-        completed = subprocess.run(args, cwd=root, capture_output=True, text=True, timeout=300)
+        completed = subprocess.run(args, cwd=root, env=env, capture_output=True, text=True, timeout=300)
         return check("offline_python_regressions", completed.returncode == 0,
                      {"exit_code": completed.returncode,
                       "summary": (completed.stdout + completed.stderr)[-1200:]})
