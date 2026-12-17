@@ -29,7 +29,7 @@ Hard gates:
 
 scripts/commercial_fit_evidence.py converts only exact, confirmed rows from the existing OpportunityAudits register. It expects the existing seven-column schema: run_id, record_key, source_sha256, checker, checked_at, status, findings_json. It is a pure offline function; it does not read Sheets itself.
 
-The caller must pass the opaque record key, source SHA-256 from the already verified private join, opaque identity key, canonical HTTPS website URL, and explicit successful identity/suppression attestations. Unknown, suppressed, non-confirmed, mismatched-hash or duplicate checker receipts cannot produce evidence. The adapter binds each receipt to run_id + record_key + checker; multiple signal labels in one receipt share one independence key.
+The caller must pass the opaque record key, source SHA-256 from the already verified private join, opaque identity key, canonical HTTPS website URL, and explicit successful identity/suppression attestations. The adapter supports both the current SEO receipt format (directly observed blocker/title/meta fields, with optional review_actions for newer rows) and the separately source-bound UX gap-retest envelope; it does not infer signals from warning text, missing fields, or aggregate-only receipts. Unknown, suppressed, non-confirmed, mismatched-hash or duplicate checker receipts cannot produce evidence. The adapter binds each receipt to run_id + record_key + checker; multiple signal labels in one receipt share one independence key.
 
 Only findings explicitly present in current specialist receipts are mapped:
 - SEO: non-empty indexability_blockers becomes indexability_blocker; missing title or meta description becomes metadata_missing.

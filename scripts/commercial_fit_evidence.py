@@ -14,7 +14,9 @@ from commercial_fit import _safe_source_url
 AUDIT_HEADERS = ("run_id", "record_key", "source_sha256", "checker", "checked_at", "status", "findings_json")
 SEO_CHECKER = "seo-technical-v1"
 UX_CHECKER = "design-ux-v1"
-ALLOWED_CHECKERS = {SEO_CHECKER, UX_CHECKER}
+UX_RETEST_CHECKER = "design-ux-retest-47232331910-v1"
+UX_CHECKERS = {UX_CHECKER, UX_RETEST_CHECKER}
+ALLOWED_CHECKERS = {SEO_CHECKER, *UX_CHECKERS}
 ALLOWED_STATUSES = {"BEVESTIGD", "NIET_VERIFIEERBAAR", "NOT_RUN"}
 SEO_ACTIONS = {"SEO_INDEXABILITY_REVIEW", "SEO_METADATA_REVIEW", "SEO_CANONICAL_REVIEW", "NEEDS_EVIDENCE", "NO_TECHNICAL_NEED_PROVEN"}
 UX_ISSUES = {"mobile_horizontal_overflow_observed", "broken_images_on_both_viewports"}
@@ -59,21 +61,36 @@ def _signals(checker, raw, source_url):
     if checker == SEO_CHECKER:
         if details.get("http_status") != 200 or details.get("html_truncated") is not False or not _same_site(source_url, details.get("checked_url")):
             raise ValueError("seo_receipt_not_confirmed")
-        blockers, actions = details.get("indexability_blockers"), details.get("review_actions")
+        blockers = details.get("indexability_blockers")
+        actions = details.get("review_actions")
         if (not isinstance(blockers, list) or any(not isinstance(v, str) for v in blockers)
-                or not isinstance(actions, list) or not actions or any(v not in SEO_ACTIONS for v in actions)
-                or "NEEDS_EVIDENCE" in actions
-                or type(details.get("title_present")) is not bool or type(details.get("meta_description_present")) is not bool):
+                or (actions is not None and (
+                    not isinstance(actions, list) or not actions
+                    or any(v not in SEO_ACTIONS for v in actions)
+                    or "NEEDS_EVIDENCE" in actions))
+                or type(details.get("title_present")) is not bool
+                or type(details.get("meta_description_present")) is not bool):
             raise ValueError("seo_receipt_shape_invalid")
         if blockers:
-            if "SEO_INDEXABILITY_REVIEW" not in actions:
+            if actions is not None and "SEO_INDEXABILITY_REVIEW" not in actions:
                 raise ValueError("seo_receipt_action_mismatch")
             signals.append("indexability_blocker")
         if not details["title_present"] or not details["meta_description_present"]:
-            if "SEO_METADATA_REVIEW" not in actions:
+            if actions is not None and "SEO_METADATA_REVIEW" not in actions:
                 raise ValueError("seo_receipt_action_mismatch")
             signals.append("metadata_missing")
-    elif checker == UX_CHECKER:
+    elif checker in UX_CHECKERS:
+        if checker == UX_RETEST_CHECKER:
+            if (details.get("source_run") != "47232331910"
+                    or details.get("previous_aggregate_run") != "47283025302"
+                    or details.get("reason") != "both_viewports_observed"
+                    or not isinstance(details.get("source_snapshot"), str)
+                    or len(details["source_snapshot"]) != 64
+                    or any(c not in "0123456789abcdef" for c in details["source_snapshot"])):
+                raise ValueError("ux_retest_receipt_binding_invalid")
+            details = details.get("observations")
+            if not isinstance(details, dict):
+                raise ValueError("ux_retest_observations_invalid")
         if details.get("inspected") != "homepage_only_mobile_and_desktop":
             raise ValueError("ux_receipt_not_confirmed")
         views = details.get("viewports")

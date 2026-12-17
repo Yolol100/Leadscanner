@@ -125,5 +125,59 @@ class CommercialFitEvidenceTests(unittest.TestCase):
     def test_unsupported_checker_does_not_create_commercial_signal(self):
         self.assertEqual(adapt(audits(row("run-1","other-checker",{"arbitrary":True}))),[])
 
+
+    def test_legacy_confirmed_seo_receipt_without_review_actions_is_supported(self):
+        details = {
+            "checked_url": "https://www.example.nl/",
+            "http_status": 200,
+            "html_truncated": False,
+            "indexability_blockers": [],
+            "title_present": False,
+            "meta_description_present": False,
+            "technical_warnings": ["title ontbreekt", "meta description ontbreekt"],
+        }
+        result = adapt(audits(row("legacy-seo", "seo-technical-v1", details)))
+        self.assertEqual([item["signal_code"] for item in result], ["metadata_missing"])
+
+    def test_legacy_seo_blocker_is_accepted_only_when_directly_observed(self):
+        details = {
+            "checked_url": "https://www.example.nl/",
+            "http_status": 200,
+            "html_truncated": False,
+            "indexability_blockers": ["noindex"],
+            "title_present": True,
+            "meta_description_present": True,
+            "technical_warnings": ["noindex"],
+        }
+        result = adapt(audits(row("legacy-seo-blocker", "seo-technical-v1", details)))
+        self.assertEqual([item["signal_code"] for item in result], ["indexability_blocker"])
+
+    def test_ux_retest_receipt_is_unwrapped_and_keeps_a_separate_independence_key(self):
+        observations = ux_details(issues=["mobile_horizontal_overflow_observed"])
+        envelope = {
+            "source_run": "47232331910",
+            "previous_aggregate_run": "47283025302",
+            "source_snapshot": "c" * 64,
+            "reason": "both_viewports_observed",
+            "observations": observations,
+        }
+        result = adapt(audits(row("ux-retest-run", "design-ux-retest-47232331910-v1", envelope)))
+        self.assertEqual([item["signal_code"] for item in result], ["mobile_layout_overflow"])
+        self.assertEqual(result[0]["independence_key"], "ind_" + __import__("hashlib").sha256(
+            json.dumps(("ux-retest-run", KEY, "design-ux-retest-47232331910-v1"),
+                       ensure_ascii=True, separators=(",", ":")).encode()
+        ).hexdigest())
+
+    def test_ux_retest_receipt_with_wrong_source_snapshot_is_rejected(self):
+        envelope = {
+            "source_run": "47232331910",
+            "previous_aggregate_run": "47283025302",
+            "source_snapshot": "not-a-source-snapshot",
+            "reason": "both_viewports_observed",
+            "observations": ux_details(issues=["mobile_horizontal_overflow_observed"]),
+        }
+        with self.assertRaisesRegex(ValueError, "ux_retest_receipt_binding_invalid"):
+            adapt(audits(row("ux-retest-invalid", "design-ux-retest-47232331910-v1", envelope)))
+
 if __name__ == "__main__":
     unittest.main()
