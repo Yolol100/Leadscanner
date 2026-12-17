@@ -40,7 +40,8 @@ def _safe_source_url(value):
     try:
         parsed = urlparse(value)
         host = parsed.hostname
-        if parsed.scheme.lower() != "https" or not host or parsed.username or parsed.password:
+        if (parsed.scheme.lower() != "https" or not host or parsed.username or parsed.password
+                or parsed.port not in (None, 443) or parsed.query or parsed.fragment):
             return False
         host = host.rstrip(".").lower()
         if not host or host == "localhost" or host.endswith(BLOCKED_HOST_SUFFIXES):

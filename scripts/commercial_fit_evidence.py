@@ -62,11 +62,16 @@ def _signals(checker, raw, source_url):
         blockers, actions = details.get("indexability_blockers"), details.get("review_actions")
         if (not isinstance(blockers, list) or any(not isinstance(v, str) for v in blockers)
                 or not isinstance(actions, list) or not actions or any(v not in SEO_ACTIONS for v in actions)
+                or "NEEDS_EVIDENCE" in actions
                 or type(details.get("title_present")) is not bool or type(details.get("meta_description_present")) is not bool):
             raise ValueError("seo_receipt_shape_invalid")
         if blockers:
+            if "SEO_INDEXABILITY_REVIEW" not in actions:
+                raise ValueError("seo_receipt_action_mismatch")
             signals.append("indexability_blocker")
         if not details["title_present"] or not details["meta_description_present"]:
+            if "SEO_METADATA_REVIEW" not in actions:
+                raise ValueError("seo_receipt_action_mismatch")
             signals.append("metadata_missing")
     elif checker == UX_CHECKER:
         if details.get("inspected") != "homepage_only_mobile_and_desktop":
@@ -78,9 +83,19 @@ def _signals(checker, raw, source_url):
         if (not isinstance(issues, list) or not isinstance(warnings, list)
                 or any(v not in UX_ISSUES for v in issues) or any(v not in UX_WARNINGS for v in warnings)):
             raise ValueError("ux_receipt_shape_invalid")
+        mobile, desktop = views["mobile"], views["desktop"]
+        if (type(mobile.get("overflow")) is not bool
+                or type(mobile.get("brokenImages")) is not int
+                or type(desktop.get("brokenImages")) is not int
+                or mobile["brokenImages"] < 0 or desktop["brokenImages"] < 0):
+            raise ValueError("ux_receipt_observation_invalid")
         if "mobile_horizontal_overflow_observed" in issues:
+            if mobile["overflow"] is not True:
+                raise ValueError("ux_receipt_issue_mismatch")
             signals.append("mobile_layout_overflow")
         if "broken_images_on_both_viewports" in issues:
+            if mobile["brokenImages"] <= 0 or desktop["brokenImages"] <= 0:
+                raise ValueError("ux_receipt_issue_mismatch")
             signals.append("broken_images_observed")
     return signals
 

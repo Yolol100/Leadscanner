@@ -13,11 +13,11 @@ def seo_details(*, blockers=None, title=True, description=True):
     return {"checked_url":"https://www.example.nl/", "http_status":200, "title_present":title,
             "meta_description_present":description, "html_truncated":False,
             "indexability_blockers":blockers or [], "technical_warnings":[],
-            "review_actions":["SEO_INDEXABILITY_REVIEW"] if blockers else ["NO_TECHNICAL_NEED_PROVEN"]}
+            "review_actions":(["SEO_INDEXABILITY_REVIEW"] if blockers else []) + (["SEO_METADATA_REVIEW"] if not title or not description else []) or ["NO_TECHNICAL_NEED_PROVEN"]}
 
 def ux_details(*, issues=None, warnings=None):
     return {"inspected":"homepage_only_mobile_and_desktop",
-            "viewports":{"mobile":{"observed":True},"desktop":{"observed":True}},
+            "viewports":{"mobile":{"observed":True,"overflow":bool(issues and "mobile_horizontal_overflow_observed" in issues),"brokenImages":1 if issues and "broken_images_on_both_viewports" in issues else 0},"desktop":{"observed":True,"brokenImages":1 if issues and "broken_images_on_both_viewports" in issues else 0}},
             "confirmed_render_issues":issues or [],
             "potential_improvements_manual_review":warnings or []}
 
@@ -58,6 +58,23 @@ class CommercialFitEvidenceTests(unittest.TestCase):
             warnings=["no_visible_contact_cta_on_sampled_homepage",
                       "no_visible_booking_link_on_sampled_homepage"]))))
         self.assertEqual(result, [])
+
+    def test_ux_receipt_cannot_claim_issues_not_present_in_viewport_observations(self):
+        details=ux_details(issues=["mobile_horizontal_overflow_observed"])
+        details["viewports"]["mobile"]["overflow"]=False
+        with self.assertRaisesRegex(ValueError,"ux_receipt_issue_mismatch"):
+            adapt(audits(row("ux-claim","design-ux-v1",details)))
+
+        details=ux_details(issues=["broken_images_on_both_viewports"])
+        details["viewports"]["desktop"]["brokenImages"]=0
+        with self.assertRaisesRegex(ValueError,"ux_receipt_issue_mismatch"):
+            adapt(audits(row("ux-images","design-ux-v1",details)))
+
+    def test_seo_receipt_requires_action_to_match_reported_problem(self):
+        details=seo_details(blockers=["noindex"])
+        details["review_actions"]=["NO_TECHNICAL_NEED_PROVEN"]
+        with self.assertRaisesRegex(ValueError,"seo_receipt_action_mismatch"):
+            adapt(audits(row("seo-action","seo-technical-v1",details)))
 
     def test_two_signal_codes_from_one_audit_are_not_independent(self):
         result = adapt(audits(row("ux-1","design-ux-v1",ux_details(

@@ -136,6 +136,9 @@ class CommercialFitTests(unittest.TestCase):
             "https://localhost/audit",
             "https://service.internal/audit",
             "https://printer.local/audit",
+            "https://example.nl:8443/audit",
+            "https://example.nl/audit?token=private",
+            "https://user:pass@example.nl/audit",
         ):
             with self.subTest(url=url):
                 result = score_commercial_fit(
