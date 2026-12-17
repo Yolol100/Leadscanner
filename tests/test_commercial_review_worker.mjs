@@ -31,8 +31,8 @@ test("rejects missing evidence, duplicate refs, or altered business identity",as
 });
 test("rejects unsafe evidence URLs and contact data",async()=>{
  const p=await makePacket();
- await assert.rejects(validateReviewPacket(await makePacket({evidence_items:[{...p.evidence_items[0],source_url:"https://127.0.0.1/private"},p.evidence_items[1]]})),/review_evidence_url_invalid/);
- await assert.rejects(validateReviewPacket(await makePacket({evidence_items:[{...p.evidence_items[0],source_url:"https://8.8.8.8/audit"},p.evidence_items[1]]})),/review_evidence_url_invalid/);
+ await assert.rejects(validateReviewPacket(await makePacket({evidence_items:[{...p.evidence_items[0],source_url:"https://127.0.0.1/private"},p.evidence_items[1]]})),/review_evidence_url_or_age_invalid/);
+ await assert.rejects(validateReviewPacket(await makePacket({evidence_items:[{...p.evidence_items[0],source_url:"https://8.8.8.8/audit"},p.evidence_items[1]]})),/review_evidence_url_or_age_invalid/);
  await assert.rejects(validateReviewPacket(await makePacket({business:{...p.business,email:"person@example.nl"}})),/review_business_invalid/);
 });
 test("rejects evidence from another host, stale/future evidence, and non-independent score claims",async()=>{
