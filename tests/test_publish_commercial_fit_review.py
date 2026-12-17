@@ -22,7 +22,7 @@ TOKEN="eyJhbGciOiJSUzI1NiJ9."+"A"*100+"."+"B"*100
 
 class Response:
     status=202
-    def __init__(self,data=None,url=None): self.data=data or {"accepted":True,"review_status":"REVIEW_REQUIRED"};self.url=url
+    def __init__(self,data=None,url=None,status=202): self.data=data or {"accepted":True,"review_status":"REVIEW_REQUIRED"};self.url=url;self.status=status
     def __enter__(self): return self
     def __exit__(self,*args): return False
     def geturl(self): return self.url or "https://webactueel-commercial-review-staging.andrew-baeten.workers.dev/api/review-packets"
@@ -52,7 +52,7 @@ class CommercialFitPublisherTests(unittest.TestCase):
         seen={}
         def fake_opener(request,timeout):
             seen["url"]=request.full_url;seen["authorization"]=request.get_header("Authorization");seen["timeout"]=timeout
-            return Response({"value":TOKEN},url=request.full_url)
+            return Response({"value":TOKEN},url=request.full_url,status=200)
         token=fetch_github_oidc_token(
             request_url="https://pipelines.actions.githubusercontent.com/example?api-version=2.0",
             request_token="runner-request-token",opener=fake_opener)
