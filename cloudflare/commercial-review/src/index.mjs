@@ -106,7 +106,7 @@ async function beginLogin(env) {
   await env.REVIEW_DB.prepare("DELETE FROM review_sessions WHERE expires_at <= ?").bind(now).run();
   await env.REVIEW_DB.prepare("INSERT INTO oauth_states (state_hash, verifier, expires_at) VALUES (?, ?, ?)")
     .bind(await sha256(state),verifier,expires).run();
-  const authorize=new URL("/oauth/authorize",env.REVIEW_ISSUER);
+  const authorize=new URL("/authorize",env.REVIEW_ISSUER);
   authorize.searchParams.set("client_id",env.REVIEW_CLIENT_ID);
   authorize.searchParams.set("redirect_uri",env.PUBLIC_ORIGIN+"/callback");
   authorize.searchParams.set("response_type","code");
