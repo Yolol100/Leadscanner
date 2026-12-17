@@ -70,8 +70,11 @@ def github_ci():
     if not runs:
         return check("main_ci", False, "No matching main push CI run")
     run = runs[0]
-    good = run.get("conclusion") == "success" and run.get("status") == "completed"
-    return check("main_ci", good, {"sha": run.get("head_sha"), "run_url": run.get("html_url")})
+    good = (run.get("conclusion") == "success" and run.get("status") == "completed"
+            and run.get("head_sha") == git_head())
+    return check("main_ci", good, {"sha": run.get("head_sha"),
+                                  "matches_checked_out_commit": run.get("head_sha") == git_head(),
+                                  "run_url": run.get("html_url")})
 
 
 def staging_health():
