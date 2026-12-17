@@ -42,6 +42,17 @@ class MasterReleaseBatchTests(unittest.TestCase):
     def test_local_source_uses_fixed_files(self):
         self.assertEqual(module.local_source()["status"], "PASS")
 
+    def test_python_regressions_use_scripts_import_path(self):
+        with patch.object(module.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = ""
+            run.return_value.stderr = ""
+            self.assertEqual(module.run_tests()["status"], "PASS")
+            kwargs = run.call_args.kwargs
+            self.assertEqual(kwargs["cwd"], ROOT)
+            self.assertEqual(kwargs["env"]["PYTHONPATH"].split(__import__("os").pathsep)[0],
+                             str(ROOT / "scripts"))
+
     def test_no_tests_mode_still_blocks_production(self):
         with patch.object(module, "safe_task", side_effect=lambda name, fn: (
             module.check(name, True, "test") if name != "evidence_file" else {})):
