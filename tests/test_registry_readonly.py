@@ -28,7 +28,7 @@ class RegistryTests(unittest.TestCase):
     def test_empty_private_history_fails_closed_before_discovery(self):
         with patch.object(reg, "load_suppressions", return_value=[{"status": "historical_v2_suppression"}]), \
              patch.object(reg, "read_history_approved",
-                          return_value=(reg.LEAD_HISTORY_HEADERS.copy(), [["run_id", "company", "website", "email", "source_url", "cluster", "branche_meervoud", "greeting", "status"]])):
+                          return_value=([reg.LEAD_HISTORY_HEADERS.copy()], [["run_id", "company", "website", "email", "source_url", "cluster", "branche_meervoud", "greeting", "status"]])):
             with self.assertRaisesRegex(RuntimeError, "lead_history_empty_suppression"):
                 reg.load_discovery_snapshot(session=Mock())
 
