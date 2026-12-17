@@ -42,7 +42,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Yolol100/Designchecker
-          ref: 134e5d7aca1f5e0ed71cd5663be3fa130ac9b40d
+          ref: 12bd4d3478f1fa8dfdd0e8d5e05c9a7df9279ad2
           path: .test-designchecker
           persist-credentials: false
       - name: Verify the pinned specialist chain using synthetic fixtures only
