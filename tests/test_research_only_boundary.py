@@ -40,15 +40,15 @@ class ResearchOnlyBoundary(unittest.TestCase):
         workflow_dir = ROOT / ".github/workflows"
         for path in workflow_dir.glob("*.yml"):
             body = path.read_text(encoding="utf-8")
-            header = body.split("\\njobs:\\n", 1)[0]
+            header = body.split("\njobs:\n", 1)[0]
             with self.subTest(workflow=path.name):
-                self.assertIn("\\npermissions:\\n", header)
+                self.assertIn("\npermissions:\n", header)
                 self.assertNotIn("permissions: write-all", body)
-                for reference in re.findall(r"^\\s*(?:-\\s*)?uses:\\s*([^\\s#]+)", body, re.MULTILINE):
+                for reference in re.findall(r"^\s*(?:-\s*)?uses:\s*([^\s#]+)", body, re.MULTILINE):
                     if reference.startswith("./"):
                         continue
                     self.assertRegex(reference, r"@([0-9a-f]{40})$")
-                writes = re.findall(r"^\\s+([a-z-]+):\\s+write\\s*$", header, re.MULTILINE)
+                writes = re.findall(r"^\s+([a-z-]+):\s+write\s*$", header, re.MULTILINE)
                 if writes:
                     self.assertEqual(path.name, "commercial-review-staging.yml")
                     self.assertEqual(writes, ["id-token"])
@@ -56,7 +56,7 @@ class ResearchOnlyBoundary(unittest.TestCase):
         self.assertIn("  issue_comment:", owner)
         self.assertIn("github.event.comment.user.login == 'Yolol100'", owner)
         self.assertIn("!github.event.issue.pull_request", owner)
-        self.assertIn("permissions:\\n  contents: read\\n  issues: read\\n  actions: read", owner)
+        self.assertIn("permissions:\n  contents: read\n  issues: read\n  actions: read", owner)
         self.assertNotIn("contents: write", owner)
         self.assertNotIn("actions: write", owner)
 
