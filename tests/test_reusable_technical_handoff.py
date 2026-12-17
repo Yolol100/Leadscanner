@@ -34,25 +34,21 @@ class ReusableTechnicalHandoffTests(unittest.TestCase):
         fresh = (WORKFLOW.parent / "fresh-leads.yml").read_text(encoding="utf-8")
         expected_seo = "12d9374f09e1f20a4e7d6df23a05a976fe6faf00"
         expected_ux = "12bd4d3478f1fa8dfdd0e8d5e05c9a7df9279ad2"
-        for text in (lead, fresh):
-            seo_refs = set(re.findall(
-                r"Yolol100/seochecker/(?:\.github/workflows/lead-batch-technical\.yml@|)"+r"([0-9a-f]{40})",
-                text))
-            ux_refs = set(re.findall(
-                r"Yolol100/Designchecker/(?:\.github/workflows/lead-batch-design\.yml@|)"+r"([0-9a-f]{40})",
-                text))
-            if text is lead:
-                self.assertIn(expected_seo, seo_refs)
-                self.assertIn(expected_ux, ux_refs)
-                self.assertNotIn("686df3122f3399eff0638e6b3b41c27603f0abe7", text)
-                self.assertNotIn("134e5d7aca1f5e0ed71cd5663be3fa130ac9b40d", text)
-            else:
-                self.assertEqual(seo_refs, {expected_seo})
-                self.assertEqual(ux_refs, {expected_ux})
+        lead_seo_uses = set(re.findall(
+            r"uses: Yolol100/seochecker/[^\\s@]+@([0-9a-f]{40})", lead))
+        lead_ux_uses = set(re.findall(
+            r"uses: Yolol100/Designchecker/[^\\s@]+@([0-9a-f]{40})", lead))
+        fresh_seo_refs = set(re.findall(
+            r"repository: Yolol100/seochecker\\s+ref: ([0-9a-f]{40})", fresh))
+        fresh_ux_refs = set(re.findall(
+            r"repository: Yolol100/Designchecker\\s+ref: ([0-9a-f]{40})", fresh))
+        self.assertEqual(lead_seo_uses, {expected_seo})
+        self.assertEqual(lead_ux_uses, {expected_ux})
+        self.assertEqual(fresh_seo_refs, {expected_seo})
+        self.assertEqual(fresh_ux_refs, {expected_ux})
         self.assertIn("source_ref: " + expected_seo, lead)
         self.assertIn("designchecker_ref: " + expected_ux, lead)
         self.assertIn("seochecker_ref: " + expected_seo, lead)
-
     def test_no_paid_ahrefs_outreach_or_new_schedule(self):
         low = self.text.lower()
         self.assertNotIn("  schedule:", self.text)
