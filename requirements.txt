@@ -1,5 +1,5 @@
 -c requirements-constraints.txt
 requests==2.34.2
 overturemaps==2.1.2
-google-auth==2.63.1
+google-auth==2.63.6
 dnspython==2.9.2
