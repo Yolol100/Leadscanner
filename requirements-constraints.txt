@@ -8,9 +8,9 @@ charset-normalizer==3.5.3
 click==8.5.1
 colorama==0.4.6
 cryptography==50.0.2
-google-auth==2.63.1
-idna==3.20
-numpy==2.4.6
+google-auth==2.63.7
+idna==3.22
+numpy==2.5.5
 overturemaps==2.1.2
 pyarrow==26.0.1
 pyasn1==0.6.5
@@ -19,6 +19,6 @@ pycparser==3.12
 pyfiglet==1.0.4
 requests==2.34.2
 shapely==2.2.0
-tqdm==4.70.1
-urllib3==2.8.0
+tqdm==4.70.2
+urllib3==2.8.1
 dnspython==2.9.2
