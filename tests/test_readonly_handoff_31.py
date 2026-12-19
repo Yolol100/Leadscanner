@@ -60,6 +60,29 @@ class ReadOnlyHandoff31(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     handoff.verify_snapshot(approved, history, evidence)
 
+    def test_only_final_31_of_14_55_31_run_are_matched(self):
+        history, evidence = rows(100, handoff.RUN)
+        for batch, start, stop in ((10, 1, 15), (11, 15, 70), (12, 70, 101)):
+            for row in history[start:stop]:
+                row[7] = f"2026-11-22T{batch}:00:00+00:00"
+        approved = [list(handoff.APPROVED_COLUMNS)] + [
+            row[:5] + ["cluster", "branche", "Aanhef", "verified_website_and_email"]
+            for row in history[70:]
+        ]
+        self.assertEqual(handoff.verify_snapshot(approved, history, evidence)["history_matched"], 31)
+        for mode in ("older_batch", "split_timestamp", "newer_history"):
+            with self.subTest(mode=mode):
+                a = [r[:] for r in approved]
+                h = [r[:] for r in history]
+                if mode == "older_batch":
+                    a[1][:5] = h[69][:5]
+                elif mode == "split_timestamp":
+                    h[2][7] = h[-1][7]
+                else:
+                    h.append(["42", *h[-1][1:]])
+                with self.assertRaisesRegex(RuntimeError, "cohort_identity_mismatch"):
+                    handoff.verify_snapshot(a, h, evidence)
+
     def test_missing_or_changed_evidence_blocks(self):
         for change in ("history", "website", "status"):
             with self.subTest(change=change):

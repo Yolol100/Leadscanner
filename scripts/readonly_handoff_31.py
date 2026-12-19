@@ -49,7 +49,19 @@ def verify_snapshot(approved, history, evidence):
            for row in history[1:]):
         raise RuntimeError("history_shape_invalid")
     approved_keys = {tuple(row[:5]) for row in approved[1:]}
-    cohort = [row for row in history[1:] if row[0] == RUN]
+    # Approved is a rolling view of the final atomic append, not the whole run.
+    # The writer records one timestamp for every row in each append.
+    if len(history) <= 1 or history[-1][0] != RUN or not history[-1][7]:
+        raise RuntimeError("cohort_identity_mismatch")
+    timestamp = history[-1][7]
+    start = len(history) - 1
+    while start > 1 and history[start - 1][0] == RUN and history[start - 1][7] == timestamp:
+        start -= 1
+    cohort = history[start:]
+    # A reused timestamp or approved row elsewhere cannot stand in for this batch.
+    if any(row[0] == RUN and (row[7] == timestamp or tuple(row[:5]) in approved_keys)
+           for row in history[1:start]):
+        raise RuntimeError("cohort_identity_mismatch")
     if len(approved_keys) != COUNT or len(cohort) != COUNT or {
         tuple(row[:5]) for row in cohort
     } != approved_keys:
