@@ -323,4 +323,5 @@ jobs:
           PYTHONPATH: scripts
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
+          LEAD_HISTORICAL_HMAC_V1_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_HISTORICAL_HMAC_V1_SERVICE_ACCOUNT_JSON }}
         run: python3 scripts/anonymous_hmac_cohort_audit.py
