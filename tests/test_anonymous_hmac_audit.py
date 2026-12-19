@@ -78,3 +78,16 @@ class DualHmacAuditTests(unittest.TestCase):
                           {'emails': {'two@example.net'}, 'domains': {'example.net'}}]
             result = anonymous_legacy_hmac_audit(identities, session=object())
         self.assertEqual((result['register_records'], result['compared'], result['hits']), (1, 2, 1))
+
+
+class HistoricalV1KeySeparationTests(unittest.TestCase):
+    def test_no_fallback_to_current_service_account(self):
+        import os
+        from historical_suppression import hmac_key
+        with patch.dict(os.environ, {
+                'LEAD_HISTORICAL_HMAC_V1_SERVICE_ACCOUNT_JSON': '',
+                'LEAD_REGISTRY_SERVICE_ACCOUNT_JSON': 'synthetic-current-only',
+                'GOOGLE_SERVICE_ACCOUNT_JSON': 'synthetic-current-only'}):
+            with self.assertRaisesRegex(RuntimeError,
+                                        'historical_suppression_service_account_missing'):
+                hmac_key()
