@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import re
 from registry_readonly import (authorized_session, read_history_approved,
-                               anonymous_dual_hmac_audit)
+                               anonymous_hmac_audit)
 from dedupe_preflight import candidate_identity
 
 EXPECTED_RUN = '50084874460'
@@ -31,8 +31,8 @@ def execute(session=None):
         if not domain:
             raise RuntimeError('anonymous_hmac_identity_invalid')
         identities.append({'emails': {email}, 'domains': {domain}})
-    result = anonymous_dual_hmac_audit(identities, session=session)
-    if result['leads_checked'] != EXPECTED_COUNT:
+    result = anonymous_hmac_audit(identities, session=session)
+    if result['compared'] != EXPECTED_COUNT or result['register_records'] != 1128:
         raise RuntimeError('anonymous_hmac_count_mismatch')
     return result
 
