@@ -23,8 +23,9 @@ CHECK_LABEL = "Leadscanner-history-verification"
 
 
 def hmac_key() -> bytes:
-    raw = (os.getenv("LEAD_REGISTRY_SERVICE_ACCOUNT_JSON") or
-           os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON") or "").strip()
+    # Historical V1 tokens were keyed to the original service-account private key.
+    # Do not silently substitute the rotated current registry credentials.
+    raw = os.getenv("LEAD_HISTORICAL_HMAC_V1_SERVICE_ACCOUNT_JSON", "").strip()
     if not raw:
         raise RuntimeError("historical_suppression_service_account_missing")
     try:
