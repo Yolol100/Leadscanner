@@ -110,17 +110,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: ${{ github.head_ref == 'qa/lead-handoff-31-readonly' && 2 || 1 }}
+          fetch-depth: ${{ (github.head_ref == 'qa/lead-handoff-31-readonly' || github.head_ref == 'qa/lead-handoff-31-subbatch') && 2 || 1 }}
       - name: Validate the offline handoff diff
-        if: github.head_ref == 'qa/lead-handoff-31-readonly'
+        if: (github.head_ref == 'qa/lead-handoff-31-readonly' || github.head_ref == 'qa/lead-handoff-31-subbatch')
+        env:
+          HANDOFF_REF: ${{ github.head_ref }}
         run: |
           set -euo pipefail
           git rev-parse --verify HEAD^2 >/dev/null
-          diff -u <(printf '%s\n' \
-            .github/workflows/fresh-leads.yml \
-            .github/workflows/leads-chat-command.yml \
-            scripts/readonly_handoff_31.py \
-            tests/test_readonly_handoff_31.py) \
+          expected=(.github/workflows/fresh-leads.yml)
+          if [[ "$HANDOFF_REF" == qa/lead-handoff-31-readonly ]]; then
+            expected+=(.github/workflows/leads-chat-command.yml)
+          fi
+          expected+=(scripts/readonly_handoff_31.py tests/test_readonly_handoff_31.py)
+          diff -u <(printf '%s\n' "${expected[@]}") \
             <(git diff --no-renames --name-only HEAD^1 HEAD | LC_ALL=C sort)
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
@@ -132,12 +135,12 @@ jobs:
             requirements-evidence.txt
       - run: python3 -m pip install -r requirements.txt
       - name: Offline handoff regression without provider calls
-        if: github.head_ref == 'qa/lead-handoff-31-readonly'
+        if: (github.head_ref == 'qa/lead-handoff-31-readonly' || github.head_ref == 'qa/lead-handoff-31-subbatch')
         env:
           PYTHONPATH: scripts
         run: python3 -m unittest discover -s tests -p 'test_readonly_handoff_31.py' -v
       - name: Check PDOK and Overture Places without registry access
-        if: github.head_ref != 'qa/lead-handoff-31-readonly'
+        if: github.head_ref != 'qa/lead-handoff-31-readonly' && github.head_ref != 'qa/lead-handoff-31-subbatch'
         env:
           PYTHONPATH: scripts
         run: |
