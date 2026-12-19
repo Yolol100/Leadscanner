@@ -40,6 +40,11 @@ def execute(session=None):
 if __name__ == '__main__':
     try:
         print('ANONYMOUS_HMAC_AUDIT=' + json.dumps(execute(), sort_keys=True))
-    except Exception:
-        print('ANONYMOUS_HMAC_AUDIT=BLOCKED')
+    except Exception as exc:
+        reason = str(exc)
+        allowed = ('audit_stage_v2_blocked', 'audit_stage_v1_',
+                   'registry_credentials_missing', 'anonymous_hmac_cohort_mismatch',
+                   'anonymous_hmac_identity_invalid', 'anonymous_hmac_count_mismatch')
+        safe = reason if reason.startswith(allowed) and len(reason) < 110 else 'audit_stage_unclassified'
+        print('ANONYMOUS_HMAC_AUDIT=BLOCKED reason=' + safe)
         raise SystemExit(1)

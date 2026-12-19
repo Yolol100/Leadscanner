@@ -35,7 +35,7 @@ class DualHmacAuditTests(unittest.TestCase):
         from registry_readonly import anonymous_dual_hmac_audit
         with patch('registry_readonly.authorized_session',
                    side_effect=RuntimeError('registry_credentials_missing')):
-            with self.assertRaisesRegex(RuntimeError, 'registry_credentials_missing'):
+            with self.assertRaisesRegex(RuntimeError, 'audit_stage_v2_blocked'):
                 anonymous_dual_hmac_audit([])
 
     def test_synthetic_both_registers_hit_and_no_hit(self):

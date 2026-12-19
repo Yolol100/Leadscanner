@@ -278,8 +278,19 @@ def anonymous_dual_hmac_audit(identities, *, legacy_reader=None, session=None, c
         legacy_reader = lambda identities, session=None: anonymous_legacy_hmac_audit(
             identities, session=session)
     # Do not claim success for V2 alone: both readers must complete first.
-    v2 = anonymous_hmac_audit(identities, session=session, clock=clock)
-    legacy = legacy_reader(identities, session=session)
+    try:
+        v2 = anonymous_hmac_audit(identities, session=session, clock=clock)
+    except Exception:
+        raise RuntimeError('audit_stage_v2_blocked') from None
+    try:
+        legacy = legacy_reader(identities, session=session)
+    except Exception as exc:
+        safe = {'historical_suppression_hash_or_key_mismatch',
+                'historical_suppression_service_account_missing',
+                'historical_suppression_private_key_unavailable',
+                'historical_suppression_incomplete', 'registry_read_failed'}
+        reason = str(exc) if str(exc) in safe else 'legacy_unknown'
+        raise RuntimeError('audit_stage_v1_' + reason) from None
     if (not isinstance(legacy, dict) or legacy.get('register_records') != 1128
             or legacy.get('compared') != v2['compared']
             or type(legacy.get('hits')) is not int
