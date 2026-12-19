@@ -118,7 +118,7 @@ jobs:
           git rev-parse --verify HEAD^2 >/dev/null
           diff -u <(printf '%s\n' \
             .github/workflows/fresh-leads.yml \
-            .github/workflows/readonly-handoff-31.yml \
+            .github/workflows/leads-chat-command.yml \
             scripts/readonly_handoff_31.py \
             tests/test_readonly_handoff_31.py) \
             <(git diff --no-renames --name-only HEAD^1 HEAD | LC_ALL=C sort)
