@@ -110,7 +110,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: ${{ (github.head_ref == 'qa/lead-handoff-31-readonly' || github.head_ref == 'qa/lead-handoff-31-subbatch') && 2 || 1 }}
+          fetch-depth: ${{ (github.head_ref == 'qa/lead-handoff-31-readonly' || github.head_ref == 'qa/lead-handoff-31-subbatch' || github.head_ref == 'qa/lead-no-send-receipt') && 2 || 1 }}
       - name: Validate the offline handoff diff
         if: (github.head_ref == 'qa/lead-handoff-31-readonly' || github.head_ref == 'qa/lead-handoff-31-subbatch')
         env:
@@ -139,8 +139,24 @@ jobs:
         env:
           PYTHONPATH: scripts
         run: python3 -m unittest discover -s tests -p 'test_readonly_handoff_31.py' -v
+      - name: Validate the offline no-send receipt diff
+        if: github.head_ref == 'qa/lead-no-send-receipt'
+        run: |
+          set -euo pipefail
+          git rev-parse --verify HEAD^2 >/dev/null
+          diff -u <(printf '%s\n' \
+            .github/workflows/fresh-leads.yml \
+            docs/no-send-receipt.md \
+            scripts/no_send_receipt.py \
+            tests/test_no_send_receipt.py) \
+            <(git diff --no-renames --name-only HEAD^1 HEAD | LC_ALL=C sort)
+      - name: Offline no-send receipt regression
+        if: github.head_ref == 'qa/lead-no-send-receipt'
+        env:
+          PYTHONPATH: scripts
+        run: python3 -m unittest discover -s tests -p 'test_no_send_receipt.py' -v
       - name: Check PDOK and Overture Places without registry access
-        if: github.head_ref != 'qa/lead-handoff-31-readonly' && github.head_ref != 'qa/lead-handoff-31-subbatch'
+        if: github.head_ref != 'qa/lead-handoff-31-readonly' && github.head_ref != 'qa/lead-handoff-31-subbatch' && github.head_ref != 'qa/lead-no-send-receipt'
         env:
           PYTHONPATH: scripts
         run: |
