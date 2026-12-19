@@ -225,3 +225,69 @@ def load_discovery_snapshot(session=None, *, current_run=None):
 def load_discovery_suppressions(session=None):
     # Preserve the existing discovery/historical review interface.
     return load_discovery_snapshot(session=session)[0]
+
+
+def anonymous_hmac_audit(identities, session=None, *, clock=None):
+    """Read-only V2 comparison; aggregate counts only, never identities or keys.
+
+    Legacy HistoricalHmac uses a separate legacy key/reader and is deliberately
+    not counted as V2 proof. Fail closed without the authorized private vault.
+    """
+    from datetime import datetime, timezone
+    from historical_v2 import match, parse_rows, TAB_NAME
+    session = session if session is not None else authorized_session()
+    record = read_production_state(session, read_values, REGISTRY_ID)
+    public = read_values(session, REGISTRY_ID, TAB_NAME)
+    parsed = parse_rows(public, record['v2_key'], complete=True)
+    counts = {'compared': 0, 'hits': 0}
+    for identity in identities:
+        if not isinstance(identity, dict) or not all(
+                isinstance(identity.get(k), set) for k in ('emails', 'domains')):
+            raise RuntimeError('hmac_audit_identity_invalid')
+        counts['compared'] += 1
+        counts['hits'] += bool(match(identity, record))
+    now = clock() if clock is not None else datetime.now(timezone.utc)
+    return {'register': 'HistoricalHmacV2', 'register_records': parsed['count'],
+            **counts, 'checked_at': now.isoformat(), 'legacy_register': 'NOT_VERIFIED'}
+
+
+def anonymous_legacy_hmac_audit(identities, *, session=None):
+    """Use restored historical V1 key derivation; strict read-only verification."""
+    from historical_suppression import (TAB_NAME, hmac_key, validate_rows,
+                                        suppression_row, email_or_domain_is_suppressed)
+    session = session if session is not None else authorized_session()
+    key = hmac_key()
+    parsed = validate_rows(read_values(session, REGISTRY_ID, TAB_NAME), key, complete=True)
+    record = suppression_row(parsed, key)
+    hits = 0
+    for identity in identities:
+        if not isinstance(identity, dict) or not all(
+                isinstance(identity.get(k), set) for k in ('emails', 'domains')):
+            raise RuntimeError('hmac_audit_identity_invalid')
+        hits += bool(email_or_domain_is_suppressed(identity, record))
+    return {'register_records': parsed['count'], 'compared': len(identities), 'hits': hits}
+
+
+def anonymous_dual_hmac_audit(identities, *, legacy_reader=None, session=None, clock=None):
+    """Aggregate both HMAC registers, fail closed if legacy protected reader absent.
+
+    Legacy reader must independently validate its key, register completeness and
+    match logic. This adapter never prints or returns raw identities or tokens.
+    """
+    if legacy_reader is None:
+        legacy_reader = lambda identities, session=None: anonymous_legacy_hmac_audit(
+            identities, session=session)
+    # Do not claim success for V2 alone: both readers must complete first.
+    v2 = anonymous_hmac_audit(identities, session=session, clock=clock)
+    legacy = legacy_reader(identities, session=session)
+    if (not isinstance(legacy, dict) or legacy.get('register_records') != 1128
+            or legacy.get('compared') != v2['compared']
+            or type(legacy.get('hits')) is not int
+            or not 0 <= legacy['hits'] <= v2['compared']):
+        raise RuntimeError('historical_legacy_audit_incomplete')
+    return {'checked_at': v2['checked_at'], 'leads_checked': v2['compared'],
+            'HistoricalHmac': {'records': legacy['register_records'],
+                               'compared': legacy['compared'], 'hits': legacy['hits']},
+            'HistoricalHmacV2': {'records': v2['register_records'],
+                                 'compared': v2['compared'], 'hits': v2['hits']},
+            'total_hit_events': legacy['hits'] + v2['hits']}

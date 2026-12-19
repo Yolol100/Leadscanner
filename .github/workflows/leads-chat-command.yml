@@ -3,6 +3,9 @@ name: Leadscanner ChatGPT on-demand (private, no mail)
 on:
   issue_comment:
     types: [created]
+  workflow_dispatch:
+  push:
+    branches: [main]
 permissions:
   contents: read
   issues: read
@@ -296,3 +299,28 @@ jobs:
     secrets:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
+
+  # Explicit owner-triggered read-only audit. No discovery or register writes.
+  anonymous-hmac-audit:
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      contains(github.event.head_commit.message, '[leadscanner-hmac-readonly-audit-20261219]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install --disable-pip-version-check -r requirements-evidence.txt
+      - name: Read HMAC V1 and V2; anonymous counters only
+        env:
+          PYTHONPATH: scripts
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
+        run: python3 scripts/anonymous_hmac_cohort_audit.py
