@@ -121,27 +121,30 @@ def _observatie_fact(evidence):
 
 
 def _chatgpt_check_fact(rows, company, website):
-    """Return a dated fact only for three consistent, usable checks."""
+    """Return a dated fact only for three consistent checks with named businesses."""
+    website_key = website.strip().rstrip("/").casefold()
     matches = [row for row in rows
                if str(row.get("company") or "").strip() == company
-               and str(row.get("website") or "").strip().rstrip("/")
-               == website.rstrip("/")]
+               and str(row.get("website") or "").strip().rstrip("/").casefold()
+               == website_key]
     if len(matches) != 3:
         return None
     dates = {str(row.get("datum") or "").strip() for row in matches}
-    if len(dates) != 1 or not next(iter(dates), ""):
+    questions = {str(row.get("vraag") or "").strip() for row in matches}
+    if (len(dates) != 1 or not next(iter(dates), "")
+            or len(questions) != 1 or not next(iter(questions), "")):
         return None
+
+    mentioned = False
     for row in matches:
         answer = str(row.get("antwoord") or "").strip()
         named = str(row.get("genoemd") or "").strip().casefold()
-        # The register stores the literal named-company list when present.
-        # Empty/explicit no-company answers cannot support a negative claim.
-        if not answer or named not in ("ja", "nee"):
+        if not answer or named not in ("ja", "nee") or not _has_named_company(answer):
             return None
-        if named == "nee" and not _has_named_company(answer):
+        if named == "ja" and company.casefold() not in answer.casefold():
             return None
-    mentioned = any(str(row.get("genoemd") or "").strip().casefold() == "ja"
-                    for row in matches)
+        mentioned = mentioned or named == "ja"
+
     date = next(iter(dates))
     return {"kind": "chatgpt_check",
             "term": "wel genoemd" if mentioned else "niet genoemd",
@@ -150,17 +153,19 @@ def _chatgpt_check_fact(rows, company, website):
 
 
 def _has_named_company(answer):
-    """Conservative check: require a business-like named item in the stored list."""
-    text = str(answer).strip()
+    """Require an explicit business list or legal business suffix, not generic prose."""
+    text = str(answer or "").strip()
     if not text or text.casefold() in {
             "geen", "geen bedrijven genoemd", "geen bedrijven",
             "geen resultaten", "none", "no businesses"}:
         return False
-    # Accept a literal list (or a company legal suffix), not generic prose.
-    return bool(
-        re.search(r"(?:^|\\n)\\s*(?:[-*•]|[0-9]+[.)])\\s*\\S", text)
-        or re.search(r"\\b(?:B\\.?V\\.?|V\\.?O\\.?F\\.?|N\\.?V\\.?|B\\.?V\\.?B\\.?A\\.?)\\b",
-                     text, re.IGNORECASE))
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if any(re.match(r"(?:[-*•]|[0-9]+[.)])\\s+\\S", line)
+           for line in lines):
+        return True
+    return bool(re.search(
+        r"\\b(?:B\\.?V\\.?|V\\.?O\\.?F\\.?|N\\.?V\\.?|B\\.?V\\.?B\\.?A\\.?)\\b",
+        text, re.IGNORECASE))
 
 
 
