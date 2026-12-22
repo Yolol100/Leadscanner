@@ -160,11 +160,11 @@ def _has_named_company(answer):
             "geen resultaten", "none", "no businesses"}:
         return False
     lines = [line.strip() for line in text.splitlines() if line.strip()]
-    if any(re.match(r"(?:[-*•]|[0-9]+[.)])\\s+\\S", line)
+    if any(re.match(r"(?:[-*•]|[0-9]+[.)])\s+\S", line)
            for line in lines):
         return True
     return bool(re.search(
-        r"\\b(?:B\\.?V\\.?|V\\.?O\\.?F\\.?|N\\.?V\\.?|B\\.?V\\.?B\\.?A\\.?)\\b",
+        r"\b(?:B\\.?V\\.?|V\\.?O\\.?F\\.?|N\\.?V\\.?|B\\.?V\\.?B\\.?A\\.?)\b",
         text, re.IGNORECASE))
 
 
