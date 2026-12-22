@@ -47,13 +47,11 @@ class BuildRecordsTests(unittest.TestCase):
         self.assertIn("dienst_enkelvoud_niet_eenduidig_bewezen",
                       manual[0]["redenen"])
 
-    def test_observation_is_first_fact_term_with_its_source(self):
+    def test_term_only_fact_is_not_an_observation(self):
         _, manual = draft_preview.build_records(
             [APPROVED], [EVIDENCE], singular_map=SINGULAR)
-        self.assertEqual(manual[0]["record"]["observatie"],
-                         "uw website noemt loodgieterwerk")
-        self.assertEqual(manual[0]["record"]["observatie_bron"],
-                         "https://voorbeeld.nl")
+        self.assertIn("geen_feit_in_facts_json", manual[0]["redenen"])
+        self.assertNotIn("observatie", manual[0]["record"])
 
     def test_no_fact_is_manual_reason(self):
         evidence = dict(EVIDENCE, facts_json="[]")
@@ -85,7 +83,10 @@ class BuildRecordsTests(unittest.TestCase):
 class PlaatsFromEvidenceTests(unittest.TestCase):
     def test_proven_plaats_completes_the_record(self):
         evidence = dict(EVIDENCE, plaats="Rotterdam",
-                        plaats_bron="1234 AB Rotterdam | https://voorbeeld.nl")
+                        plaats_bron="1234 AB Rotterdam | https://voorbeeld.nl",
+                        facts_json=(
+                            '[{"kind":"observatie","term":"Wij zijn uw loodgieter in Rotterdam.",'
+                            '"source_url":"https://voorbeeld.nl/over-ons"}]'))
         records, manual = draft_preview.build_records(
             [APPROVED], [evidence], singular_map=SINGULAR)
         self.assertEqual(manual, [])
@@ -190,7 +191,9 @@ class ChatGPTCheckTests(unittest.TestCase):
             rows, "Voorbeeld BV", "https://voorbeeld.nl"))
 
     def test_website_observatie_has_precedence_over_chatgpt_check(self):
-        evidence = dict(EVIDENCE, facts_json=(
+        evidence = dict(EVIDENCE, plaats="Rotterdam",
+                        plaats_bron="1234 AB Rotterdam | https://voorbeeld.nl",
+                        facts_json=(
             '[{"kind":"observatie","term":"Wij zijn uw loodgieter in Rotterdam.",'
             '"source_url":"https://voorbeeld.nl/over-ons"}]'))
         records, manual = draft_preview.build_records(
