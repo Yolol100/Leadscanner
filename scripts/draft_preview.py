@@ -119,7 +119,52 @@ def _observatie_fact(evidence):
     return None, None
 
 
-def build_records(approved_rows, evidence_rows, singular_map=None):
+
+def _chatgpt_check_fact(rows, company, website):
+    """Return a dated fact only for three consistent, usable checks."""
+    matches = [row for row in rows
+               if str(row.get("company") or "").strip() == company
+               and str(row.get("website") or "").strip().rstrip("/")
+               == website.rstrip("/")]
+    if len(matches) != 3:
+        return None
+    dates = {str(row.get("datum") or "").strip() for row in matches}
+    if len(dates) != 1 or not next(iter(dates), ""):
+        return None
+    for row in matches:
+        answer = str(row.get("antwoord") or "").strip()
+        named = str(row.get("genoemd") or "").strip().casefold()
+        # The register stores the literal named-company list when present.
+        # Empty/explicit no-company answers cannot support a negative claim.
+        if not answer or named not in ("ja", "nee"):
+            return None
+        if named == "nee" and not _has_named_company(answer):
+            return None
+    mentioned = any(str(row.get("genoemd") or "").strip().casefold() == "ja"
+                    for row in matches)
+    date = next(iter(dates))
+    return {"kind": "chatgpt_check",
+            "term": "wel genoemd" if mentioned else "niet genoemd",
+            "source_url": "chatgpt-check " + date,
+            "datum": date}
+
+
+def _has_named_company(answer):
+    """Conservative check: require a business-like named item in the stored list."""
+    text = str(answer).strip()
+    if not text or text.casefold() in {
+            "geen", "geen bedrijven genoemd", "geen bedrijven",
+            "geen resultaten", "none", "no businesses"}:
+        return False
+    # Muse records the literal list of company names for answers that named
+    # businesses; ordinary explanatory prose is not accepted as a list.
+    return bool(re.search(
+        r"(?:^|\\n|[,;•])\\s*(?:[-*]\\s*)?(?:[A-ZÀ-Ý][^\\n,;•]{1,80})",
+        text))
+
+
+
+def build_records(approved_rows, evidence_rows, singular_map=None,\n                 chatgpt_rows=()):
     """Join register rows into generator records + manual-check reasons.
 
     Pure function: rows are dicts keyed by the register column names.
@@ -161,6 +206,8 @@ def build_records(approved_rows, evidence_rows, singular_map=None):
             plaats = ""
             redenen.append("plaats_niet_bewezen_in_registers")
         obs_term, obs_bron = _observatie_fact(match)
+        chat_fact = _chatgpt_check_fact(chatgpt_rows, company,
+                                        str(row.get("website") or "").strip())
         term, bron = _first_fact(match)
         record = {
             "company": company,
@@ -178,6 +225,10 @@ def build_records(approved_rows, evidence_rows, singular_map=None):
         if obs_term:
             record["observatie"] = "uw website zegt: '" + obs_term + "'"
             record["observatie_bron"] = obs_bron
+        elif chat_fact:
+            record["chatgpt_check_outcome"] = chat_fact["term"]
+            record["chatgpt_check_date"] = chat_fact["datum"]
+            record["observatie_bron"] = chat_fact["source_url"]
         elif term:
             record["observatie"] = "uw website noemt " + term
             record["observatie_bron"] = bron
@@ -271,6 +322,30 @@ def store_drafts(rows, *, session=None):
         raise RuntimeError("draft_queue_unverified") from None
 
 
+
+def _read_chatgpt_checks(reader):
+    """Read optional ChatGPTChecks tab; confirmed absence means no facts."""
+    from private_candidate_handoff import SHEET_ID
+    base = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID
+    response = reader.get(base + "?fields=sheets(properties(title))", timeout=30)
+    if response.status_code != 200:
+        raise RuntimeError("chatgpt_checks_metadata_unavailable")
+    sheets = response.json().get("sheets", [])
+    if not any(item.get("properties", {}).get("title") == "ChatGPTChecks"
+               for item in sheets):
+        return []
+    from fast_website_evidence import _read
+    values = _read(reader, "ChatGPTChecks!A1:H2201")
+    headers = ["company", "website", "datum", "vraag", "antwoord",
+               "genoemd", "model", "zoekmodus"]
+    if not values:
+        return []
+    if values[0] != headers:
+        raise RuntimeError("chatgpt_checks_headers_invalid")
+    return [dict(zip(headers, row)) for row in values[1:]
+            if len(row) == len(headers)]
+
+
 def run(*, session=None, writer_session=None):
     """Read registers, build + render, append concepts. Counts only."""
     from registry_readonly import authorized_session, read_history_approved
@@ -285,6 +360,7 @@ def run(*, session=None, writer_session=None):
                      for row in approved_values[1:]
                      if len(row) == len(APPROVED_COLS)]
     evidence_values = _read(reader, "WebsiteEvidence!A1:P2200")
+    chatgpt_rows = _read_chatgpt_checks(reader)
     if evidence_values and evidence_values[0] not in (
             list(EVIDENCE_COLS), list(EVIDENCE_COLS[:14])):
         raise RuntimeError("evidence_cache_header_invalid")
@@ -294,7 +370,7 @@ def run(*, session=None, writer_session=None):
                               list(row) + [""] * (len(EVIDENCE_COLS) - len(row))))
                      for row in evidence_values[1:]
                      if len(row) <= len(EVIDENCE_COLS)]
-    records, manual = build_records(approved_rows, evidence_rows)
+    records, manual = build_records(approved_rows, evidence_rows,\n                                      chatgpt_rows=chatgpt_rows)
     drafts, render_manual = render_all(records)
     manual.extend(render_manual)
     stored = store_drafts(drafts, session=writer_session) if drafts else 0
