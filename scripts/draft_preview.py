@@ -378,7 +378,8 @@ def run(*, session=None, writer_session=None):
                               list(row) + [""] * (len(EVIDENCE_COLS) - len(row))))
                      for row in evidence_values[1:]
                      if len(row) <= len(EVIDENCE_COLS)]
-    records, manual = build_records(approved_rows, evidence_rows,\n                                      chatgpt_rows=chatgpt_rows)
+    records, manual = build_records(approved_rows, evidence_rows,
+                                      chatgpt_rows=chatgpt_rows)
     drafts, render_manual = render_all(records)
     manual.extend(render_manual)
     stored = store_drafts(drafts, session=writer_session) if drafts else 0
