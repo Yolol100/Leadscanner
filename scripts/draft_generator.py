@@ -51,7 +51,12 @@ Antwoord 'ja' en ik stuur het. Antwoord 'nee' en u hoort nooit meer iets.
 Andrew Baeten
 Webactueel"""
 
-CHATGPT_OBSERVATIE = "andere bedrijven werden wel genoemd, maar {bedrijfsnaam} niet."
+CHATGPT_OBSERVATIE_NEE = (
+    "Ik vroeg ChatGPT op {datum} om een goede {dienst} in {plaats}. "
+    "In dat antwoord werden andere bedrijven genoemd, maar {bedrijfsnaam} niet.")
+CHATGPT_OBSERVATIE_JA = (
+    "Ik vroeg ChatGPT op {datum} om een goede {dienst} in {plaats}. "
+    "{bedrijfsnaam} werd in dat antwoord genoemd.")
 
 REQUIRED = ("company", "email", "source_url", "plaats", "dienst")
 
@@ -63,10 +68,16 @@ def render_record(record):
             return None, f"verplicht veld ontbreekt: {field}"
 
     observatie = None
-    if record.get("chatgpt_niet_genoemd"):
-        if not str(record.get("chatgpt_controle_datum", "")).strip():
+    outcome = str(record.get("chatgpt_check_outcome") or "").strip()
+    if outcome in ("wel genoemd", "niet genoemd"):
+        date = str(record.get("chatgpt_check_date") or "").strip()
+        if not date:
             return None, "ChatGPT-controle zonder datum genoteerd"
-        observatie = CHATGPT_OBSERVATIE.format(bedrijfsnaam=record["company"])
+        template = (CHATGPT_OBSERVATIE_JA if outcome == "wel genoemd"
+                    else CHATGPT_OBSERVATIE_NEE)
+        observatie = template.format(
+            datum=date, dienst=record["dienst"], plaats=record["plaats"],
+            bedrijfsnaam=record["company"])
     elif str(record.get("observatie", "")).strip():
         if not str(record.get("observatie_bron", "")).strip():
             return None, "observatie zonder bron (citaat/URL ontbreekt)"
