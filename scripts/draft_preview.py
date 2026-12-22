@@ -156,11 +156,11 @@ def _has_named_company(answer):
             "geen", "geen bedrijven genoemd", "geen bedrijven",
             "geen resultaten", "none", "no businesses"}:
         return False
-    # Muse records the literal list of company names for answers that named
-    # businesses; ordinary explanatory prose is not accepted as a list.
-    return bool(re.search(
-        r"(?:^|\\n|[,;•])\\s*(?:[-*]\\s*)?(?:[A-ZÀ-Ý][^\\n,;•]{1,80})",
-        text))
+    # Accept a literal list (or a company legal suffix), not generic prose.
+    return bool(
+        re.search(r"(?:^|\\n)\\s*(?:[-*•]|[0-9]+[.)])\\s*\\S", text)
+        or re.search(r"\\b(?:B\\.?V\\.?|V\\.?O\\.?F\\.?|N\\.?V\\.?|B\\.?V\\.?B\\.?A\\.?)\\b",
+                     text, re.IGNORECASE))
 
 
 
@@ -208,7 +208,6 @@ def build_records(approved_rows, evidence_rows, singular_map=None,\n            
         obs_term, obs_bron = _observatie_fact(match)
         chat_fact = _chatgpt_check_fact(chatgpt_rows, company,
                                         str(row.get("website") or "").strip())
-        term, bron = _first_fact(match)
         record = {
             "company": company,
             "email": email,
@@ -229,9 +228,6 @@ def build_records(approved_rows, evidence_rows, singular_map=None,\n            
             record["chatgpt_check_outcome"] = chat_fact["term"]
             record["chatgpt_check_date"] = chat_fact["datum"]
             record["observatie_bron"] = chat_fact["source_url"]
-        elif term:
-            record["observatie"] = "uw website noemt " + term
-            record["observatie_bron"] = bron
         else:
             redenen.append("geen_feit_in_facts_json")
         if redenen:
