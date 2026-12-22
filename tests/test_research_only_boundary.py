@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class ResearchOnlyBoundary(unittest.TestCase):
     def test_only_research_workflows_enabled(self):
         paths = {p.name for p in (ROOT / ".github/workflows").glob("*.yml")}
-        self.assertEqual(paths, {"fresh-leads.yml", "leads-chat-command.yml", "commercial-review-staging.yml", "webactueel-master-release.yml"})
+        self.assertEqual(paths, {"fresh-leads.yml", "leads-chat-command.yml"})
         for path in (ROOT / ".github/workflows").glob("*.yml"):
             body = path.read_text(encoding="utf-8")
             for needle in ("OUTREACH_MAIL_PASSWORD", "OUTREACH_IMAP_HOST", "OUTREACH_SMTP", "DRAFTS_AUDIT", "myhost_draft.py", "draft_trigger.py"):
@@ -19,21 +19,6 @@ class ResearchOnlyBoundary(unittest.TestCase):
                 self.assertNotIn("python3 scripts/verified_fill.py", body)
                 self.assertNotIn("python3 scripts/trigger_request.py", body)
                 self.assertNotIn("secrets.", body)
-            elif path.name == "commercial-review-staging.yml":
-                self.assertIn("  workflow_dispatch:", body)
-                self.assertIn("  id-token: write", body)
-                self.assertIn("github.ref == 'refs/heads/feature/commercial-fit-evidence-offline'", body)
-                self.assertIn("--confirm-staging", body)
-                self.assertNotIn("  schedule:", body)
-                self.assertNotIn("secrets.", body)
-            elif path.name == "webactueel-master-release.yml":
-                self.assertIn("  workflow_dispatch:", body)
-                self.assertIn("  contents: read", body)
-                self.assertNotIn("  id-token: write", body)
-                self.assertNotIn("secrets.", body)
-                self.assertNotIn("wrangler deploy", body)
-                self.assertNotIn("  schedule:", body)
-                self.assertIn("scripts/master_release_batch.py", body)
             else:
                 self.assertNotIn("  schedule:", body)
     def test_all_external_actions_are_immutable_and_permissions_are_explicit(self):
