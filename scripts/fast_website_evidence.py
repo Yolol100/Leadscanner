@@ -287,73 +287,83 @@ _DIGIT_RUN = re.compile(r"\d{8,}")
 
 
 def _observatie_sentences(text):
-    """Split captured page text into sentences on (. ! ?) boundaries.
-
-    A terminator only counts as a boundary when followed by whitespace
-    or the end of the text, so a dot inside an email address, a URL or
-    a decimal never splits a sentence into fragments that would evade
-    the contact-data rejection in _observatie_rejected. The plain-text
-    normalization is exactly the one _extract_plaats uses: HTML tags
-    are replaced by a space and every whitespace run collapses to a
-    single space. A returned sentence is a literal substring of that
-    normalized text — only its edge spaces are stripped, and those are
-    single spaces after normalization — so the excerpt is exactly
-    reproducible from the captured page text.
-    """
+    """Normalize captured text and split it into literal sentences."""
     plain = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", str(text)))
     return [match.group(0).strip() for match in _SENTENCE.finditer(plain)]
 
 
-def _observatie_rejected(sentence):
-    """True when a sentence can never serve as an observation excerpt.
+def _observatie_fragments(text):
+    """Split captured page text on line breaks, |, and bullet separators."""
+    plain = re.sub(r"<[^>]+>", " ", str(text))
+    if not re.search(r"[\r\n|•]", plain):
+        return []
+    return [re.sub(r"\s+", " ", part).strip()
+            for part in re.split(r"[\r\n|•]+", plain)
+            if re.sub(r"\s+", " ", part).strip()]
 
-    Contact data disqualifies a sentence: an address or contact line is
-    not an observation in the company's own words.
-    """
-    if not 30 <= len(sentence) <= 160:
-        return True
+
+def _observatie_contactgegeven(text):
     return bool(
-        _EMAIL_LIKE.search(sentence) or "://" in sentence
-        or "www." in sentence.casefold()
-        or _DIGIT_RUN.search(sentence)
-        or _PHONE_NL.search(sentence)
-        or ZIP_NL.search(sentence))
+        _EMAIL_LIKE.search(text) or "://" in text
+        or "www." in text.casefold()
+        or _DIGIT_RUN.search(text)
+        or _PHONE_NL.search(text)
+        or ZIP_NL.search(text))
 
 
-def _extract_observatie(pages, plaats, branch):
-    """One literal self-describing sentence from the company's own pages.
-
-    Candidate classes, in order: (a) a sentence that names the proven
-    place AND at least one branch term (BRANCH_PROOF or DETAILS);
-    (b) a sentence with at least one branch term AND one work-area word
-    from OBSERVATIE_WERKWOORDEN. Within a class, the first sentence in
-    page order wins; at most one excerpt is returned. Term matching
-    reuses _has, so explicitly denied services never qualify. Only the
-    already-captured pages are read — nothing is fetched. Fail-closed:
-    ("", "") when no sentence qualifies.
-    """
+def _extract_observatie(pages, plaats, branch, diagnostics=None):
+    """Pick one literal observation; sentence classes precede fragments."""
+    diag = diagnostics if diagnostics is not None else {}
+    diag.update({key: 0 for key in (
+        "kandidaten_gezien", "te_kort", "te_lang", "contactgegeven",
+        "geen_term")})
     terms = tuple(BRANCH_PROOF.get(branch, ())) + tuple(
         DETAILS.get(branch, ()))
     if not terms:
         return "", ""
-    usable = [(url, sentence) for url, text in pages
-              for sentence in _observatie_sentences(text)
-              if not _observatie_rejected(sentence)]
-    if plaats:
-        for url, sentence in usable:
-            if (_has(sentence, plaats)
-                    and any(_has(sentence, term) for term in terms)):
-                return sentence, url
-    for url, sentence in usable:
-        if (any(_has(sentence, term) for term in terms)
-                and any(_has(sentence, word)
-                        for word in OBSERVATIE_WERKWOORDEN)):
-            return sentence, url
+
+    sentence_a, sentence_b, fragment_a, fragment_b = [], [], [], []
+    for url, text in pages:
+        candidates = ([("sentence", item) for item in _observatie_sentences(text)] +
+                      [("fragment", item) for item in _observatie_fragments(text)])
+        for kind, candidate in candidates:
+            if not candidate:
+                continue
+            diag["kandidaten_gezien"] += 1
+            minimum, maximum = ((30, 160) if kind == "sentence" else (15, 120))
+            if len(candidate) < minimum or (
+                    kind == "fragment" and len(candidate.split()) < 3):
+                diag["te_kort"] += 1
+                continue
+            if len(candidate) > maximum:
+                diag["te_lang"] += 1
+                continue
+            if _observatie_contactgegeven(candidate):
+                diag["contactgegeven"] += 1
+                continue
+            has_term = any(_has(candidate, term) for term in terms)
+            is_a = bool(plaats and _has(candidate, plaats) and has_term)
+            is_b = has_term and any(
+                _has(candidate, word) for word in OBSERVATIE_WERKWOORDEN)
+            if is_a:
+                (sentence_a if kind == "sentence" else fragment_a).append(
+                    (url, candidate))
+            elif is_b:
+                (sentence_b if kind == "sentence" else fragment_b).append(
+                    (url, candidate))
+            else:
+                diag["geen_term"] += 1
+    for candidates in (sentence_a, sentence_b, fragment_a, fragment_b):
+        if candidates:
+            url, candidate = candidates[0]
+            return candidate, url
     return "", ""
+
 
 
 def _initial_result(record):
     return dict(record, checked_at=_utc_now(), email_source_url="",
+                _observatie_diag={},
                 facts_json="[]", feature_mentions_json="[]",
                 status="needs_manual_check", reason="official_source_unconfirmed",
                 plaats="", plaats_bron="")
@@ -414,7 +424,7 @@ def inspect_verified(record, official, pages):
         # so a proven excerpt alone already yields verified_with_detail.
         # The facts list keeps its existing cap of two items.
         observatie, observatie_url = _extract_observatie(
-            safe_pages, plaats, record["branch"])
+            safe_pages, plaats, record["branch"], result["_observatie_diag"])
         if observatie:
             facts = ([{"term": observatie, "source_url": observatie_url,
                        "kind": "observatie"}] + facts)[:2]
@@ -702,12 +712,18 @@ def run(source, batch=1, *, conn=None, worker=inspect, force=False):
         if isinstance(x.get("_check_duration_ms"), int)
         and 0 <= x["_check_duration_ms"] <= 3600000)
     n = len(durations)
+    diag_keys = ("kandidaten_gezien", "te_kort", "te_lang",
+                 "contactgegeven", "geen_term")
+    observatie_diag = {key: sum(
+        row.get("_observatie_diag", {}).get(key, 0) for row in checked)
+        for key in diag_keys}
     return {
         "requested": len(candidates), "website_checks": len(checked),
         "reused_recent": len(reused),
         "plaats_found": sum(
             1 for row in list(checked) + list(reused)
             if isinstance(row.get("plaats"), str) and row["plaats"]),
+        "observatie_diag": observatie_diag,
         "observatie_found": sum(
             1 for row in list(checked) + list(reused)
             if _has_observatie(row)),

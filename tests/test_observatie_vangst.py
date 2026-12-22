@@ -170,6 +170,30 @@ class ExtractObservatieTests(unittest.TestCase):
         self.assertTrue(excerpt.startswith("Wij verzorgen"))
 
 
+    def test_fragment_heading_with_place_and_term_is_captured(self):
+        pages = [(HOME, "Over ons.\nHovenier in Rotterdam")]
+        self.assertEqual(
+            q._extract_observatie(pages, "Rotterdam", "hoveniers"),
+            ("Hovenier in Rotterdam", HOME))
+
+    def test_menu_fragments_are_rejected(self):
+        diag = {}
+        self.assertEqual(
+            q._extract_observatie([(HOME, "Home | Contact | Menu")],
+                                  "Rotterdam", "hoveniers", diag),
+            ("", ""))
+        self.assertEqual(diag["te_kort"], 4)
+
+    def test_fragment_with_phone_is_rejected(self):
+        diag = {}
+        self.assertEqual(
+            q._extract_observatie(
+                [(HOME, "Als hovenier bel 010 123 4567 voor tuinonderhoud")],
+                "Rotterdam", "hoveniers", diag),
+            ("", ""))
+        self.assertGreaterEqual(diag["contactgegeven"], 1)
+
+
 class InspectVerifiedObservatieTests(unittest.TestCase):
     def test_observatie_becomes_lead_fact_and_detail_status(self):
         row = record()
