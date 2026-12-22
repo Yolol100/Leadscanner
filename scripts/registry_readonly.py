@@ -197,8 +197,10 @@ def load_discovery_snapshot(session=None, *, current_run=None):
     queue = read_values(session, DRAFT_QUEUE_ID, "DraftQueue")
     if not queue or queue[0] != DRAFT_QUEUE_HEADERS:
         raise RuntimeError("draft_queue_registry_headers_invalid")
-    if len(queue) <= 1:
-        raise RuntimeError("draft_queue_empty_suppression")
+    # A header-only DraftQueue is a legitimate state, not a read failure:
+    # the owner emptied the queue on 2026-12-22 (all concept drafts removed).
+    # It simply contributes zero suppressions. A missing or mis-headed
+    # queue above still fails closed.
     seen_ids = set()
     for number, raw in enumerate(queue[1:], start=2):
         if not isinstance(raw, list) or len(raw) > len(DRAFT_QUEUE_HEADERS):
@@ -217,8 +219,6 @@ def load_discovery_snapshot(session=None, *, current_run=None):
         if not identity["company"] or not identity["domains"] or not identity["emails"]:
             raise RuntimeError("draft_queue_registry_identity_missing")
         history.append({"identity": identity, "status": "draft_queued", "row_number": number})
-    if not seen_ids:
-        raise RuntimeError("draft_queue_empty_suppression")
     return baseline + history, values
 
 
