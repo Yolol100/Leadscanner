@@ -21,9 +21,13 @@ registers themselves:
   producer (verify_official_lead) never writes that form, so naam is
   normally absent and the salutation stays "Goedendag,".
 
-The observation is deterministic and excerpt-bound: it uses only the first
-facts_json term of the verified evidence row, with that fact's own source
-URL as observatie_bron. No free text is generated.
+The observation is deterministic and excerpt-bound. When the evidence row
+carries a literal-sentence fact (kind == "observatie", captured by
+fast_website_evidence from the company's own pages), that sentence is
+quoted verbatim as "uw website zegt: '<zin>'" with the fact's own source
+URL as observatie_bron. Otherwise the first facts_json term of the
+verified evidence row is used as "uw website noemt <term>", again with
+its own source URL. No free text is generated.
 
 Concepts are appended to the private DraftQueue sheet through the same
 authorized_writer + readback pattern as approved_handoff, with draft_id
@@ -93,6 +97,28 @@ def _first_fact(evidence):
     return None, None
 
 
+def _observatie_fact(evidence):
+    """The literal-sentence fact (kind == "observatie") from facts_json.
+
+    fast_website_evidence prepends it when the scan captured one
+    self-describing sentence from the company's own pages. Returns
+    (term, source_url) with both non-empty, or (None, None).
+    """
+    try:
+        items = json.loads(evidence.get("facts_json") or "[]")
+    except (TypeError, ValueError):
+        return None, None
+    if isinstance(items, list):
+        for item in items:
+            if (isinstance(item, dict)
+                    and item.get("kind") == "observatie"
+                    and str(item.get("term") or "").strip()
+                    and str(item.get("source_url") or "").strip()):
+                return (str(item["term"]).strip(),
+                        str(item["source_url"]).strip())
+    return None, None
+
+
 def build_records(approved_rows, evidence_rows, singular_map=None):
     """Join register rows into generator records + manual-check reasons.
 
@@ -134,6 +160,7 @@ def build_records(approved_rows, evidence_rows, singular_map=None):
         if not plaats or not plaats_bron:
             plaats = ""
             redenen.append("plaats_niet_bewezen_in_registers")
+        obs_term, obs_bron = _observatie_fact(match)
         term, bron = _first_fact(match)
         record = {
             "company": company,
@@ -148,7 +175,10 @@ def build_records(approved_rows, evidence_rows, singular_map=None):
         naam = _greeting_name(row.get("greeting"))
         if naam:
             record["naam"] = naam
-        if term:
+        if obs_term:
+            record["observatie"] = "uw website zegt: '" + obs_term + "'"
+            record["observatie_bron"] = obs_bron
+        elif term:
             record["observatie"] = "uw website noemt " + term
             record["observatie_bron"] = bron
         else:
