@@ -90,7 +90,11 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                   discoverer=discover, verifier=None, collect_evidence=False,
                   load_registry=load_discovery_suppressions,
                   max_site_checks=MAX_SITE_CHECKS, mail_domain_check=None,
-                  hint_pool=None, scan_memo=None):
+                  hint_pool=None, scan_memo=None, workers=None,
+                  accept_candidate=None):
+    workers = MAX_WORKERS if workers is None else workers
+    if type(workers) is not int or not 1 <= workers <= MAX_WORKERS:
+        raise ValueError("verified_fill_invalid_workers")
     if (not isinstance(region, str) or not 2 <= len(region.strip()) <= 100
             or not isinstance(keywords, list) or not 1 <= len(keywords) <= 8
             or not 0.5 <= radius_km <= 30 or not isinstance(target, int)
@@ -275,7 +279,7 @@ def fill_verified(region, keywords, radius_km, *, target=100,
         # Reuse bounded responses; no second download or website pass.
         yield from deferred
 
-    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
+    with ThreadPoolExecutor(max_workers=workers) as executor:
         for hints in prioritized_source_batches():
             if len(approved) == target or counts["sites_checked"] >= max_site_checks:
                 break
@@ -362,7 +366,7 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                 # Near the goal, let one existing worker wave finish before
                 # queuing a second. Otherwise a completed goal can still wait
                 # for a second wave of websites whose answers cannot be used.
-                batch_cap = MAX_WORKERS if remaining_target <= MAX_WORKERS else CHUNK
+                batch_cap = workers if remaining_target <= workers else CHUNK
                 batch_size = min(CHUNK, batch_cap, remaining_budget, remaining_target * 2)
                 block = possible[index:index + batch_size]
                 index += len(block)
@@ -406,6 +410,11 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                     if (name in seen_names or email in seen_emails or
                             seen_domains.matches(domain)):
                         counts["duplicates"] += 1
+                        continue
+                    # Optional extra proof is consulted only after both historical
+                    # and current-run dedupe. It cannot promote a rejected lead.
+                    if accept_candidate is not None and not accept_candidate(candidate):
+                        counts["unverified"] += 1
                         continue
                     seen_names.add(name)
                     seen_domains.add(domain)
