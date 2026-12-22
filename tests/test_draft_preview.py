@@ -81,6 +81,37 @@ class BuildRecordsTests(unittest.TestCase):
         self.assertNotIn("naam", manual[0]["record"])
 
 
+class PlaatsFromEvidenceTests(unittest.TestCase):
+    def test_proven_plaats_completes_the_record(self):
+        evidence = dict(EVIDENCE, plaats="Rotterdam",
+                        plaats_bron="1234 AB Rotterdam | https://voorbeeld.nl")
+        records, manual = draft_preview.build_records(
+            [APPROVED], [evidence], singular_map=SINGULAR)
+        self.assertEqual(manual, [])
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["plaats"], "Rotterdam")
+        self.assertEqual(records[0]["plaats_bron"],
+                         "1234 AB Rotterdam | https://voorbeeld.nl")
+
+    def test_plaats_without_bron_is_not_proven(self):
+        evidence = dict(EVIDENCE, plaats="Rotterdam", plaats_bron="")
+        records, manual = draft_preview.build_records(
+            [APPROVED], [evidence], singular_map=SINGULAR)
+        self.assertEqual(records, [])
+        self.assertIn("plaats_niet_bewezen_in_registers",
+                      manual[0]["redenen"])
+        self.assertEqual(manual[0]["record"]["plaats"], "")
+
+    def test_bron_without_plaats_is_not_proven(self):
+        evidence = dict(EVIDENCE, plaats="",
+                        plaats_bron="1234 AB Rotterdam | https://voorbeeld.nl")
+        records, manual = draft_preview.build_records(
+            [APPROVED], [evidence], singular_map=SINGULAR)
+        self.assertEqual(records, [])
+        self.assertIn("plaats_niet_bewezen_in_registers",
+                      manual[0]["redenen"])
+
+
 class RenderTests(unittest.TestCase):
     def test_render_normalizes_draft_id_to_register_format(self):
         record = {"company": "Voorbeeld BV", "email": "info@voorbeeld.nl",

@@ -179,8 +179,15 @@ def store_approved(approved, *, run_id=None, session=None, evidence_rows=None):
         if actual != history + additions:
             raise RuntimeError("lead_history_readback_failed")
         if evidence_rows is not None:
-            if read_evidence_values(conn, "WebsiteEvidence!A1:N" +
-                                    str(len(evidence_expected))) != evidence_expected:
+            actual_evidence = read_evidence_values(
+                conn, "WebsiteEvidence!A1:P" + str(len(evidence_expected)))
+            # The values API trims trailing empty cells (plaats/plaats_bron
+            # are often empty); pad before the exact comparison.
+            width = len(evidence_expected[0])
+            normalized = [list(row) + [""] * (width - len(row))
+                          if len(row) <= width else row
+                          for row in actual_evidence]
+            if normalized != evidence_expected:
                 raise RuntimeError("evidence_atomic_readback_failed")
         return len(approved)
     except Exception:

@@ -36,12 +36,70 @@ TAB = "WebsiteEvidence"
 COLUMNS = (
     "record_key", "source_tab", "source_row", "source_sha256", "company",
     "website", "email", "branch", "email_source_url", "facts_json",
-    "feature_mentions_json", "checked_at", "status", "reason")
+    "feature_mentions_json", "checked_at", "status", "reason",
+    "plaats", "plaats_bron")
+# Rows written before plaats existed carry only these leading columns.
+# The new fields are appended at the end so every existing reader of the
+# first fourteen columns keeps working unchanged.
+LEGACY_COLUMNS = COLUMNS[:14]
 BATCH_SIZE = 100
 MAX_WORKERS = 8
 MAX_RECORDS = 2000
 TTL_SECONDS = 24 * 3600
 ZIP_NL = re.compile(r"\b[1-9]\d{3}\s?[A-Z]{2}\b")
+_PLACE_WORD = r"(?:'s-)?[A-ZÀ-Þ][\w'’-]*"
+_PLACE_PARTICLE = r"(?:aan|bij|den|der|het|in|op|ten|ter|'t)"
+ZIP_PLACE = re.compile(
+    _PLACE_WORD + r"(?:\s+(?:" + _PLACE_PARTICLE + r"\s+)*" + _PLACE_WORD + r")*")
+_PLACE_BLOCKLIST = frozenset({"nederland"})
+
+
+def _place_after_postcode(text, end):
+    """Place name directly after a postcode match, or "" when not proven.
+
+    Dutch addresses write the place directly after the postcode
+    ("1234 AB Rotterdam"). Only capitalised words count, with lowercase
+    particles ("aan den", "op", "ter") allowed between them. Anything
+    else ends the candidate; nothing is looked up or guessed.
+    """
+    pos = end
+    while pos < len(text) and text[pos] in " ,":
+        pos += 1
+    match = ZIP_PLACE.match(text, pos)
+    if not match:
+        return "", end
+    name = match.group(0).strip()
+    if not name or norm(name) in _PLACE_BLOCKLIST:
+        return "", end
+    return name, match.end()
+
+
+def _extract_plaats(pages):
+    """One proven place per record, with a literal excerpt as its proof.
+
+    Scans the same captured official pages as the postcode gate and reads
+    the place name that directly follows a postcode on that same page.
+    Returns (plaats, plaats_bron) where plaats_bron is the literal
+    postcode+place excerpt plus the page URL. Both are empty when no
+    postcode is directly followed by a place name, and also when two
+    different places appear (ambiguous): the place then stays unproven
+    and the record can only be completed by hand. No external postcode
+    API or lookup table is ever consulted.
+    """
+    found = {}
+    for url, text in pages:
+        plain = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", str(text)))
+        for match in ZIP_NL.finditer(plain):
+            name, end = _place_after_postcode(plain, match.end())
+            if not name:
+                continue
+            key = norm(name)
+            if key not in found:
+                excerpt = plain[match.start():end].strip()[:80]
+                found[key] = (name, excerpt + " | " + str(url))
+    if len(found) != 1:
+        return "", ""
+    return next(iter(found.values()))
 DETAILS = {
     "restaurants": ("groepsarrangement", "groepsmenu", "afhalen", "catering", "high tea"),
     "fietsenwinkels": ("proefrit", "elektrische fiets", "tweedehands fietsen", "fietsverhuur"),
@@ -221,7 +279,8 @@ def _mentions(pages, words, limit):
 def _initial_result(record):
     return dict(record, checked_at=_utc_now(), email_source_url="",
                 facts_json="[]", feature_mentions_json="[]",
-                status="needs_manual_check", reason="official_source_unconfirmed")
+                status="needs_manual_check", reason="official_source_unconfirmed",
+                plaats="", plaats_bron="")
 
 
 def inspect_verified(record, official, pages):
@@ -278,6 +337,9 @@ def inspect_verified(record, official, pages):
         result["feature_mentions_json"] = json.dumps(features[:6],
                                                       ensure_ascii=False,
                                                       separators=(",", ":"))
+        plaats, plaats_bron = _extract_plaats(safe_pages)
+        result["plaats"] = plaats
+        result["plaats_bron"] = plaats_bron
         result["status"] = "verified_with_detail" if facts else "verified_activity_only"
         result["reason"] = "official_email_and_local_activity_confirmed"
         email_domain = record["email"].rsplit("@", 1)[-1].lower()
@@ -361,19 +423,29 @@ def _cache_id(conn):
     return resp.json()["replies"][0]["addSheet"]["properties"]["sheetId"], True
 
 
+def _padded(line):
+    """Pad a Sheets row to COLUMNS width; reject anything wider.
+
+    The values API trims trailing empty cells, and rows written before
+    plaats existed are two cells shorter. Padding restores the shape
+    without inventing content: every padded cell is empty.
+    """
+    if len(line) > len(COLUMNS):
+        raise RuntimeError("evidence_cache_row_shape_invalid")
+    return list(line) + [""] * (len(COLUMNS) - len(line))
+
+
 def _cache(conn):
-    raw = _read(conn, TAB + "!A1:N2200")
+    raw = _read(conn, TAB + "!A1:P2200")
     # A run interrupted just after addSheet may leave a genuinely empty tab.
     # Retrying is safe: recheck every source before the first actual write.
     if not raw:
         return {}
-    if raw[0] != list(COLUMNS):
+    if raw[0] not in (list(COLUMNS), list(LEGACY_COLUMNS)):
         raise RuntimeError("evidence_cache_header_invalid")
     result = {}
     for line in raw[1:]:
-        if len(line) != len(COLUMNS):
-            raise RuntimeError("evidence_cache_row_shape_invalid")
-        item = dict(zip(COLUMNS, line))
+        item = dict(zip(COLUMNS, _padded(line)))
         if item["record_key"] in result:
             raise RuntimeError("evidence_duplicate_cache_key")
         result[item["record_key"]] = item
@@ -425,7 +497,8 @@ def _persist(conn, sheet_id, existing, new):
                         "rows": cell_rows, "fields": "userEnteredValue"}}]})
     if resp.status_code != 200:
         raise RuntimeError("evidence_private_write_failed")
-    if _read(conn, TAB + "!A1:N" + str(total)) != expected:
+    actual = _read(conn, TAB + "!A1:P" + str(total))
+    if [_padded(row) for row in actual] != expected:
         raise RuntimeError("evidence_private_readback_mismatch")
 
 

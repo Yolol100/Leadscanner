@@ -8,11 +8,14 @@ registers themselves:
 - company / email / source_url: Approved + WebsiteEvidence (verified rows).
 - dienst (singular): derived ONLY when exactly one singular search keyword
   in target_scope maps unambiguously to the record's plural branch leaf.
-- plaats: NO register field proves a place name. Approved "cluster" is the
+- plaats: WebsiteEvidence "plaats", captured by fast_website_evidence from
+  the same official page as the postcode gate (the place name that directly
+  follows the postcode, with the literal excerpt + page URL in
+  "plaats_bron"). Both fields must be non-empty; Approved "cluster" is the
   category group number 1-6 (verify_official_lead.CATEGORIES), never a
-  place, and WebsiteEvidence stores no place either. Until a register gains
-  a proven place field, every record therefore lands in needs_manual_check
-  with reason "plaats_niet_bewezen_in_registers". Nothing is invented.
+  place. Records whose evidence predates the plaats fields, or whose scan
+  found no unambiguous place, land in needs_manual_check with reason
+  "plaats_niet_bewezen_in_registers". Nothing is invented.
 - naam: only when Approved "greeting" literally has the form
   "Hoi <Firstname>," (the pattern approved_handoff validates). The current
   producer (verify_official_lead) never writes that form, so naam is
@@ -124,9 +127,13 @@ def build_records(approved_rows, evidence_rows, singular_map=None):
         dienst = singular_map.get(branch, "")
         if not dienst:
             redenen.append("dienst_enkelvoud_niet_eenduidig_bewezen")
-        # No register field proves a place name; never guess one.
-        plaats = ""
-        redenen.append("plaats_niet_bewezen_in_registers")
+        # Place counts only with its literal proof next to it; the
+        # excerpt-bound rule is the same as for the observation.
+        plaats = str(match.get("plaats") or "").strip()
+        plaats_bron = str(match.get("plaats_bron") or "").strip()
+        if not plaats or not plaats_bron:
+            plaats = ""
+            redenen.append("plaats_niet_bewezen_in_registers")
         term, bron = _first_fact(match)
         record = {
             "company": company,
@@ -136,6 +143,8 @@ def build_records(approved_rows, evidence_rows, singular_map=None):
             "plaats": plaats,
             "dienst": dienst,
         }
+        if plaats:
+            record["plaats_bron"] = plaats_bron
         naam = _greeting_name(row.get("greeting"))
         if naam:
             record["naam"] = naam
@@ -245,12 +254,16 @@ def run(*, session=None, writer_session=None):
     approved_rows = [dict(zip(APPROVED_COLS, row))
                      for row in approved_values[1:]
                      if len(row) == len(APPROVED_COLS)]
-    evidence_values = _read(reader, "WebsiteEvidence!A1:N2200")
-    if evidence_values and evidence_values[0] != list(EVIDENCE_COLS):
+    evidence_values = _read(reader, "WebsiteEvidence!A1:P2200")
+    if evidence_values and evidence_values[0] not in (
+            list(EVIDENCE_COLS), list(EVIDENCE_COLS[:14])):
         raise RuntimeError("evidence_cache_header_invalid")
-    evidence_rows = [dict(zip(EVIDENCE_COLS, row))
+    # Rows written before plaats existed are two cells shorter, and the
+    # values API trims trailing empty cells; pad, never reinterpret.
+    evidence_rows = [dict(zip(EVIDENCE_COLS,
+                              list(row) + [""] * (len(EVIDENCE_COLS) - len(row))))
                      for row in evidence_values[1:]
-                     if len(row) == len(EVIDENCE_COLS)]
+                     if len(row) <= len(EVIDENCE_COLS)]
     records, manual = build_records(approved_rows, evidence_rows)
     drafts, render_manual = render_all(records)
     manual.extend(render_manual)
