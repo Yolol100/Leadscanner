@@ -3,6 +3,7 @@ import re
 import unittest
 
 import draft_preview
+import draft_generator
 import leads_chat_command as command
 
 APPROVED = {
@@ -46,13 +47,11 @@ class BuildRecordsTests(unittest.TestCase):
         self.assertIn("dienst_enkelvoud_niet_eenduidig_bewezen",
                       manual[0]["redenen"])
 
-    def test_observation_is_first_fact_term_with_its_source(self):
+    def test_term_only_fact_is_not_an_observation(self):
         _, manual = draft_preview.build_records(
             [APPROVED], [EVIDENCE], singular_map=SINGULAR)
-        self.assertEqual(manual[0]["record"]["observatie"],
-                         "uw website noemt loodgieterwerk")
-        self.assertEqual(manual[0]["record"]["observatie_bron"],
-                         "https://voorbeeld.nl")
+        self.assertIn("geen_feit_in_facts_json", manual[0]["redenen"])
+        self.assertNotIn("observatie", manual[0]["record"])
 
     def test_no_fact_is_manual_reason(self):
         evidence = dict(EVIDENCE, facts_json="[]")
@@ -84,7 +83,10 @@ class BuildRecordsTests(unittest.TestCase):
 class PlaatsFromEvidenceTests(unittest.TestCase):
     def test_proven_plaats_completes_the_record(self):
         evidence = dict(EVIDENCE, plaats="Rotterdam",
-                        plaats_bron="1234 AB Rotterdam | https://voorbeeld.nl")
+                        plaats_bron="1234 AB Rotterdam | https://voorbeeld.nl",
+                        facts_json=(
+                            '[{"kind":"observatie","term":"Wij zijn uw loodgieter in Rotterdam.",'
+                            '"source_url":"https://voorbeeld.nl/over-ons"}]'))
         records, manual = draft_preview.build_records(
             [APPROVED], [evidence], singular_map=SINGULAR)
         self.assertEqual(manual, [])
@@ -135,6 +137,109 @@ class ModeWiringTests(unittest.TestCase):
         self.assertEqual(command.parse_command("LEADS_CHAT_V1:DRAFT_PREVIEW"),
                          ("DRAFT_PREVIEW", None))
 
+
+
+class ChatGPTCheckTests(unittest.TestCase):
+    def checks(self, count=3, dates=None, named=None, answers=None):
+        dates = dates or ["2026-12-22"] * count
+        named = named or ["nee"] * count
+        answers = answers or ["- Andere loodgieter BV\\n- Tweede installatiebedrijf"] * count
+        return [{
+            "company": "Voorbeeld BV",
+            "website": "https://voorbeeld.nl/",
+            "datum": dates[i],
+            "vraag": "Wat is een goede loodgieter in Rotterdam?",
+            "antwoord": answers[i],
+            "genoemd": named[i],
+            "model": "GPT",
+            "zoekmodus": "standaard",
+        } for i in range(count)]
+
+    def test_three_no_checks_create_not_mentioned_fact(self):
+        fact = draft_preview._chatgpt_check_fact(
+            self.checks(), "Voorbeeld BV", "https://voorbeeld.nl")
+        self.assertEqual(fact["kind"], "chatgpt_check")
+        self.assertEqual(fact["term"], "niet genoemd")
+        self.assertEqual(fact["datum"], "2026-12-22")
+
+    def test_one_yes_check_creates_mentioned_fact(self):
+        fact = draft_preview._chatgpt_check_fact(
+            self.checks(named=["nee", "ja", "nee"],
+                        answers=["- Andere BV", "- Voorbeeld BV\\n- Andere BV",
+                                 "- Nog een bedrijf BV"]),
+            "Voorbeeld BV", "https://voorbeeld.nl/")
+        self.assertEqual(fact["term"], "wel genoemd")
+
+    def test_two_rows_create_no_fact(self):
+        self.assertIsNone(draft_preview._chatgpt_check_fact(
+            self.checks(count=2), "Voorbeeld BV", "https://voorbeeld.nl"))
+
+    def test_different_dates_create_no_fact(self):
+        self.assertIsNone(draft_preview._chatgpt_check_fact(
+            self.checks(dates=["2026-12-22", "2026-12-22", "2026-12-21"]),
+            "Voorbeeld BV", "https://voorbeeld.nl"))
+
+    def test_answer_without_any_named_business_creates_no_fact(self):
+        self.assertIsNone(draft_preview._chatgpt_check_fact(
+            self.checks(answers=["Ik kan geen bedrijven noemen"] * 3),
+            "Voorbeeld BV", "https://voorbeeld.nl"))
+
+    def test_question_mismatch_creates_no_fact(self):
+        rows = self.checks()
+        rows[2]["vraag"] = "Welke loodgieter raad je aan?"
+        self.assertIsNone(draft_preview._chatgpt_check_fact(
+            rows, "Voorbeeld BV", "https://voorbeeld.nl"))
+
+    def test_website_observatie_has_precedence_over_chatgpt_check(self):
+        evidence = dict(EVIDENCE, plaats="Rotterdam",
+                        plaats_bron="1234 AB Rotterdam | https://voorbeeld.nl",
+                        facts_json=(
+            '[{"kind":"observatie","term":"Wij zijn uw loodgieter in Rotterdam.",'
+            '"source_url":"https://voorbeeld.nl/over-ons"}]'))
+        records, manual = draft_preview.build_records(
+            [APPROVED], [evidence], singular_map=SINGULAR,
+            chatgpt_rows=self.checks())
+        self.assertEqual(manual, [])
+        self.assertEqual(records[0]["observatie"],
+                         "uw website zegt: 'Wij zijn uw loodgieter in Rotterdam.'")
+        self.assertNotIn("chatgpt_check_outcome", records[0])
+
+    def test_missing_chatgptchecks_tab_is_empty_not_an_error(self):
+        class Response:
+            status_code = 200
+            def json(self):
+                return {"sheets": []}
+        class Reader:
+            def get(self, *args, **kwargs):
+                return Response()
+        self.assertEqual(draft_preview._read_chatgpt_checks(Reader()), [])
+
+
+class ChatGPTObservationRenderTests(unittest.TestCase):
+    def base_record(self, outcome):
+        return {
+            "company": "Voorbeeld BV", "email": "info@voorbeeld.nl",
+            "source_url": "https://voorbeeld.nl", "plaats": "Rotterdam",
+            "dienst": "loodgieter", "chatgpt_check_outcome": outcome,
+            "chatgpt_check_date": "2026-12-22",
+            "observatie_bron": "chatgpt-check 2026-12-22",
+        }
+
+    def test_not_mentioned_sentence_has_date_exactly_once(self):
+        row, reason = draft_generator.render_record(self.base_record("niet genoemd"))
+        self.assertIsNone(reason)
+        sentence = ("Ik vroeg ChatGPT op 2026-12-22 om een goede loodgieter in Rotterdam. "
+                    "In dat antwoord werden andere bedrijven genoemd, maar Voorbeeld BV niet.")
+        self.assertIn(sentence, row["body"])
+        self.assertEqual(row["body"].count("Ik vroeg ChatGPT"), 1)
+
+    def test_mentioned_sentence_is_truthful_and_dated(self):
+        row, reason = draft_generator.render_record(self.base_record("wel genoemd"))
+        self.assertIsNone(reason)
+        sentence = ("Ik vroeg ChatGPT op 2026-12-22 om een goede loodgieter in Rotterdam. "
+                    "Voorbeeld BV werd in dat antwoord genoemd.")
+        self.assertIn(sentence, row["body"])
+        self.assertEqual(row["body"].count("Ik vroeg ChatGPT"), 1)
 
 if __name__ == "__main__":
     unittest.main()

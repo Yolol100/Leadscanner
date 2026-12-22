@@ -40,7 +40,7 @@ SUBJECT = "ChatGPT-profiel van {bedrijfsnaam}"
 
 BODY = """Goedendag{naam_deel},
 
-Ik vroeg ChatGPT om een {dienst} in {plaats}. Wat mij opviel: {observatie}
+{observatie_opening}
 
 ChatGPT heeft nu bedrijfsprofielen, net als Google. Wie zijn profiel claimt, beheert zelf zijn gegevens en ziet hoe vaak ChatGPT hem noemt en naar zijn website verwijst. Later kunt u er ook uw producten aan koppelen — ook vanuit WooCommerce — en een eigen assistent testen vóór hij live gaat.
 
@@ -51,7 +51,12 @@ Antwoord 'ja' en ik stuur het. Antwoord 'nee' en u hoort nooit meer iets.
 Andrew Baeten
 Webactueel"""
 
-CHATGPT_OBSERVATIE = "andere bedrijven werden wel genoemd, maar {bedrijfsnaam} niet."
+CHATGPT_OBSERVATIE_NEE = (
+    "Ik vroeg ChatGPT op {datum} om een goede {dienst} in {plaats}. "
+    "In dat antwoord werden andere bedrijven genoemd, maar {bedrijfsnaam} niet.")
+CHATGPT_OBSERVATIE_JA = (
+    "Ik vroeg ChatGPT op {datum} om een goede {dienst} in {plaats}. "
+    "{bedrijfsnaam} werd in dat antwoord genoemd.")
 
 REQUIRED = ("company", "email", "source_url", "plaats", "dienst")
 
@@ -62,19 +67,28 @@ def render_record(record):
         if not str(record.get(field, "")).strip():
             return None, f"verplicht veld ontbreekt: {field}"
 
-    observatie = None
-    if record.get("chatgpt_niet_genoemd"):
-        if not str(record.get("chatgpt_controle_datum", "")).strip():
+    observatie_opening = None
+    outcome = str(record.get("chatgpt_check_outcome") or "").strip()
+    if outcome in ("wel genoemd", "niet genoemd"):
+        date = str(record.get("chatgpt_check_date") or "").strip()
+        if not date:
             return None, "ChatGPT-controle zonder datum genoteerd"
-        observatie = CHATGPT_OBSERVATIE.format(bedrijfsnaam=record["company"])
+        template = (CHATGPT_OBSERVATIE_JA if outcome == "wel genoemd"
+                    else CHATGPT_OBSERVATIE_NEE)
+        observatie_opening = template.format(
+            datum=date, dienst=record["dienst"], plaats=record["plaats"],
+            bedrijfsnaam=record["company"])
     elif str(record.get("observatie", "")).strip():
         if not str(record.get("observatie_bron", "")).strip():
             return None, "observatie zonder bron (citaat/URL ontbreekt)"
         observatie = record["observatie"].strip()
         if not observatie.endswith("."):
             observatie += "."
+        observatie_opening = (
+            f"Ik vroeg ChatGPT om een {record['dienst']} in {record['plaats']}. "
+            f"Wat mij opviel: {observatie}")
 
-    if observatie is None:
+    if observatie_opening is None:
         return None, "geen echte observatie gevonden"
 
     naam = str(record.get("naam", "")).strip()
@@ -91,7 +105,7 @@ def render_record(record):
             naam_deel=naam_deel,
             dienst=record["dienst"],
             plaats=record["plaats"],
-            observatie=observatie,
+            observatie_opening=observatie_opening,
             bedrijfsnaam=record["company"],
         ),
     }
