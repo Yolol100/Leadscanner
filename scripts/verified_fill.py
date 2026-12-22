@@ -24,7 +24,8 @@ from overture_discovery import discover
 from registry_readonly import load_discovery_suppressions
 from scheduled_region_rotation import scheduled_regions
 from target_scope import (DEFAULT_LEAD_KEYWORDS, default_primary_scope,
-                          is_foreign_country_hint, primary_scope_allows,
+                          is_foreign_country_hint, lead_priority, primary_scope_allows,
+                          uses_lead_priority,
                           validate_requested_keywords)
 from verify_official_lead import category, verify_official_site, official_postcode_matches_hint
 
@@ -101,6 +102,7 @@ def fill_verified(region, keywords, radius_km, *, target=100,
     # A name match is only a discovery hint. The normal owner search must also
     # have a primary category from the exact requested default sectors.
     scope_categories = default_primary_scope(keywords)
+    use_priority = uses_lead_priority(keywords)
 
     def in_scope(row):
         return primary_scope_allows(row, scope_categories)
@@ -194,7 +196,9 @@ def fill_verified(region, keywords, radius_km, *, target=100,
             scan_memo.rejected[key] = bucket
         return candidate, bucket, False, access_reason
 
-    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
+    def prioritized_source_batches():
+        nonlocal discovery_seconds
+        deferred = []
         for centre in regions:
             if len(approved) == target or counts["sites_checked"] >= max_site_checks:
                 break
@@ -260,6 +264,21 @@ def fill_verified(region, keywords, radius_km, *, target=100,
             hints = result["candidates"][:MAX_PER_REGION]
             counts["source_hints"] += len(hints)
             counts["regions_with_hints"] += bool(hints)
+            if not use_priority:
+                yield hints
+                continue
+            online = [h for h in hints if isinstance(h, dict) and lead_priority(h) == 0]
+            secondary = [h for h in hints if not isinstance(h, dict) or lead_priority(h) != 0]
+            if secondary:
+                deferred.append(secondary)
+            yield online
+        # Reuse bounded responses; no second download or website pass.
+        yield from deferred
+
+    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
+        for hints in prioritized_source_batches():
+            if len(approved) == target or counts["sites_checked"] >= max_site_checks:
+                break
             possible = []
             primary_domains = set()
             alternates = {}

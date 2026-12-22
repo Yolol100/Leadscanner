@@ -371,7 +371,7 @@ class RunMemoTests(unittest.TestCase):
 
 class RefillTests(unittest.TestCase):
     def test_default_scope_rejects_unrelated_primary_categories_before_requests(self):
-        from target_scope import DEFAULT_LEAD_KEYWORDS
+        from target_scope import LEGACY_TRADES_KEYWORDS as DEFAULT_LEAD_KEYWORDS
         bad = dict(hint(1), name_hint="Fictief Autogarage Restaurant",
                    category_hint="restaurant")
         good = dict(hint(2), name_hint="Fictief Autoservice",
