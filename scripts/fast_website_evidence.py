@@ -276,6 +276,82 @@ def _mentions(pages, words, limit):
     return out
 
 
+OBSERVATIE_WERKWOORDEN = (
+    "werkzaam", "werkgebied", "actief in", "gevestigd", "regio",
+    "omgeving", "specialist", "vakkundig", "erkend", "24/7",
+    "spoeddienst")
+_SENTENCE = re.compile(r"[^.!?]+(?:[.!?]+(?=\s|$)|$)")
+_EMAIL_LIKE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
+_PHONE_NL = re.compile(r"(?:\+31|0031|0)(?:[\s-]?\d){9}")
+_DIGIT_RUN = re.compile(r"\d{8,}")
+
+
+def _observatie_sentences(text):
+    """Split captured page text into sentences on (. ! ?) boundaries.
+
+    A terminator only counts as a boundary when followed by whitespace
+    or the end of the text, so a dot inside an email address, a URL or
+    a decimal never splits a sentence into fragments that would evade
+    the contact-data rejection in _observatie_rejected. The plain-text
+    normalization is exactly the one _extract_plaats uses: HTML tags
+    are replaced by a space and every whitespace run collapses to a
+    single space. A returned sentence is a literal substring of that
+    normalized text — only its edge spaces are stripped, and those are
+    single spaces after normalization — so the excerpt is exactly
+    reproducible from the captured page text.
+    """
+    plain = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", str(text)))
+    return [match.group(0).strip() for match in _SENTENCE.finditer(plain)]
+
+
+def _observatie_rejected(sentence):
+    """True when a sentence can never serve as an observation excerpt.
+
+    Contact data disqualifies a sentence: an address or contact line is
+    not an observation in the company's own words.
+    """
+    if not 30 <= len(sentence) <= 160:
+        return True
+    return bool(
+        _EMAIL_LIKE.search(sentence) or "://" in sentence
+        or "www." in sentence.casefold()
+        or _DIGIT_RUN.search(sentence)
+        or _PHONE_NL.search(sentence)
+        or ZIP_NL.search(sentence))
+
+
+def _extract_observatie(pages, plaats, branch):
+    """One literal self-describing sentence from the company's own pages.
+
+    Candidate classes, in order: (a) a sentence that names the proven
+    place AND at least one branch term (BRANCH_PROOF or DETAILS);
+    (b) a sentence with at least one branch term AND one work-area word
+    from OBSERVATIE_WERKWOORDEN. Within a class, the first sentence in
+    page order wins; at most one excerpt is returned. Term matching
+    reuses _has, so explicitly denied services never qualify. Only the
+    already-captured pages are read — nothing is fetched. Fail-closed:
+    ("", "") when no sentence qualifies.
+    """
+    terms = tuple(BRANCH_PROOF.get(branch, ())) + tuple(
+        DETAILS.get(branch, ()))
+    if not terms:
+        return "", ""
+    usable = [(url, sentence) for url, text in pages
+              for sentence in _observatie_sentences(text)
+              if not _observatie_rejected(sentence)]
+    if plaats:
+        for url, sentence in usable:
+            if (_has(sentence, plaats)
+                    and any(_has(sentence, term) for term in terms)):
+                return sentence, url
+    for url, sentence in usable:
+        if (any(_has(sentence, term) for term in terms)
+                and any(_has(sentence, word)
+                        for word in OBSERVATIE_WERKWOORDEN)):
+            return sentence, url
+    return "", ""
+
+
 def _initial_result(record):
     return dict(record, checked_at=_utc_now(), email_source_url="",
                 facts_json="[]", feature_mentions_json="[]",
@@ -331,13 +407,23 @@ def inspect_verified(record, official, pages):
             for finding in _mentions(safe_pages, words, 1):
                 features.append({**finding, "feature": label,
                                  "certainty": "text_mention_only"})
+        plaats, plaats_bron = _extract_plaats(safe_pages)
+        # One literal self-describing sentence from the same pages
+        # becomes the lead fact: draft_preview quotes it verbatim as
+        # the observation. It counts as a fact for the status below,
+        # so a proven excerpt alone already yields verified_with_detail.
+        # The facts list keeps its existing cap of two items.
+        observatie, observatie_url = _extract_observatie(
+            safe_pages, plaats, record["branch"])
+        if observatie:
+            facts = ([{"term": observatie, "source_url": observatie_url,
+                       "kind": "observatie"}] + facts)[:2]
         result["email_source_url"] = str(official.get("source_url", ""))
         result["facts_json"] = json.dumps(facts, ensure_ascii=False,
                                            separators=(",", ":"))
         result["feature_mentions_json"] = json.dumps(features[:6],
                                                       ensure_ascii=False,
                                                       separators=(",", ":"))
-        plaats, plaats_bron = _extract_plaats(safe_pages)
         result["plaats"] = plaats
         result["plaats_bron"] = plaats_bron
         result["status"] = "verified_with_detail" if facts else "verified_activity_only"
@@ -565,6 +651,23 @@ def _persist(conn, sheet_id, existing, new):
         raise RuntimeError("evidence_private_readback_mismatch")
 
 
+def _has_observatie(row):
+    """True when a stored row's facts_json carries an observatie fact.
+
+    Parses minimally and safely: any malformed or unexpected shape
+    simply counts as no observatie.
+    """
+    try:
+        items = json.loads(row.get("facts_json") or "[]")
+    except (TypeError, ValueError):
+        return False
+    return isinstance(items, list) and any(
+        isinstance(item, dict) and item.get("kind") == "observatie"
+        and str(item.get("term") or "").strip()
+        and str(item.get("source_url") or "").strip()
+        for item in items)
+
+
 def run(source, batch=1, *, conn=None, worker=inspect, force=False):
     start = time.monotonic()
     conn = conn if conn is not None else authorized_writer()
@@ -605,6 +708,9 @@ def run(source, batch=1, *, conn=None, worker=inspect, force=False):
         "plaats_found": sum(
             1 for row in list(checked) + list(reused)
             if isinstance(row.get("plaats"), str) and row["plaats"]),
+        "observatie_found": sum(
+            1 for row in list(checked) + list(reused)
+            if _has_observatie(row)),
         "verified": sum(x["status"].startswith("verified_") for x in checked) + len(reused),
         "needs_manual_check": sum(not x["status"].startswith("verified_") for x in checked),
         "duration_p50_ms": durations[(n - 1) // 2] if n else None,
