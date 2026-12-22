@@ -15,7 +15,8 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 
-from target_scope import (default_primary_scope, is_blocked_place, is_foreign_country_hint,
+from target_scope import (DEFAULT_LEAD_KEYWORDS, ONLINE_LEAD_KEYWORDS, default_primary_scope,
+                          is_blocked_place, is_foreign_country_hint, lead_priority,
                           is_profile_keyword, primary_scope_allows, profile_category_terms,
                           requested_category_terms)
 from url_safety import is_public_http_url
@@ -347,7 +348,9 @@ def _matches_keywords(properties: dict, keywords: list[str]) -> bool:
 
     name_haystack = _normalize(_primary_name(properties) or "").replace("_", " ")
     taxonomy_haystack = _normalize(" ".join(_taxonomy_core(properties))).replace("_", " ")
-    if is_blocked_place(name_haystack, taxonomy_haystack):
+    allow_online = (any(_normalize(word) in ONLINE_LEAD_KEYWORDS for word in keywords)
+                    and lead_priority({"category_hint": _category_hint(properties)}) == 0)
+    if is_blocked_place(name_haystack, taxonomy_haystack, allow_online=allow_online):
         return False
 
     for keyword in keywords:
@@ -565,6 +568,7 @@ def _bounded_candidates(candidates, max_results, no_website_first, *,
         )
     )
 
+    priority = allowed_primary_categories == default_primary_scope(DEFAULT_LEAD_KEYWORDS)
     deduplicated: list[dict] = []
     seen: set[tuple] = set()
     for item in candidates:
@@ -589,9 +593,12 @@ def _bounded_candidates(candidates, max_results, no_website_first, *,
         if not primary_scope_allows(item, allowed_primary_categories):
             continue
         deduplicated.append(item)
-        if len(deduplicated) >= max_results:
+        if not priority and len(deduplicated) >= max_results:
             break
-    return deduplicated
+    # Resolve source duplicates first; priority never changes their representative.
+    if priority:
+        deduplicated.sort(key=lead_priority)
+    return deduplicated[:max_results]
 
 
 def probe_website(
