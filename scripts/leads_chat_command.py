@@ -76,7 +76,7 @@ REQUEST_RE = re.compile(r"r-[0-9a-f]{32}\Z")
 MAX_COMMENT_PAGES = 20
 MODES = frozenset({
     RETEST_MODE, ALTERNATE_MODE, UX_GAP_MODE, UX_EVIDENCE_MODE, UX_FINAL_MODE, EMAIL_HOME_MODE, EMAIL_FRESH_MODE, EMAIL_GAP_MODE, EMAIL_GAP_RESUME_MODE, EMAIL_PROOF_CANARY_MODE, EMAIL_PROOF_RECOVERY_MODE, EMAIL_IDENTITY_BENCHMARK_MODE, EMAIL_MX_DIAGNOSTIC_MODE, EMAIL_MAILBOX_READONLY_MODE, NO_WEBSITE_HINT_DIAGNOSTIC_MODE, NO_WEBSITE_HINT_CANARY_MODE, "CHECK", "CHECK_SPECIALISTS", "EVIDENCE", "HINTS_10", "HINTS_30",
-    "HINTS_50", "HINTS_100", "VERIFIED_100",
+    "HINTS_50", "HINTS_100", "VERIFIED_100", "DRAFT_PREVIEW",
 }) | REVIEW_MODES | REGIONAL_VERIFIED.keys() | EXTRA_VERIFIED.keys()
 
 
@@ -311,6 +311,10 @@ def execute(mode: str, *, event=None) -> None:
         return
     if mode == "CHECK_SPECIALISTS":
         from specialist_canary import run_for_owner
+        run_for_owner(event)
+        return
+    if mode == "DRAFT_PREVIEW":
+        from draft_preview import run_for_owner
         run_for_owner(event)
         return
     if mode == "CHECK":
