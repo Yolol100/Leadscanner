@@ -183,6 +183,42 @@ class MigrationRecheckTests(unittest.TestCase):
                 q._cache(Mock())
 
 
+    def test_run_sums_observatie_diagnostics_for_checked_records(self):
+        one = ("Hovenier Amstel", "info@voorbeeld.nl")
+        two = ("Hovenier Maas", "info@maas.nl")
+        conn = SheetConn(
+            approved_values(approved_row(*one), approved_row(*two)),
+            [list(q.COLUMNS)])
+
+        def worker(index):
+            values = [
+                {"kandidaten_gezien": 4, "te_kort": 1, "te_lang": 0,
+                 "contactgegeven": 2, "geen_term": 1},
+                {"kandidaten_gezien": 3, "te_kort": 0, "te_lang": 1,
+                 "contactgegeven": 0, "geen_term": 2},
+            ]
+            def run(row):
+                return {**row, "email_source_url": "https://voorbeeld.nl/contact",
+                        "facts_json": "[]", "feature_mentions_json": "[]",
+                        "checked_at": now_iso(), "status": "verified_with_detail",
+                        "reason": "confirmed", "plaats": "", "plaats_bron": "",
+                        "_observatie_diag": values[index],
+                        "_check_duration_ms": 5}
+            return run
+
+        calls = []
+        def checked_worker(row):
+            index = len(calls)
+            calls.append(row["record_key"])
+            return worker(index)(row)
+
+        result = q.run("Approved", 1, conn=conn, worker=checked_worker)
+        self.assertEqual(result["website_checks"], 2)
+        self.assertEqual(result["observatie_diag"], {
+            "kandidaten_gezien": 7, "te_kort": 1, "te_lang": 1,
+            "contactgegeven": 2, "geen_term": 3})
+
+
 class ReasonCounterTests(unittest.TestCase):
     MANUAL = [
         {"company": "A BV", "redenen": ["plaats_niet_bewezen_in_registers",
