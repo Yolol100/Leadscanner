@@ -283,12 +283,12 @@ class DraftPreviewObservatieTests(unittest.TestCase):
         self.assertEqual(records[0]["observatie_bron"],
                          "https://voorbeeld.nl/over-ons")
 
-    def test_term_only_fact_keeps_noemt_rendering(self):
-        records, _ = self.build([TERM_FACT])
-        self.assertEqual(records[0]["observatie"],
-                         "uw website noemt loodgieterwerk")
-        self.assertEqual(records[0]["observatie_bron"],
-                         "https://voorbeeld.nl")
+    def test_term_only_fact_is_not_a_qualifying_observation(self):
+        records, manual = self.build([TERM_FACT])
+        self.assertEqual(records, [])
+        self.assertEqual(len(manual), 1)
+        self.assertIn("geen_feit_in_facts_json", manual[0]["redenen"])
+        self.assertNotIn("observatie", manual[0]["record"])
 
     def test_observatie_fact_counts_as_fact_for_reasons(self):
         evidence = dict(EVIDENCE, plaats="", plaats_bron="",
