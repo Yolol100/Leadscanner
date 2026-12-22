@@ -153,19 +153,25 @@ def _chatgpt_check_fact(rows, company, website):
 
 
 def _has_named_company(answer):
-    """Require an explicit business list or legal business suffix, not generic prose."""
+    """Require an explicit business list or legal suffix, not generic prose."""
     text = str(answer or "").strip()
     if not text or text.casefold() in {
             "geen", "geen bedrijven genoemd", "geen bedrijven",
             "geen resultaten", "none", "no businesses"}:
         return False
     lines = [line.strip() for line in text.splitlines() if line.strip()]
-    if any(re.match(r"(?:[-*•]|[0-9]+[.)])\s+\S", line)
-           for line in lines):
-        return True
-    return bool(re.search(
-        r"\b(?:B\\.?V\\.?|V\\.?O\\.?F\\.?|N\\.?V\\.?|B\\.?V\\.?B\\.?A\\.?)\b",
-        text, re.IGNORECASE))
+    for line in lines:
+        if line.startswith(("-", "*", "•")) and line[1:].strip():
+            return True
+        if (len(line) > 2 and line[0].isdigit()
+                and line[1] in (".", ")") and line[2:].strip()):
+            return True
+    legal_suffixes = {"BV", "VOF", "NV", "BVBA"}
+    for token in text.split():
+        cleaned = token.strip(".,:;()[]{}").upper()
+        if cleaned in legal_suffixes:
+            return True
+    return False
 
 
 
