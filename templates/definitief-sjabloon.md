@@ -1,47 +1,26 @@
-# Definitief e-mailsjabloon — Leadflow (de enige versie)
+# Definitief e-mailsjabloon voor leadconcepten
 
-Vastgesteld: 22 december 2026, op Andrew's akkoord ("oke nu gaan we dit houden").
-Dit vervangt het oude Google-sjabloon; dat staat bewaard als
-`definitief-sjabloon-oud-google-versie-backup-2026-12-22.md`.
-Stijl: kort (±100 woorden), platte tekst, geen opmaak/design, u-vorm.
-Eén echte observatie + één kleine vraag. Verzenden blijft UIT.
+Vastgesteld: 23 december 2026. Concept via DRAFT_PREVIEW; verzenden blijft uit.
 
 ---
 
-**Onderwerp:** ChatGPT-profiel van [bedrijfsnaam]
+Onderwerp: Beveelt ChatGPT jouw bedrijf aan?
 
-Goedendag [naam],
+Hallo [naam],
 
-Ik vroeg ChatGPT om een [dienst] in [plaats]. Wat mij opviel: [observatie].
+Ik vroeg ChatGPT naar een [dienst] in [plaats], en ik zag dat je niet in de lijst voorkwam. Steeds meer mensen laten AI bepalen bij welk bedrijf ze uitkomen. Als je daar niet zichtbaar bent, loop je ongemerkt echte aanvragen mis.
 
-ChatGPT heeft nu bedrijfsprofielen, net als Google. Wie zijn profiel claimt, beheert zelf zijn gegevens en ziet hoe vaak ChatGPT hem noemt en naar zijn website verwijst. Later kunt u er ook uw producten aan koppelen — ook vanuit WooCommerce — en een eigen assistent testen vóór hij live gaat.
+Net als Google heeft ChatGPT daarom bedrijfsprofielen. Daarmee zie je hoe vaak je bedrijf wordt genoemd en of je gegevens nog kloppen. Zie ik een fout of verouderde info? Dan pas ik dat voor je aan. Later kun je er zelfs je aanbod of een eigen assistent aan koppelen.
 
-Ik heb gratis nagekeken wat ChatGPT vandaag over [bedrijfsnaam] zegt. Zal ik u in een paar regels sturen wat klopt en wat niet?
+Ik heb dit vooraf voor je nagekeken. Zal ik je sturen wie ChatGPT nu aanbeveelt?
 
-Antwoord 'ja' en ik stuur het. Antwoord 'nee' en u hoort nooit meer iets.
-
+Groet,
 Andrew Baeten
-Webactueel
 
 ---
 
-## Hoe de placeholders werken
-
-| Placeholder | Waar komt de waarde vandaan | Automatisch? |
-|---|---|---|
-| `[bedrijfsnaam]` | Leadregister (Sheets) | Ja |
-| `[plaats]` | Leadregister (Sheets) | Ja |
-| `[dienst]` | Leadregister — branche in gewone taal (bijv. "loodgieter") | Ja |
-| `[naam]` | Alleen als de persoon echt is geïdentificeerd in het register | Nee — anders wordt de hele aanhef "Goedendag," zonder naam; nooit raden |
-| `[observatie]` | Eén echt feit: óf uit de website-scan (facts_json, met letterlijk citaat + bron-URL), óf uit de handmatige ChatGPT-controle (vaste vraag "Wat is een goede [dienst] in [plaats]?", antwoord letterlijk genoteerd, met datum) | Half — zie regels |
-
-Regels:
-- Max 1–2 echte feiten per mail. Elk feit gecontroleerd vóór een concept definitief wordt.
-- Sterkste observatievorm, alleen als de ChatGPT-controle het echt aantoont
-  (komt direct na de openingszin "Ik vroeg ChatGPT om een [dienst] in [plaats]"):
-  "andere bedrijven werden wel genoemd, maar [bedrijfsnaam] niet."
-- Geen feit = geen concept. De lead gaat dan naar `needs_manual_check`, er wordt niks verzonnen.
-- De generator rendert alleen dit sjabloon en alleen deze placeholders; uitkomst komt als concept in de DraftQueue.
-- Eén mail per bedrijf. Geen bijlagen, geen plaatjes, geen links, geen trackingpixel.
-- Alleen versturen als Andrew de verzendpoort aanzet (SEND staat standaard uit).
-- Juridische grens apart: art. 11.7 Telecommunicatiewet / info@ — Andrew's besluit vóór verzenden ooit aan gaat.
+[naam] wordt alleen ingevuld als die echt bekend is; anders blijft de bestaande
+aanhef «Hallo,». [dienst] en [plaats] komen uit bewezen registervelden.
+De vaste observatie is niet per bedrijf gecontroleerd. Behandel dit niet als
+bewijs of als verzendklare tekst. De bedrijfsclaim en toegang tot profielopties
+vereisen een eigen controle vóór externe communicatie.

@@ -267,39 +267,14 @@ class DraftPreviewObservatieTests(unittest.TestCase):
         return draft_preview.build_records([APPROVED], [evidence],
                                            singular_map=SINGULAR)
 
-    def test_observatie_fact_renders_zegt_quote_with_its_bron(self):
-        records, manual = self.build([OBS_FACT, TERM_FACT])
-        self.assertEqual(manual, [])
-        self.assertEqual(len(records), 1)
-        self.assertEqual(records[0]["observatie"],
-                         "uw website zegt: '" + ZIN + "'")
-        self.assertEqual(records[0]["observatie_bron"],
-                         "https://voorbeeld.nl/over-ons")
-
-    def test_observatie_fact_wins_even_when_not_first(self):
-        records, _ = self.build([TERM_FACT, OBS_FACT])
-        self.assertEqual(records[0]["observatie"],
-                         "uw website zegt: '" + ZIN + "'")
-        self.assertEqual(records[0]["observatie_bron"],
-                         "https://voorbeeld.nl/over-ons")
-
-    def test_term_only_fact_is_not_a_qualifying_observation(self):
-        records, manual = self.build([TERM_FACT])
-        self.assertEqual(records, [])
-        self.assertEqual(len(manual), 1)
-        self.assertIn("geen_feit_in_facts_json", manual[0]["redenen"])
-        self.assertNotIn("observatie", manual[0]["record"])
-
-    def test_observatie_fact_counts_as_fact_for_reasons(self):
-        evidence = dict(EVIDENCE, plaats="", plaats_bron="",
-                        facts_json=json.dumps([OBS_FACT]))
-        _, manual = draft_preview.build_records(
-            [APPROVED], [evidence], singular_map=SINGULAR)
-        self.assertIn("plaats_niet_bewezen_in_registers",
-                      manual[0]["redenen"])
-        self.assertNotIn("geen_feit_in_facts_json", manual[0]["redenen"])
-        self.assertEqual(manual[0]["record"]["observatie"],
-                         "uw website zegt: '" + ZIN + "'")
+    def test_fixed_preview_ignores_website_observations(self):
+        for facts in ([OBS_FACT, TERM_FACT], [TERM_FACT, OBS_FACT], [TERM_FACT], []):
+            with self.subTest(facts=facts):
+                records, manual = self.build(facts)
+                self.assertEqual(manual, [])
+                self.assertEqual(len(records), 1)
+                self.assertNotIn("observatie", records[0])
+                self.assertNotIn("observatie_bron", records[0])
 
 
 def now_iso():

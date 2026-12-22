@@ -1,7 +1,7 @@
 """Build definitive-template draft previews from private registers, no mail.
 
 Reads Approved + WebsiteEvidence read-only, joins them on company+email and
-renders ONLY the definitive v3 template through draft_generator. A record
+renders ONLY the definitive template through draft_generator. A record
 becomes a concept only when every required field is provable from the
 registers themselves:
 
@@ -19,15 +19,11 @@ registers themselves:
 - naam: only when Approved "greeting" literally has the form
   "Hoi <Firstname>," (the pattern approved_handoff validates). The current
   producer (verify_official_lead) never writes that form, so naam is
-  normally absent and the salutation stays "Goedendag,".
+  normally absent and the salutation is "Hallo,".
 
-The observation is deterministic and excerpt-bound. When the evidence row
-carries a literal-sentence fact (kind == "observatie", captured by
-fast_website_evidence from the company's own pages), that sentence is
-quoted verbatim as "uw website zegt: '<zin>'" with the fact's own source
-URL as observatie_bron. Otherwise the first facts_json term of the
-verified evidence row is used as "uw website noemt <term>", again with
-its own source URL. No free text is generated.
+The owner provided fixed draft copy. Do not read ChatGPTChecks or require
+an observation to render it. The fixed claim is not verification evidence;
+the original official-site, place, service and contact checks still apply.
 
 Concepts are appended to the private DraftQueue sheet through the same
 authorized_writer + readback pattern as approved_handoff, with draft_id
@@ -183,6 +179,7 @@ def build_records(approved_rows, evidence_rows, singular_map=None,
     Returns (records, manual) where manual is a list of
     {"company": ..., "redenen": [...]} with fixed, non-identifying reasons
     beyond the company name (kept private; never printed by run_for_owner).
+    Legacy chatgpt_rows is accepted but intentionally ignored.
     """
     if singular_map is None:
         singular_map = singular_branch_map()
@@ -211,15 +208,12 @@ def build_records(approved_rows, evidence_rows, singular_map=None,
         if not dienst:
             redenen.append("dienst_enkelvoud_niet_eenduidig_bewezen")
         # Place counts only with its literal proof next to it; the
-        # excerpt-bound rule is the same as for the observation.
+        # excerpt-bound rule is unchanged.
         plaats = str(match.get("plaats") or "").strip()
         plaats_bron = str(match.get("plaats_bron") or "").strip()
         if not plaats or not plaats_bron:
             plaats = ""
             redenen.append("plaats_niet_bewezen_in_registers")
-        obs_term, obs_bron = _observatie_fact(match)
-        chat_fact = _chatgpt_check_fact(chatgpt_rows, company,
-                                        str(row.get("website") or "").strip())
         record = {
             "company": company,
             "email": email,
@@ -233,15 +227,6 @@ def build_records(approved_rows, evidence_rows, singular_map=None,
         naam = _greeting_name(row.get("greeting"))
         if naam:
             record["naam"] = naam
-        if obs_term:
-            record["observatie"] = "uw website zegt: '" + obs_term + "'"
-            record["observatie_bron"] = obs_bron
-        elif chat_fact:
-            record["chatgpt_check_outcome"] = chat_fact["term"]
-            record["chatgpt_check_date"] = chat_fact["datum"]
-            record["observatie_bron"] = chat_fact["source_url"]
-        else:
-            redenen.append("geen_feit_in_facts_json")
         if redenen:
             manual.append({"company": company, "redenen": redenen,
                            "record": record})
@@ -368,7 +353,6 @@ def run(*, session=None, writer_session=None):
                      for row in approved_values[1:]
                      if len(row) == len(APPROVED_COLS)]
     evidence_values = _read(reader, "WebsiteEvidence!A1:P2200")
-    chatgpt_rows = _read_chatgpt_checks(reader)
     if evidence_values and evidence_values[0] not in (
             list(EVIDENCE_COLS), list(EVIDENCE_COLS[:14])):
         raise RuntimeError("evidence_cache_header_invalid")
@@ -378,8 +362,7 @@ def run(*, session=None, writer_session=None):
                               list(row) + [""] * (len(EVIDENCE_COLS) - len(row))))
                      for row in evidence_values[1:]
                      if len(row) <= len(EVIDENCE_COLS)]
-    records, manual = build_records(approved_rows, evidence_rows,
-                                      chatgpt_rows=chatgpt_rows)
+    records, manual = build_records(approved_rows, evidence_rows)
     drafts, render_manual = render_all(records)
     manual.extend(render_manual)
     stored = store_drafts(drafts, session=writer_session) if drafts else 0
