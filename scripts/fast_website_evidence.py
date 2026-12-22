@@ -452,6 +452,20 @@ def _cache(conn):
     return result
 
 
+def _cache_header_legacy(conn):
+    """True only when the live cache header is exactly the legacy shape.
+
+    Reads just the header row. An empty/missing header returns False (a
+    freshly created tab is handled by the created path in run()); any
+    other unexpected header also returns False here, so _cache's own
+    validation keeps raising exactly as before.
+    """
+    raw = _read(conn, TAB + "!A1:P1")
+    if not raw:
+        return False
+    return raw[0] == list(LEGACY_COLUMNS)
+
+
 def _cache_rows_after_retention(existing, new):
     """Bound cache growth without ever evicting the active batch or 450 history.
 
@@ -557,9 +571,17 @@ def run(source, batch=1, *, conn=None, worker=inspect, force=False):
     candidates, input_sha = _input(conn, source, batch)
     tab_id, created = _cache_id(conn)
     existing = {} if created else _cache(conn)
+    # One-time migration: while the cache header is still the legacy
+    # 14-column shape, every cached row predates the plaats fields and
+    # carries an empty plaats. Reuse would keep serving those rows
+    # as-is until they go stale, so recheck every candidate once;
+    # _persist then writes the new 16-column header and this branch
+    # never triggers again. Only the reuse selection is skipped — the
+    # worker still runs the normal inspect path.
+    legacy_migration = not created and _cache_header_legacy(conn)
     reused = [
         existing[row["record_key"]] for row in candidates
-        if not force and row["record_key"] in existing
+        if not force and not legacy_migration and row["record_key"] in existing
         and existing[row["record_key"]]["source_sha256"] == row["source_sha256"]
         and existing[row["record_key"]]["status"].startswith("verified_")
         and _fresh(existing[row["record_key"]]["checked_at"])
@@ -580,6 +602,9 @@ def run(source, batch=1, *, conn=None, worker=inspect, force=False):
     return {
         "requested": len(candidates), "website_checks": len(checked),
         "reused_recent": len(reused),
+        "plaats_found": sum(
+            1 for row in list(checked) + list(reused)
+            if isinstance(row.get("plaats"), str) and row["plaats"]),
         "verified": sum(x["status"].startswith("verified_") for x in checked) + len(reused),
         "needs_manual_check": sum(not x["status"].startswith("verified_") for x in checked),
         "duration_p50_ms": durations[(n - 1) // 2] if n else None,
