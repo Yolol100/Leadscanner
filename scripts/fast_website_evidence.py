@@ -295,6 +295,8 @@ def _observatie_sentences(text):
 def _observatie_fragments(text):
     """Split captured page text on line breaks, |, and bullet separators."""
     plain = re.sub(r"<[^>]+>", " ", str(text))
+    if not re.search(r"[\r\n|•]", plain):
+        return []
     return [re.sub(r"\s+", " ", part).strip()
             for part in re.split(r"[\r\n|•]+", plain)
             if re.sub(r"\s+", " ", part).strip()]
