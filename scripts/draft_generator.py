@@ -40,7 +40,7 @@ SUBJECT = "ChatGPT-profiel van {bedrijfsnaam}"
 
 BODY = """Goedendag{naam_deel},
 
-Ik vroeg ChatGPT om een {dienst} in {plaats}. Wat mij opviel: {observatie}
+{observatie_opening}
 
 ChatGPT heeft nu bedrijfsprofielen, net als Google. Wie zijn profiel claimt, beheert zelf zijn gegevens en ziet hoe vaak ChatGPT hem noemt en naar zijn website verwijst. Later kunt u er ook uw producten aan koppelen — ook vanuit WooCommerce — en een eigen assistent testen vóór hij live gaat.
 
@@ -67,7 +67,7 @@ def render_record(record):
         if not str(record.get(field, "")).strip():
             return None, f"verplicht veld ontbreekt: {field}"
 
-    observatie = None
+    observatie_opening = None
     outcome = str(record.get("chatgpt_check_outcome") or "").strip()
     if outcome in ("wel genoemd", "niet genoemd"):
         date = str(record.get("chatgpt_check_date") or "").strip()
@@ -75,7 +75,7 @@ def render_record(record):
             return None, "ChatGPT-controle zonder datum genoteerd"
         template = (CHATGPT_OBSERVATIE_JA if outcome == "wel genoemd"
                     else CHATGPT_OBSERVATIE_NEE)
-        observatie = template.format(
+        observatie_opening = template.format(
             datum=date, dienst=record["dienst"], plaats=record["plaats"],
             bedrijfsnaam=record["company"])
     elif str(record.get("observatie", "")).strip():
@@ -84,8 +84,11 @@ def render_record(record):
         observatie = record["observatie"].strip()
         if not observatie.endswith("."):
             observatie += "."
+        observatie_opening = (
+            f"Ik vroeg ChatGPT om een {record['dienst']} in {record['plaats']}. "
+            f"Wat mij opviel: {observatie}")
 
-    if observatie is None:
+    if observatie_opening is None:
         return None, "geen echte observatie gevonden"
 
     naam = str(record.get("naam", "")).strip()
@@ -102,7 +105,7 @@ def render_record(record):
             naam_deel=naam_deel,
             dienst=record["dienst"],
             plaats=record["plaats"],
-            observatie=observatie,
+            observatie_opening=observatie_opening,
             bedrijfsnaam=record["company"],
         ),
     }
