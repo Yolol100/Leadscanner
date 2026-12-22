@@ -42,7 +42,7 @@ class TestDraftGenerator(unittest.TestCase):
                 row, reason = render_record({**BASE, "naam": name})
                 self.assertIsNone(reason)
                 self.assertEqual(row["body"], EXPECTED_BODY.replace(
-                    "Hallo J. Voorbeeld,", "Goedendag,", 1))
+                    "Hallo J. Voorbeeld,", "Hallo,", 1))
 
     def test_no_old_observation_inputs_are_required_or_used(self):
         row, reason = render_record({**BASE, "naam": "J. Voorbeeld",

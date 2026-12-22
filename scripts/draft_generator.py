@@ -40,7 +40,7 @@ def render_record(record):
     # Substitute only template slots, not placeholder-like text in input.
     body = BODY
     if not naam:
-        body = body.replace("Hallo [naam],", "Goedendag,", 1)
+        body = body.replace("Hallo [naam],", "Hallo,", 1)
     values = {"naam": naam, "dienst": record["dienst"], "plaats": record["plaats"]}
     body = re.sub(r"\[(naam|dienst|plaats)\]", lambda match: str(values[match[1]]), body)
 

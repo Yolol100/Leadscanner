@@ -20,7 +20,7 @@ Andrew Baeten
 ---
 
 [naam] wordt alleen ingevuld als die echt bekend is; anders blijft de bestaande
-aanhef «Goedendag,». [dienst] en [plaats] komen uit bewezen registervelden.
+aanhef «Hallo,». [dienst] en [plaats] komen uit bewezen registervelden.
 De vaste observatie is niet per bedrijf gecontroleerd. Behandel dit niet als
 bewijs of als verzendklare tekst. De bedrijfsclaim en toegang tot profielopties
 vereisen een eigen controle vóór externe communicatie.

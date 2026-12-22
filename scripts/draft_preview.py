@@ -19,7 +19,7 @@ registers themselves:
 - naam: only when Approved "greeting" literally has the form
   "Hoi <Firstname>," (the pattern approved_handoff validates). The current
   producer (verify_official_lead) never writes that form, so naam is
-  normally absent and the salutation stays "Goedendag,".
+  normally absent and the salutation is "Hallo,".
 
 The owner provided fixed draft copy. Do not read ChatGPTChecks or require
 an observation to render it. The fixed claim is not verification evidence;
