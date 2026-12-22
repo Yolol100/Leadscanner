@@ -171,7 +171,7 @@ class ExtractObservatieTests(unittest.TestCase):
 
 
     def test_fragment_heading_with_place_and_term_is_captured(self):
-        pages = [(HOME, "Over ons.\\nHovenier in Rotterdam")]
+        pages = [(HOME, "Over ons.\nHovenier in Rotterdam")]
         self.assertEqual(
             q._extract_observatie(pages, "Rotterdam", "hoveniers"),
             ("Hovenier in Rotterdam", HOME))
