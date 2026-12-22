@@ -72,6 +72,54 @@ class FastRefillTests(unittest.TestCase):
         self.assertLess(result["counts"]["sites_checked"], 125)
         self.assertEqual(result["emails_sent"], 0)
 
+    def test_five_approvals_do_not_wait_for_a_second_worker_wave(self):
+        rows = [hint(i) for i in range(15)]
+        source, registry = Mock(return_value={"candidates": rows}), Mock(return_value=[])
+        verifier = Mock(side_effect=approved)
+        with patch("verified_fill.MAX_WORKERS", 6):
+            result = fill_verified("Delft", ["vakbedrijven"], 8,
+                                   target=5, discoverer=source,
+                                   verifier=verifier, load_registry=registry)
+        self.assertTrue(result["complete"])
+        self.assertEqual(result["approved"], [approved(r) for r in rows[:5]])
+        self.assertEqual(result["counts"]["sites_checked"], 6)
+        self.assertCountEqual([c.args[0]["overture_id"] for c in verifier.call_args_list],
+                              [r["overture_id"] for r in rows[:6]])
+        source.assert_called_once()
+        registry.assert_called_once()
+        self.assertEqual(result["emails_sent"], 0)
+        self.assertEqual(result["mailbox_writes"], 0)
+
+    def test_near_goal_fairly_refills_after_first_wave_rejections(self):
+        rows = [hint(i) for i in range(15)]
+        accepted = [rows[i] for i in (0, 3, 6, 8, 9)]
+
+        def inspect(row, *, diagnostic):
+            if row in accepted:
+                return approved(row)
+            # Keep the production access classifications. Do not retry a 429
+            # or 403 from a discovered website as a different hint.
+            diagnostic("homepage_http_rate_limited" if row == rows[1]
+                       else "homepage_http_access_denied")
+            return None
+
+        with patch("verified_fill.MAX_WORKERS", 6), patch(
+            "verified_fill.verify_official_site", side_effect=inspect
+        ) as verifier:
+            result = fill_verified("Delft", ["vakbedrijven"], 8,
+                                   target=5, max_site_checks=10,
+                                   discoverer=Mock(return_value={"candidates": rows}),
+                                   load_registry=lambda: [])
+        self.assertTrue(result["complete"])
+        self.assertEqual(result["approved"], [approved(r) for r in accepted])
+        self.assertEqual(result["counts"]["sites_checked"], 10)
+        self.assertEqual(result["counts"]["access_reason_homepage_http_rate_limited"], 1)
+        self.assertEqual(result["counts"]["access_reason_homepage_http_access_denied"], 4)
+        self.assertCountEqual([c.args[0]["overture_id"] for c in verifier.call_args_list],
+                              [r["overture_id"] for r in rows[:10]])
+        self.assertEqual(result["emails_sent"], 0)
+        self.assertEqual(result["mailbox_writes"], 0)
+
     def test_fast_final_batch_avoids_unused_website_requests(self):
         # First 99 pass: only 2 more should be checked, not a whole batch of 24.
         count = []
