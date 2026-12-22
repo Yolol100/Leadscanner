@@ -1,4 +1,4 @@
-"""No-network tests for the DRAFT_PREVIEW wiring (draft_generator v3)."""
+"""No-network tests for the DRAFT_PREVIEW wiring (fixed draft template)."""
 import re
 import unittest
 
@@ -47,17 +47,14 @@ class BuildRecordsTests(unittest.TestCase):
         self.assertIn("dienst_enkelvoud_niet_eenduidig_bewezen",
                       manual[0]["redenen"])
 
-    def test_term_only_fact_is_not_an_observation(self):
-        _, manual = draft_preview.build_records(
-            [APPROVED], [EVIDENCE], singular_map=SINGULAR)
-        self.assertIn("geen_feit_in_facts_json", manual[0]["redenen"])
-        self.assertNotIn("observatie", manual[0]["record"])
-
-    def test_no_fact_is_manual_reason(self):
-        evidence = dict(EVIDENCE, facts_json="[]")
-        _, manual = draft_preview.build_records(
+    def test_facts_json_is_not_required_for_fixed_copy(self):
+        evidence = dict(EVIDENCE, facts_json="", plaats="Rotterdam",
+                        plaats_bron="1234 AB Rotterdam | https://voorbeeld.nl")
+        records, manual = draft_preview.build_records(
             [APPROVED], [evidence], singular_map=SINGULAR)
-        self.assertIn("geen_feit_in_facts_json", manual[0]["redenen"])
+        self.assertEqual(manual, [])
+        self.assertEqual(len(records), 1)
+        self.assertNotIn("observatie", records[0])
 
     def test_missing_or_unverified_evidence_blocks(self):
         _, manual = draft_preview.build_records(
@@ -126,7 +123,7 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(len(drafts), 1)
         self.assertTrue(re.fullmatch(r"draft-[0-9a-f]{32}",
                                      drafts[0]["draft_id"]))
-        self.assertIn("ChatGPT-profiel van Voorbeeld BV",
+        self.assertEqual("Beveelt ChatGPT jouw bedrijf aan?",
                       drafts[0]["subject"])
 
 
@@ -190,18 +187,14 @@ class ChatGPTCheckTests(unittest.TestCase):
         self.assertIsNone(draft_preview._chatgpt_check_fact(
             rows, "Voorbeeld BV", "https://voorbeeld.nl"))
 
-    def test_website_observatie_has_precedence_over_chatgpt_check(self):
+    def test_preview_records_ignore_legacy_observations_and_checks(self):
         evidence = dict(EVIDENCE, plaats="Rotterdam",
-                        plaats_bron="1234 AB Rotterdam | https://voorbeeld.nl",
-                        facts_json=(
-            '[{"kind":"observatie","term":"Wij zijn uw loodgieter in Rotterdam.",'
-            '"source_url":"https://voorbeeld.nl/over-ons"}]'))
+                        plaats_bron="1234 AB Rotterdam | https://voorbeeld.nl")
         records, manual = draft_preview.build_records(
             [APPROVED], [evidence], singular_map=SINGULAR,
             chatgpt_rows=self.checks())
         self.assertEqual(manual, [])
-        self.assertEqual(records[0]["observatie"],
-                         "uw website zegt: 'Wij zijn uw loodgieter in Rotterdam.'")
+        self.assertNotIn("observatie", records[0])
         self.assertNotIn("chatgpt_check_outcome", records[0])
 
     def test_missing_chatgptchecks_tab_is_empty_not_an_error(self):
@@ -215,31 +208,38 @@ class ChatGPTCheckTests(unittest.TestCase):
         self.assertEqual(draft_preview._read_chatgpt_checks(Reader()), [])
 
 
-class ChatGPTObservationRenderTests(unittest.TestCase):
-    def base_record(self, outcome):
-        return {
-            "company": "Voorbeeld BV", "email": "info@voorbeeld.nl",
-            "source_url": "https://voorbeeld.nl", "plaats": "Rotterdam",
-            "dienst": "loodgieter", "chatgpt_check_outcome": outcome,
-            "chatgpt_check_date": "2026-12-22",
-            "observatie_bron": "chatgpt-check 2026-12-22",
-        }
+class OwnerPreviewIntegrationTests(unittest.TestCase):
+    def test_preview_does_not_query_chatgpt_or_require_observation(self):
+        from unittest.mock import Mock, patch
+        from approved_handoff import COLS
+        from fast_website_evidence import COLUMNS
+        from test_draft_generator import EXPECTED_BODY
 
-    def test_not_mentioned_sentence_has_date_exactly_once(self):
-        row, reason = draft_generator.render_record(self.base_record("niet genoemd"))
-        self.assertIsNone(reason)
-        sentence = ("Ik vroeg ChatGPT op 2026-12-22 om een goede loodgieter in Rotterdam. "
-                    "In dat antwoord werden andere bedrijven genoemd, maar Voorbeeld BV niet.")
-        self.assertIn(sentence, row["body"])
-        self.assertEqual(row["body"].count("Ik vroeg ChatGPT"), 1)
-
-    def test_mentioned_sentence_is_truthful_and_dated(self):
-        row, reason = draft_generator.render_record(self.base_record("wel genoemd"))
-        self.assertIsNone(reason)
-        sentence = ("Ik vroeg ChatGPT op 2026-12-22 om een goede loodgieter in Rotterdam. "
-                    "Voorbeeld BV werd in dat antwoord genoemd.")
-        self.assertIn(sentence, row["body"])
-        self.assertEqual(row["body"].count("Ik vroeg ChatGPT"), 1)
+        approved_row = dict(APPROVED, greeting="Hoi Jan,")
+        evidence = dict(EVIDENCE, facts_json="", plaats="Rotterdam",
+                        plaats_bron="1234 AB Rotterdam | https://voorbeeld.nl")
+        approved_values = [list(COLS), [approved_row.get(key, "") for key in COLS]]
+        evidence_values = [list(COLUMNS), [evidence.get(key, "") for key in COLUMNS]]
+        reader, writer = Mock(), Mock()
+        with patch("registry_readonly.read_history_approved",
+                   return_value=(None, approved_values)) as read_approved, \
+                patch("fast_website_evidence._read",
+                      return_value=evidence_values) as read_evidence, \
+                patch("draft_preview.singular_branch_map", return_value=SINGULAR), \
+                patch("draft_preview._read_chatgpt_checks",
+                      side_effect=AssertionError("ChatGPTChecks is offline")), \
+                patch("draft_preview.store_drafts", return_value=1) as store:
+            result = draft_preview.run(session=reader, writer_session=writer)
+        self.assertEqual(result, {"drafts": 1, "needs_manual_check": 0,
+                                  "reason_counts": {}})
+        read_approved.assert_called_once_with(reader)
+        read_evidence.assert_called_once_with(reader, "WebsiteEvidence!A1:P2200")
+        store.assert_called_once()
+        self.assertIs(store.call_args.kwargs["session"], writer)
+        self.assertEqual(store.call_args.args[0][0]["body"],
+                         EXPECTED_BODY.replace("J. Voorbeeld", "Jan", 1))
+        reader.get.assert_not_called()
+        writer.post.assert_not_called()
 
 if __name__ == "__main__":
     unittest.main()

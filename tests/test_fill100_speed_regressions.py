@@ -12,6 +12,41 @@ from test_verified_fill_100 import hint, approved, FakeResponse
 
 
 class FastRefillTests(unittest.TestCase):
+    def test_offline_serial_and_four_workers_keep_same_first_five(self):
+        # A mocked source and mocked validation exercise the real refill loop,
+        # without any public requests, register writes, or mail.
+        rows = [hint(i) for i in range(15)]
+        suppression = [{"identity": candidate_identity(rows[2]),
+                        "row_number": 2, "status": "opt_out"}]
+        results = []
+        for workers in (1, 4):
+            source = Mock(return_value={"candidates": rows})
+            registry = Mock(return_value=suppression)
+            def inspect(row):
+                if row in (rows[0], rows[5]):
+                    return None
+                result = approved(row)
+                if row == rows[3]:
+                    result["website"] = rows[1]["website_hint"].replace(
+                        "https://", "https://sub.")
+                return result
+
+            verifier = Mock(side_effect=inspect)
+            with patch("verified_fill.MAX_WORKERS", workers):
+                result = fill_verified("Delft", ["vakbedrijven"], 8,
+                                       target=5, discoverer=source,
+                                       verifier=verifier, load_registry=registry)
+            self.assertTrue(result["complete"])
+            self.assertEqual(result["emails_sent"], 0)
+            self.assertEqual(result["mailbox_writes"], 0)
+            source.assert_called_once()
+            registry.assert_called_once()
+            self.assertNotIn(rows[2], [call.args[0] for call in verifier.call_args_list])
+            self.assertEqual(result["approved"], [approved(rows[i])
+                             for i in (1, 4, 6, 7, 8)])
+            results.append((result["approved"], result["counts"]))
+        self.assertEqual(results[0], results[1])
+
     def test_one_worker_pool_and_recovers_from_one_bad_website(self):
         calls = []
         pools = []

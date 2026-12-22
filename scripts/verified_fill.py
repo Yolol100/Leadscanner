@@ -17,7 +17,8 @@ import re
 import time
 from requests.exceptions import RequestException
 
-from dedupe_preflight import domains_match, match_candidate, normalize_company, normalize_domain
+from dedupe_preflight import (DomainOverlapIndex, match_candidate,
+                              normalize_company, normalize_domain)
 from new_leads import NATIONAL_HUBS, NATIONAL_NAMES, safe_hint
 from overture_discovery import discover
 from registry_readonly import load_discovery_suppressions
@@ -115,7 +116,8 @@ def fill_verified(region, keywords, radius_km, *, target=100,
         regions = (EXTRA_REGION_SETS[region_key] if region_key in EXTRA_REGION_SETS
                    else NATIONAL_HUBS if region_key in NATIONAL_NAMES else (region,))
     approved = []
-    seen_names, seen_domains, seen_emails = set(), set(), set()
+    seen_names, seen_emails = set(), set()
+    seen_domains = DomainOverlapIndex()
     first_name_by_domain = {}
     domain_parents = set()
     retryable_domains = set()
@@ -380,7 +382,7 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                         counts["previously_used"] += 1
                         continue
                     if (name in seen_names or email in seen_emails or
-                            any(domains_match(domain, prev) for prev in seen_domains)):
+                            seen_domains.matches(domain)):
                         counts["duplicates"] += 1
                         continue
                     seen_names.add(name)

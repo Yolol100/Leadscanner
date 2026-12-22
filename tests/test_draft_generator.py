@@ -15,52 +15,57 @@ BASE = {
 }
 
 
+EXPECTED_BODY = """Hallo J. Voorbeeld,
+
+Ik vroeg ChatGPT naar een loodgieter in Rotterdam, en ik zag dat je niet in de lijst voorkwam. Steeds meer mensen laten AI bepalen bij welk bedrijf ze uitkomen. Als je daar niet zichtbaar bent, loop je ongemerkt echte aanvragen mis.
+
+Net als Google heeft ChatGPT daarom bedrijfsprofielen. Daarmee zie je hoe vaak je bedrijf wordt genoemd en of je gegevens nog kloppen. Zie ik een fout of verouderde info? Dan pas ik dat voor je aan. Later kun je er zelfs je aanbod of een eigen assistent aan koppelen.
+
+Ik heb dit vooraf voor je nagekeken. Zal ik je sturen wie ChatGPT nu aanbeveelt?
+
+Groet,
+Andrew Baeten"""
+
+
 class TestDraftGenerator(unittest.TestCase):
-    def test_chatgpt_vorm_met_naam(self):
-        row, reden = render_record({**BASE, "naam": "J. Voorbeeld",
-                                    "chatgpt_check_outcome": "niet genoemd",
-                                    "chatgpt_check_date": "2026-12-22"})
-        self.assertIsNone(reden)
-        self.assertIn("Goedendag J. Voorbeeld,", row["body"])
-        self.assertIn(
-            "Ik vroeg ChatGPT op 2026-12-22 om een goede loodgieter in Rotterdam. "
-            "In dat antwoord werden andere bedrijven genoemd, maar "
-            "Loodgietersbedrijf Voorbeeld niet.", row["body"])
-        self.assertEqual(row["subject"],
-                         "ChatGPT-profiel van Loodgietersbedrijf Voorbeeld")
-        for col in ("draft_id", "created_at", "company", "email",
-                    "source_url", "subject", "body"):
-            self.assertIn(col, row)
+    def test_exact_fixed_copy_and_placeholders(self):
+        row, reason = render_record({**BASE, "naam": "J. Voorbeeld"})
+        self.assertIsNone(reason)
+        self.assertEqual(row["subject"], "Beveelt ChatGPT jouw bedrijf aan?")
+        self.assertEqual(row["body"], EXPECTED_BODY)
+        self.assertEqual(set(row), {"draft_id", "created_at", "company", "email",
+                                   "source_url", "subject", "body"})
 
-    def test_website_observatie_zonder_naam(self):
-        row, reden = render_record({**BASE,
-                                    "observatie": "op uw website staat nog het oude adres",
-                                    "observatie_bron": "https://voorbeeld.nl/contact"})
-        self.assertIsNone(reden)
-        self.assertTrue(row["body"].startswith("Goedendag,\n"))
+    def test_without_name_keeps_existing_fallback(self):
+        for name in (None, "", " "):
+            with self.subTest(name=name):
+                row, reason = render_record({**BASE, "naam": name})
+                self.assertIsNone(reason)
+                self.assertEqual(row["body"], EXPECTED_BODY.replace(
+                    "Hallo J. Voorbeeld,", "Goedendag,", 1))
 
-    def test_geen_observatie_geen_concept(self):
-        row, reden = render_record(dict(BASE))
-        self.assertIsNone(row)
-        self.assertIn("geen echte observatie", reden)
+    def test_no_old_observation_inputs_are_required_or_used(self):
+        row, reason = render_record({**BASE, "naam": "J. Voorbeeld",
+                                    "chatgpt_check_outcome": "wel genoemd",
+                                    "observatie": "not-used"})
+        self.assertIsNone(reason)
+        self.assertEqual(row["body"], EXPECTED_BODY)
 
-    def test_observatie_zonder_bron_geweigerd(self):
-        row, reden = render_record({**BASE, "observatie": "iets klopt niet"})
-        self.assertIsNone(row)
-        self.assertIn("zonder bron", reden)
+    def test_required_fields_remain_required(self):
+        for key in BASE:
+            for missing in (None, "", " "):
+                with self.subTest(key=key, missing=missing):
+                    row, reason = render_record({**BASE, key: missing})
+                    self.assertIsNone(row)
+                    self.assertIn(key, reason)
 
-    def test_chatgpt_controle_zonder_datum_geweigerd(self):
-        row, reden = render_record({**BASE,
-                                    "chatgpt_check_outcome": "niet genoemd"})
-        self.assertIsNone(row)
-        self.assertIn("zonder datum", reden)
+    def test_template_document_matches_generator(self):
+        from draft_generator import BODY, SUBJECT
 
-    def test_verplicht_veld_ontbreekt(self):
-        record = dict(BASE)
-        del record["email"]
-        row, reden = render_record(record)
-        self.assertIsNone(row)
-        self.assertIn("email", reden)
+        doc = (Path(__file__).resolve().parents[1] /
+               "templates" / "definitief-sjabloon.md").read_text(encoding="utf-8")
+        section = doc.split("\n---\n", 2)[1].strip()
+        self.assertEqual(section, "Onderwerp: " + SUBJECT + "\n\n" + BODY)
 
 
 if __name__ == "__main__":

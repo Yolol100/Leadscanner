@@ -1,62 +1,31 @@
 #!/usr/bin/env python3
-"""Draft-generator voor de definitieve leadmail (v3, vastgesteld 22 dec 2026).
+"""Render the fixed owner-approved lead copy as a draft only.
 
-Rendert ALLEEN het definitieve sjabloon uit templates/definitief-sjabloon.md
-en schrijft concepten in het DraftQueue-formaat
-(draft_id, created_at, company, email, source_url, subject, body).
-
-Verzendt NOOIT iets: er is bewust geen transport, SMTP of mail-integratie
-in dit script (zie ook scripts/no_send_receipt.py en docs/lead-only-scope.md).
-
-Invoer: JSON-lijst met records (bijv. afgeleid van WebsiteEvidence):
-  {
-    "company": "...",               # verplicht
-    "email": "...",                 # verplicht (gepubliceerd zakelijk adres)
-    "source_url": "...",            # verplicht (officiële website)
-    "plaats": "...",                # verplicht
-    "dienst": "...",                # verplicht (branche in gewone taal)
-    "naam": "...",                  # optioneel - alleen echt geïdentificeerd
-    "observatie": "...",            # optioneel - één feit uit facts_json
-    "observatie_bron": "...",       # verplicht bij observatie (citaat/URL)
-    "chatgpt_niet_genoemd": true,   # optioneel - handmatige ChatGPT-controle
-    "chatgpt_controle_datum": "..." # verplicht bij chatgpt_niet_genoemd
-  }
-
-Regels:
-- Max 1 observatie per mail. De ChatGPT-vorm wint van een website-observatie.
-- Geen observatie, of een observatie zonder bron/datum = GEEN concept;
-  het record gaat naar needs_manual_check.
-- [naam] alleen als echt gevuld; anders aanhef "Goedendag," zonder naam.
-- Ontbrekende verplichte velden = needs_manual_check.
+Company, public business email, official page, place and service are
+required. Name is optional; the existing unnamed fallback stays in place.
+The fixed observation is copy, not company-specific verification evidence.
+This module never sends or connects to mail.
 """
 
 import json
+import re
 import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-SUBJECT = "ChatGPT-profiel van {bedrijfsnaam}"
+SUBJECT = "Beveelt ChatGPT jouw bedrijf aan?"
 
-BODY = """Goedendag{naam_deel},
+BODY = """Hallo [naam],
 
-{observatie_opening}
+Ik vroeg ChatGPT naar een [dienst] in [plaats], en ik zag dat je niet in de lijst voorkwam. Steeds meer mensen laten AI bepalen bij welk bedrijf ze uitkomen. Als je daar niet zichtbaar bent, loop je ongemerkt echte aanvragen mis.
 
-ChatGPT heeft nu bedrijfsprofielen, net als Google. Wie zijn profiel claimt, beheert zelf zijn gegevens en ziet hoe vaak ChatGPT hem noemt en naar zijn website verwijst. Later kunt u er ook uw producten aan koppelen — ook vanuit WooCommerce — en een eigen assistent testen vóór hij live gaat.
+Net als Google heeft ChatGPT daarom bedrijfsprofielen. Daarmee zie je hoe vaak je bedrijf wordt genoemd en of je gegevens nog kloppen. Zie ik een fout of verouderde info? Dan pas ik dat voor je aan. Later kun je er zelfs je aanbod of een eigen assistent aan koppelen.
 
-Ik heb gratis nagekeken wat ChatGPT vandaag over {bedrijfsnaam} zegt. Zal ik u in een paar regels sturen wat klopt en wat niet?
+Ik heb dit vooraf voor je nagekeken. Zal ik je sturen wie ChatGPT nu aanbeveelt?
 
-Antwoord 'ja' en ik stuur het. Antwoord 'nee' en u hoort nooit meer iets.
-
-Andrew Baeten
-Webactueel"""
-
-CHATGPT_OBSERVATIE_NEE = (
-    "Ik vroeg ChatGPT op {datum} om een goede {dienst} in {plaats}. "
-    "In dat antwoord werden andere bedrijven genoemd, maar {bedrijfsnaam} niet.")
-CHATGPT_OBSERVATIE_JA = (
-    "Ik vroeg ChatGPT op {datum} om een goede {dienst} in {plaats}. "
-    "{bedrijfsnaam} werd in dat antwoord genoemd.")
+Groet,
+Andrew Baeten"""
 
 REQUIRED = ("company", "email", "source_url", "plaats", "dienst")
 
@@ -64,35 +33,16 @@ REQUIRED = ("company", "email", "source_url", "plaats", "dienst")
 def render_record(record):
     """Geef (draft_row, None) of (None, reden) voor needs_manual_check."""
     for field in REQUIRED:
-        if not str(record.get(field, "")).strip():
+        if not str(record.get(field) or "").strip():
             return None, f"verplicht veld ontbreekt: {field}"
 
-    observatie_opening = None
-    outcome = str(record.get("chatgpt_check_outcome") or "").strip()
-    if outcome in ("wel genoemd", "niet genoemd"):
-        date = str(record.get("chatgpt_check_date") or "").strip()
-        if not date:
-            return None, "ChatGPT-controle zonder datum genoteerd"
-        template = (CHATGPT_OBSERVATIE_JA if outcome == "wel genoemd"
-                    else CHATGPT_OBSERVATIE_NEE)
-        observatie_opening = template.format(
-            datum=date, dienst=record["dienst"], plaats=record["plaats"],
-            bedrijfsnaam=record["company"])
-    elif str(record.get("observatie", "")).strip():
-        if not str(record.get("observatie_bron", "")).strip():
-            return None, "observatie zonder bron (citaat/URL ontbreekt)"
-        observatie = record["observatie"].strip()
-        if not observatie.endswith("."):
-            observatie += "."
-        observatie_opening = (
-            f"Ik vroeg ChatGPT om een {record['dienst']} in {record['plaats']}. "
-            f"Wat mij opviel: {observatie}")
-
-    if observatie_opening is None:
-        return None, "geen echte observatie gevonden"
-
-    naam = str(record.get("naam", "")).strip()
-    naam_deel = f" {naam}" if naam else ""
+    naam = str(record.get("naam") or "").strip()
+    # Substitute only template slots, not placeholder-like text in input.
+    body = BODY
+    if not naam:
+        body = body.replace("Hallo [naam],", "Goedendag,", 1)
+    values = {"naam": naam, "dienst": record["dienst"], "plaats": record["plaats"]}
+    body = re.sub(r"\[(naam|dienst|plaats)\]", lambda match: str(values[match[1]]), body)
 
     row = {
         "draft_id": "draft-" + uuid.uuid4().hex,
@@ -100,14 +50,8 @@ def render_record(record):
         "company": record["company"],
         "email": record["email"],
         "source_url": record["source_url"],
-        "subject": SUBJECT.format(bedrijfsnaam=record["company"]),
-        "body": BODY.format(
-            naam_deel=naam_deel,
-            dienst=record["dienst"],
-            plaats=record["plaats"],
-            observatie_opening=observatie_opening,
-            bedrijfsnaam=record["company"],
-        ),
+        "subject": SUBJECT,
+        "body": body,
     }
     return row, None
 
