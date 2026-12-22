@@ -175,7 +175,8 @@ def _has_named_company(answer):
 
 
 
-def build_records(approved_rows, evidence_rows, singular_map=None,\n                 chatgpt_rows=()):
+def build_records(approved_rows, evidence_rows, singular_map=None,
+                 chatgpt_rows=()):
     """Join register rows into generator records + manual-check reasons.
 
     Pure function: rows are dicts keyed by the register column names.
