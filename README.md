@@ -7,7 +7,8 @@ Eén zoekopdracht, één bestaande engine, één privéregister. Webactueel Work
 1. **Opdracht:** neem het gewenste aantal en de bestaande doelgroepregels. Standaard: 15 Nederlandse installatiebedrijven (inclusief garagedeurinstallateurs), bouwbedrijven, autogarages en motorreparatiebedrijven. Alleen passende primaire broncategorieën.
 2. **Zoeken en verifiëren:** start één owner-only V2-opdracht via [issue #1720](https://github.com/Yolol100/Leadscanner/issues/1720), met `VERIFIED_GOAL_<aantal>` (1–1000) en één uniek opaque request-ID. De bestaande GitHub Actions-engine leest de volledige historische uitsluitingen vóór websitebezoek, gebruikt PDOK/Overture en verifieert de officiële bedrijfswebsite, actuele lokale activiteit en het letterlijk gepubliceerde algemene zakelijke e-mailadres. Geen losse CHECK vooraf als de engine dezelfde preflight zelf uitvoert.
 3. **Registreren:** laat de bestaande engine uitsluitend geverifieerde nieuwe bedrijven atomair registreren in Approved, WebsiteEvidence en LeadHistory. Hergebruik dezelfde run en bestaande readback; hervat geen onzekere write met een nieuwe opdracht.
-4. **Opleveren:** de onafhankelijke privé-eindcontrole en anonieme resultaatrapportage gebruiken één runner met gescheiden stappen. Lees het eindresultaat van dezelfde run. Rapporteer exact het geverifieerde aantal, eventueel tekort en echte blokkades. Candidates en maximaal 25 bestaande NoWebsiteHints zijn afzonderlijke onbewezen hints en tellen niet mee.
+4. **Concept (alleen op eigenaar-opdracht `DRAFT_PREVIEW`):** de draft-generator maakt met het definitieve sjabloon (templates/definitief-sjabloon.md) concepten in DraftQueue, alleen voor records met bewezen plaats en observatie (met bron); de rest gaat naar needs_manual_check. Er wordt nooit verzonden.
+5. **Opleveren:** de onafhankelijke privé-eindcontrole en anonieme resultaatrapportage gebruiken één runner met gescheiden stappen. Lees het eindresultaat van dezelfde run. Rapporteer exact het geverifieerde aantal, eventueel tekort en echte blokkades. Candidates en maximaal 25 bestaande NoWebsiteHints zijn afzonderlijke onbewezen hints en tellen niet mee.
 
 ## Alleen wanneer nodig
 
@@ -16,6 +17,6 @@ Eén zoekopdracht, één bestaande engine, één privéregister. Webactueel Work
 
 ## Grenzen
 
-Geen tweede CRM, scanner of register; geen persoonsverrijking, verzonnen e-mailadressen, scraping van afgeschermde bronnen, automatische mailconcepten of verzending. Historische leads, dubbelen, bounces en opt-outs blijven uitgesloten. Een gepubliceerd info@-adres is geen contacttoestemming of koopintentie.
+Geen tweede CRM, scanner of register; geen persoonsverrijking, verzonnen e-mailadressen, scraping van afgeschermde bronnen of verzending. Mailconcepten bestaan uitsluitend via de begrensde DRAFT_PREVIEW-stap hierboven. Historische leads, dubbelen, bounces en opt-outs blijven uitgesloten. Een gepubliceerd info@-adres is geen contacttoestemming of koopintentie.
 
-GitHub Actions voert de bestaande engine en CI uit. ChatGPT coördineert en presenteert; bestaande plugins geven toegang tot de private gegevens. Technische details: [zoekcontract](docs/lead-only-scope.md), [vervolgworkflow](docs/chatgpt-followup.md), [releasebewijs](docs/release-receipt-contract.md).
+GitHub Actions voert de bestaande engine en CI uit. Muse coördineert (regie en eindcontrole); ChatGPT voert alleen uit op opdracht. Bestaande plugins geven toegang tot de private gegevens. Technische details: [zoekcontract](docs/lead-only-scope.md), [vervolgworkflow](docs/chatgpt-followup.md), [releasebewijs](docs/release-receipt-contract.md).
