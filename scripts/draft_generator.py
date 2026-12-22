@@ -81,7 +81,7 @@ def render_record(record):
     naam_deel = f" {naam}" if naam else ""
 
     row = {
-        "draft_id": uuid.uuid4().hex[:16],
+        "draft_id": "draft-" + uuid.uuid4().hex,
         "created_at": datetime.now(timezone.utc).isoformat(),
         "company": record["company"],
         "email": record["email"],

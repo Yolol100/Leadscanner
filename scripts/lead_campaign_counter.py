@@ -8,12 +8,12 @@ from __future__ import annotations
 from datetime import datetime
 
 from approved_handoff import _read_history
-from fast_website_evidence import COLUMNS, _digest, _read
+from fast_website_evidence import COLUMNS, LEGACY_COLUMNS, _digest, _read
 from private_candidate_handoff import SHEET_ID, authorized_writer
 
 CONFIRMED = frozenset({"verified_with_detail", "verified_activity_only"})
 MANUAL = "needs_manual_check"
-EVIDENCE_RANGE = "WebsiteEvidence!A1:N2200"
+EVIDENCE_RANGE = "WebsiteEvidence!A1:P2200"
 
 
 def _date(value):
@@ -51,14 +51,18 @@ def verified_count(since_utc, *, session=None, run_id=None, capacity_goal=None):
     base = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID
     history = _read_history(conn, base)
     raw = _read(conn, EVIDENCE_RANGE)
-    if not raw or raw[0] != list(COLUMNS):
+    # Rows written before plaats existed carry the legacy 14-column header;
+    # the values API also trims trailing empty cells. Both shapes are
+    # accepted and padded, never reinterpreted.
+    if not raw or raw[0] not in (list(COLUMNS), list(LEGACY_COLUMNS)):
         raise RuntimeError("campaign_evidence_headers_invalid")
 
     official = {}
     allowed_statuses = CONFIRMED | {MANUAL}
     for line in raw[1:]:
-        if len(line) != len(COLUMNS):
+        if len(line) > len(COLUMNS):
             raise RuntimeError("campaign_evidence_row_invalid")
+        line = list(line) + [""] * (len(COLUMNS) - len(line))
         rec = dict(zip(COLUMNS, line))
         if rec["source_tab"] != "Approved":
             continue
