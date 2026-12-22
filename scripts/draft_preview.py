@@ -268,7 +268,14 @@ def run(*, session=None, writer_session=None):
     drafts, render_manual = render_all(records)
     manual.extend(render_manual)
     stored = store_drafts(drafts, session=writer_session) if drafts else 0
-    return {"drafts": stored, "needs_manual_check": len(manual)}
+    # Aggregate the fixed reason codes only — never prospect data — so the
+    # owner output shows WHY records need a manual check, not just how many.
+    reason_counts = {}
+    for item in manual:
+        for code in item.get("redenen") or []:
+            reason_counts[code] = reason_counts.get(code, 0) + 1
+    return {"drafts": stored, "needs_manual_check": len(manual),
+            "reason_counts": reason_counts}
 
 
 def run_for_owner(event=None):
@@ -276,6 +283,9 @@ def run_for_owner(event=None):
     result = run()
     print("DRAFT_PREVIEW=drafts " + str(result["drafts"])
           + " needs_manual_check " + str(result["needs_manual_check"]))
+    counts = result.get("reason_counts") or {}
+    print("DRAFT_PREVIEW_REASONS=" + " ".join(
+        code + ":" + str(counts[code]) for code in sorted(counts)))
 
 
 def main():

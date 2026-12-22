@@ -438,6 +438,7 @@ class FastOfficialEvidenceTests(unittest.TestCase):
         with patch.object(q,"_input",return_value=(inp,"hash")), \
              patch.object(q,"_cache_id",return_value=(123,False)), \
              patch.object(q,"_cache",return_value={recent["record_key"]:recent}), \
+             patch.object(q,"_cache_header_legacy",return_value=False), \
              patch.object(q,"_persist") as writes:
             result=q.run("Approved",1,conn=Mock(),
                          worker=lambda _:self.fail("should use cached entry"))
