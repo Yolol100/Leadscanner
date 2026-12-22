@@ -3,6 +3,7 @@ import re
 import unittest
 
 import draft_preview
+import draft_generator
 import leads_chat_command as command
 
 APPROVED = {
