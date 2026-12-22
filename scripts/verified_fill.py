@@ -340,8 +340,11 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                 remaining_target = target - len(approved)
                 if remaining_target <= 0 or remaining_budget <= 0:
                     break
-                # Near the target, do not check 24 more sites just to add one.
-                batch_size = min(CHUNK, remaining_budget, max(1, remaining_target * 2))
+                # Near the goal, let one existing worker wave finish before
+                # queuing a second. Otherwise a completed goal can still wait
+                # for a second wave of websites whose answers cannot be used.
+                batch_cap = MAX_WORKERS if remaining_target <= MAX_WORKERS else CHUNK
+                batch_size = min(CHUNK, batch_cap, remaining_budget, remaining_target * 2)
                 block = possible[index:index + batch_size]
                 index += len(block)
                 verify_start = time.monotonic()
