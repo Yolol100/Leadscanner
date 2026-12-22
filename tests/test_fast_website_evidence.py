@@ -702,6 +702,10 @@ class FastOfficialEvidenceTests(unittest.TestCase):
         expected = [list(q.COLUMNS), [str(fresh.get(k, "")) for k in q.COLUMNS]]
         conn = Mock()
         conn.post.return_value.status_code = 200
+        conn.get.return_value.status_code = 200
+        conn.get.return_value.json.return_value = {"sheets": [
+            {"properties": {"sheetId": 345, "gridProperties": {
+                "columnCount": len(q.COLUMNS)}}}]}
         with patch.object(q, "_read", return_value=expected) as read:
             q._persist(conn, 345, {old["record_key"]: old}, [fresh])
         request = conn.post.call_args.kwargs["json"]["requests"][0]["updateCells"]
@@ -755,6 +759,10 @@ class FastOfficialEvidenceTests(unittest.TestCase):
     def test_final_readback_mismatch_blocks(self):
         client=Mock()
         client.post.return_value.status_code=200
+        client.get.return_value.status_code=200
+        client.get.return_value.json.return_value={"sheets":[
+            {"properties":{"sheetId":125,"gridProperties":{
+                "columnCount":len(q.COLUMNS)}}}]}
         with patch.object(q,"_read",return_value=[["wrong"]]):
             with self.assertRaisesRegex(RuntimeError,"readback"):
                 q._persist(client,125,{},[verified()])

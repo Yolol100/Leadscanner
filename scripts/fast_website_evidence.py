@@ -479,6 +479,54 @@ def _cache_rows_after_retention(existing, new):
     return merged
 
 
+def _tab_column_count(conn, sheet_id):
+    """Live column count of the evidence tab grid; fail closed if unproven.
+
+    The live tab was created with the legacy 14-column grid, while the
+    code now writes len(COLUMNS) columns. The Sheets API rejects an
+    updateCells range wider than the grid, so the width must be proven
+    from the spreadsheet metadata before every write. A missing or
+    malformed answer is never guessed: the write simply does not happen.
+    """
+    base = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID
+    resp = conn.get(
+        base + "?fields=sheets(properties(sheetId,gridProperties(columnCount)))",
+        timeout=30)
+    if resp.status_code != 200:
+        raise RuntimeError("evidence_private_write_failed")
+    try:
+        for sheet in resp.json().get("sheets", []):
+            prop = sheet.get("properties", {})
+            if prop.get("sheetId") == sheet_id:
+                count = prop.get("gridProperties", {}).get("columnCount")
+                if type(count) is int:
+                    return count
+                break
+    except (AttributeError, TypeError, ValueError):
+        pass
+    raise RuntimeError("evidence_private_write_failed")
+
+
+def _ensure_grid_width(conn, sheet_id):
+    """Widen the evidence tab grid once to the current COLUMNS width.
+
+    lead_campaign_counter.require_capacity demands the live grid is
+    exactly len(COLUMNS) wide, so the grid itself must actually grow;
+    this is the single place that grows it. A grid that is already wide
+    enough (including a freshly created tab, which _cache_id creates at
+    full width) needs no expansion call.
+    """
+    missing = len(COLUMNS) - _tab_column_count(conn, sheet_id)
+    if missing <= 0:
+        return
+    url = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID
+    resp = conn.post(url + ":batchUpdate", timeout=30, json={"requests": [{
+        "appendDimension": {"sheetId": sheet_id, "dimension": "COLUMNS",
+                            "length": missing}}]})
+    if resp.status_code != 200:
+        raise RuntimeError("evidence_private_write_failed")
+
+
 def _persist(conn, sheet_id, existing, new):
     merged = _cache_rows_after_retention(existing, new)
     expected = [list(COLUMNS)] + [[str(row.get(k, "")) for k in COLUMNS]
@@ -489,6 +537,7 @@ def _persist(conn, sheet_id, existing, new):
     cell_rows = [{"values": [
         {"userEnteredValue": {"stringValue": c}} if c else {} for c in row
     ]} for row in padded]
+    _ensure_grid_width(conn, sheet_id)
     url = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID
     resp = conn.post(url + ":batchUpdate", timeout=45, json={"requests": [{
         "updateCells": {"range": {"sheetId": sheet_id, "startRowIndex": 0,

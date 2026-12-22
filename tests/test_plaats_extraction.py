@@ -155,6 +155,10 @@ class CacheShapeTests(unittest.TestCase):
         trimmed = [expected[0], expected[1][:14]]
         conn = Mock()
         conn.post.return_value.status_code = 200
+        conn.get.return_value.status_code = 200
+        conn.get.return_value.json.return_value = {"sheets": [
+            {"properties": {"sheetId": 345, "gridProperties": {
+                "columnCount": len(q.COLUMNS)}}}]}
         with patch.object(q, "_read", return_value=trimmed):
             q._persist(conn, 345, {}, [fresh])
 

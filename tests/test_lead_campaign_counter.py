@@ -39,7 +39,8 @@ class CampaignCounterTests(unittest.TestCase):
             {"properties": {"title": name, "gridProperties": {
                 "rowCount": rows, "columnCount": cols}}}
             for name, rows, cols in (("LeadHistory", 10000, 8),
-                                     ("WebsiteEvidence", 2200, 14),
+                                     ("WebsiteEvidence", 2200,
+                                      len(campaign.COLUMNS)),
                                      ("Approved", 101, 9))]}
         h, e = [None] * 1948, [None] * 971
         campaign.require_capacity(conn, "fixture", h, e, 1000)
