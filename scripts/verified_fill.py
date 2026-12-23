@@ -266,7 +266,7 @@ def fill_verified(region, keywords, radius_km, *, target=100,
 
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
         for hints in prioritized_source_batches():
-            if len(approved) == target or counts["sites_checked"] >= max_site_checks:
+            if len(approved) == target or (max_site_checks is not None and counts["sites_checked"] >= max_site_checks):
                 break
             possible = []
             primary_domains = set()
@@ -347,7 +347,7 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                 remaining_budget = (max_site_checks - counts["sites_checked"]
                                     if max_site_checks is not None else None)
                 remaining_target = target - len(approved)
-                if remaining_target <= 0 or remaining_budget <= 0:
+                if remaining_target <= 0 or (remaining_budget is not None and remaining_budget <= 0):
                     break
                 # Near the goal, let one existing worker wave finish before
                 # queuing a second. Otherwise a completed goal can still wait
