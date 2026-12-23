@@ -288,7 +288,7 @@ def load_light_scan_suppressions(session=None):
         identity = candidate_identity({"company": company, "website": website, "email": email})
         if not identity["company"] or not identity["domains"] or not identity["emails"]:
             raise RuntimeError("lead_history_light_incomplete")
-        result.append({"identity": identity, "status": status_row[0],
+        # Scan suppresses by domain/email only; names alone can collide.\n        identity["company"] = ""\n        result.append({"identity": identity, "status": status_row[0],
                        "row_number": index})
 
     (queue_identity,) = _read_light_columns(
@@ -302,7 +302,7 @@ def load_light_scan_suppressions(session=None):
         identity = candidate_identity({"company": company, "website": source, "email": email})
         if not identity["company"] or not identity["domains"] or not identity["emails"]:
             raise RuntimeError("draft_queue_light_incomplete")
-        result.append({"identity": identity, "status": "draft_queued",
+        # Scan suppresses by domain/email only; names alone can collide.\n        identity["company"] = ""\n        result.append({"identity": identity, "status": "draft_queued",
                        "row_number": index})
     return result
 
