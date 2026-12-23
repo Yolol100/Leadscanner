@@ -86,7 +86,7 @@ class ScheduledLeadTests(unittest.TestCase):
                 self.assertEqual(verified_fill._single(), 0)
         self.assertEqual(json.loads(output.getvalue())["status"], "partial")
         self.assertEqual(fetch.call_args.kwargs["target"], 73)
-        self.assertIsNone(fetch.call_args.kwargs["max_site_checks"])
+        self.assertNotIn("max_site_checks", fetch.call_args.kwargs)
 
     def test_workflow_keeps_source_smoke_but_no_second_discovery_entry(self):
         config = (Path(__file__).resolve().parents[1] /
