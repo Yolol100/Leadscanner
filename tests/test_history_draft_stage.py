@@ -78,6 +78,7 @@ class HistoryDraftStage(unittest.TestCase):
         self.assertTrue(evidence["place_evidence"].endswith(r["website"]))
         row = h.draft_for(r,evidence)
         self.assertEqual(row["subject"], "Beveelt ChatGPT jouw bedrijf aan?")
+        self.assertIs(row["verzendgereed"],False)
         self.assertTrue(row["body"].startswith("Hallo,\n"))
         self.assertIn("een restaurant in Rotterdam", row["body"])
         self.assertEqual(row["draft_id"], h.draft_for(r,evidence)["draft_id"])
@@ -95,8 +96,42 @@ class HistoryDraftStage(unittest.TestCase):
             return f
         with patch.object(h,"services", return_value={"restaurants":"restaurant","bloemisten":"bloemist"}):
             self.assertEqual(h.inspect_existing(r,inspector=fake("Ons restaurant."))[1],"plaats_not_proved")
-            self.assertEqual(h.inspect_existing(r,inspector=fake("Ons restaurant. 1234 AB Rotterdam. Bloemist."))[1],"dienst_not_unique")
+            self.assertEqual(h.inspect_existing(r,inspector=fake("Ons restaurant. 1234 AB Rotterdam. Onze bloemist."))[1],"dienst_not_unique")
             self.assertEqual(h.inspect_existing(r,inspector=fake("Contact info@example2.example", "contact"))[1],"plaats_not_proved")
+
+    def test_active_missing_default_branches_exact_page(self):
+        r = record(3)
+        for branch, dienst, own in (("bakkerijen","bakkerij","Onze bakkerij"),
+                                   ("slagerijen","slagerij","Onze slagerij"),
+                                   ("woonwinkels","meubelwinkel","Onze meubelwinkel")):
+            with self.subTest(branch=branch):
+                def inspector(record, evidence_observer):
+                    evidence_observer("homepage","",SimpleNamespace(texts=[own+". 1234 AB Rotterdam."]))
+                    return {"status":"PUBLISHED","reason":"exact_homepage_address","source_url":record["website"],"pages":1}
+                with patch.object(h.branch_concepts, "prepare_source", wraps=h.branch_concepts.prepare_source) as fold:
+                    evidence, reason = h.inspect_existing(r, inspector=inspector)
+                self.assertEqual(fold.call_count, 1)
+                self.assertEqual(reason,"ready")
+                self.assertEqual((evidence["branch"],evidence["dienst"]),(branch,dienst))
+                row = h.draft_for(r,evidence)
+                self.assertIn("een "+dienst+" in Rotterdam,", row["body"])
+                self.assertIs(row["verzendgereed"], False)
+                self.assertNotIn("[",row["body"])
+
+    def test_saved_draft_exact_copy_flag_and_source_binding(self):
+        r=record(1)
+        evidence,_=fake_proof(r)
+        draft=h.draft_for(r,evidence)
+        self.assertTrue(h.valid_saved_draft(r,evidence,draft))
+        self.assertFalse(h.valid_saved_draft(r,evidence,dict(draft,verzendgereed=True)))
+        self.assertFalse(h.valid_saved_draft(r,evidence,dict(draft,body="unapproved")))
+        unflagged=dict(draft); del unflagged["verzendgereed"]
+        self.assertFalse(h.valid_saved_draft(r,evidence,unflagged))
+        other=dict(evidence,source_url="https://unrelated.example/contact",
+                   place_evidence="1234 AB Rotterdam | https://unrelated.example/contact",
+                   service_evidence=dict(evidence["service_evidence"],source_url="https://unrelated.example/contact"))
+        with self.assertRaisesRegex(RuntimeError,"fresh_email_result_conflict"):
+            h.draft_for(r,other)
 
     def test_batch_post_read_suppression_change(self):
         pool, queue, _ = fixture(2)

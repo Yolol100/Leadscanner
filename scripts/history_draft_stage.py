@@ -17,7 +17,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import sqlite3
 import stat
 import time
@@ -27,7 +26,7 @@ import draft_preview
 import email_publication_audit as publication
 import email_publication_gap_retest as gap
 from dedupe_preflight import DomainOverlapIndex, candidate_identity
-from fast_website_evidence import _extract_plaats, _mentions
+from fast_website_evidence import _extract_plaats
 from registry_readonly import DRAFT_QUEUE_HEADERS, DRAFT_QUEUE_ID
 from target_scope import is_blocked_place
 from verify_official_lead import BRANCH_PROOF, GENERAL, MAIL_RE, norm
@@ -37,10 +36,7 @@ MAX_PINNED_POOL = 2097
 BATCHES = (25, 50)
 WORKERS = 4
 PROOF_TTL = 24 * 3600
-ACTION = {
-    "webshops": r"\b(?:in (?:je |uw |de )?winkelwagen|(?:toevoegen|voeg toe) aan (?:je |uw |de )?winkelwagen|add to cart)\b",
-    "online diensten": r"\b(?:boek (?:je |uw |een )?(?:online consult|videoconsult|online sessie)|(?:online consult|videoconsult|online sessie) (?:boeken|inplannen)|book (?:a )?video consultation)\b",
-}
+ACTION = branch_concepts.ACTION
 
 
 def utc():
@@ -138,27 +134,29 @@ def inspect_existing(record, *, inspector=publication.inspect):
     if not place or not place_source:
         return None, "plaats_not_proved"
     candidates = []
+    folded_source = branch_concepts.prepare_source(matches[0])
     for branch, dienst in services().items():
         if branch not in BRANCH_PROOF:
             continue
         if is_blocked_place(norm(record["company"]), norm(dienst),
                             allow_online=branch in ACTION):
             continue
-        if branch in ACTION and not re.search(ACTION[branch], norm(matches[0])):
+        action = branch_concepts.action_proof(branch, matches[0], outcome["source_url"], folded_source)
+        if branch in ACTION and not action:
             continue
-        proof = _mentions(sources, branch_concepts.proof_terms(branch), 1)
+        proof = branch_concepts.service_proof(branch, matches[0], outcome["source_url"], folded_source)
         if proof:
-            candidates.append((branch, dienst, proof[0]))
+            candidates.append((branch, dienst, proof, action))
     if len(candidates) != 1:
         return None, "dienst_not_unique"
-    branch, dienst, proof = candidates[0]
+    branch, dienst, proof, action = candidates[0]
     return {
         "company": record["company"], "email": record["email"],
         "source_url": outcome["source_url"], "plaats": place,
         "dienst": dienst, "branch": branch, "template_id": branch_concepts.TEMPLATE_ID,
         "naam": "", "checked_at": utc(),
         "place_evidence": place_source, "service_evidence": proof,
-        "publication_reason": outcome["reason"],
+        "publication_reason": outcome["reason"], "action_evidence": action,
     }, "ready"
 
 
@@ -168,6 +166,9 @@ def draft_for(record, evidence):
             or evidence.get("publication_reason") not in
             {"exact_homepage_address", "exact_contact_address"}):
         raise RuntimeError("draft_proof_binding_invalid")
+    publication.validate_result(record, {"status": "PUBLISHED",
+        "reason": evidence["publication_reason"], "source_url": evidence.get("source_url"),
+        "pages": 1 if evidence["publication_reason"] == "exact_homepage_address" else 2})
     row, reason = branch_concepts.render_history(evidence)
     if reason or not row:
         raise RuntimeError("draft_template_incomplete")
@@ -176,6 +177,21 @@ def draft_for(record, evidence):
     row["draft_id"] = "draft-" + hashlib.sha256(
         ("historical-draft-v1\0" + record["record_key"]).encode()).hexdigest()[:32]
     return row
+
+
+def valid_saved_draft(record, evidence, row):
+    """Rerender exact approved copy before private queue/mailbox handoff."""
+    try:
+        if row.get("verzendgereed") is not False:
+            return False
+        expected = draft_for(record, evidence)
+        created = datetime.fromisoformat(row["created_at"])
+        if created.tzinfo is None or created > datetime.now(timezone.utc):
+            return False
+        expected["created_at"] = row["created_at"]
+        return row == expected
+    except (ValueError, TypeError, KeyError, RuntimeError, AttributeError):
+        return False
 
 
 class Ledger:
@@ -331,6 +347,8 @@ class Ledger:
             with self.db:
                 for key, source, evidence, draft, state in rows:
                     record, proof, row = json.loads(source), json.loads(evidence), json.loads(draft)
+                    if not valid_saved_draft(record, proof, row):
+                        raise RuntimeError("draft_review_state_invalid")
                     expected = [row[c] for c in DRAFT_QUEUE_HEADERS]
                     found = queue.get(row["draft_id"])
                     if found is not None:
@@ -375,7 +393,10 @@ class Ledger:
         if len(found)!=1:
             return False
         source, evidence, saved = map(json.loads,found[0])
-        if row!=saved or not 0 <= (datetime.now(timezone.utc)-datetime.fromisoformat(evidence["checked_at"])).total_seconds() < PROOF_TTL:
+        if (not valid_saved_draft(source, evidence, saved)
+                or row != {c: saved[c] for c in DRAFT_QUEUE_HEADERS}):
+            return False
+        if not 0 <= (datetime.now(timezone.utc)-datetime.fromisoformat(evidence["checked_at"])).total_seconds() < PROOF_TTL:
             return False
         pool, exclusions, raw_queue = loader()
         expected = [row[c] for c in DRAFT_QUEUE_HEADERS]
@@ -399,8 +420,9 @@ class Ledger:
         out=[]
         for (raw,) in self.db.execute("SELECT draft FROM stage WHERE status='ready' AND queue_state='confirmed' ORDER BY position"):
             row=json.loads(raw)
-            if row["draft_id"] not in skip and self.mailbox_row_allowed(row,loader=loader,suppressed=suppressed):
-                out.append(dict((c,row[c]) for c in DRAFT_QUEUE_HEADERS))
+            projected = {c: row[c] for c in DRAFT_QUEUE_HEADERS}
+            if row["draft_id"] not in skip and self.mailbox_row_allowed(projected,loader=loader,suppressed=suppressed):
+                out.append(projected)
                 if len(out)==size:
                     break
         return out
