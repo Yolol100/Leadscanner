@@ -643,7 +643,7 @@ class FastOfficialEvidenceTests(unittest.TestCase):
         detail = q.inspect_verified(candidate, official, official["_captured_pages"])
         self.assertEqual(detail["status"], "verified_with_detail")
 
-    def test_scheduled_discovery_caps_requests_and_keeps_empty_approved(self):
+    def test_scheduled_discovery_has_no_site_check_cap_and_keeps_empty_approved(self):
         import verified_fill
         result = {"approved": [], "complete": False,
                   "counts": {"sites_checked": 240, "approved": 0},
@@ -662,7 +662,7 @@ class FastOfficialEvidenceTests(unittest.TestCase):
              redirect_stdout(StringIO()) as output:
             code = verified_fill.main()
         self.assertEqual(code, 0)  # bounded PARTIAL is processed without a CI error
-        self.assertEqual(discover.call_args.kwargs["max_site_checks"], 240)
+        self.assertNotIn("max_site_checks", discover.call_args.kwargs)
         store.assert_not_called()
         self.assertEqual(json.loads(output.getvalue())["approved_stored_privately"], 0)
         self.assertEqual(json.loads(output.getvalue())["status"], "partial")
