@@ -26,7 +26,8 @@ from target_scope import (DEFAULT_LEAD_KEYWORDS, default_primary_scope,
                           is_foreign_country_hint, lead_priority, primary_scope_allows,
                           uses_lead_priority,
                           validate_requested_keywords)
-from verify_official_lead import category, verify_official_site, official_postcode_matches_hint
+from verify_official_lead import (GENERAL, MAIL_RE, category,
+                                  verify_official_site, official_postcode_matches_hint)
 
 MAX_PER_REGION = 700
 MAX_WORKERS = 6
@@ -52,6 +53,23 @@ EXTRA_REGION_SETS = {
                       "Drachten", "Alphen aan den Rijn", "Hoogeveen",
                       "Zutphen", "Schagen"),
 }
+
+
+def _source_general_email_hint(row, domain):
+    """Rank positive source hints only; never evidence of publication."""
+    values = row.get("discovery_email_candidates")
+    if not isinstance(values, list):
+        return False
+    for item in values:
+        if not isinstance(item, dict) or item.get("source") != "overture":
+            continue
+        email = item.get("email")
+        if not isinstance(email, str) or not MAIL_RE.fullmatch(email):
+            continue
+        local, host = email.casefold().split("@", 1)
+        if local in GENERAL and host == domain:
+            return True
+    return False
 
 
 class RunScanMemo:
@@ -128,6 +146,10 @@ def fill_verified(region, keywords, radius_km, *, target=100,
               "source_downloads": 0, "source_reuses": 0, "reused_rejections": 0,
               "website_reference_download_attempts": 0, "website_reference_exclusions": 0,
               "website_reference_blocked": 0}
+    counts.update(dict.fromkeys((f"{kind}_{suffix}"
+                                 for kind in ("source_email_hint", "source_email_unhinted",
+                                              "online", "secondary")
+                                 for suffix in ("checked", "approved")), 0))
     # Fixed aggregate buckets only; never publish arbitrary callback text.
     counts.update(dict.fromkeys(("prefilter_invalid", "prefilter_foreign",
                                 "prefilter_unmapped_category", "prefilter_out_of_scope", "site_rejected_access",
@@ -335,6 +357,11 @@ def fill_verified(region, keywords, radius_km, *, target=100,
             buckets = defaultdict(deque)
             for check in possible:
                 buckets[check[1]].append(check)
+            # Within each existing industry, prioritize a positive same-domain
+            # general address hint. Stable sort retains the unhinted fallback.
+            for group, queue in buckets.items():
+                buckets[group] = deque(sorted(
+                    queue, key=lambda x: not _source_general_email_hint(x[0], x[2])))
             possible = []
             while any(buckets.values()):
                 for group in buckets.values():
@@ -363,7 +390,13 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                 counts["reused_rejections"] += sum(reused for _, _, reused, _ in verified)
                 counts["alternate_hints_checked"] += sum(
                     check[3] and not outcome[2] for check, outcome in zip(block, verified))
-                for (_, _, site_domain, is_alternate), (candidate, bucket, reused, access_reason) in zip(block, verified):
+                for (row, _, site_domain, is_alternate), (candidate, bucket, reused, access_reason) in zip(block, verified):
+                    email_class = ("source_email_hint" if _source_general_email_hint(row, site_domain)
+                                   else "source_email_unhinted")
+                    scope_class = "online" if lead_priority(row) == 0 else "secondary"
+                    if not reused:
+                        counts[email_class + "_checked"] += 1
+                        counts[scope_class + "_checked"] += 1
                     if candidate is None:
                         counts["unverified"] += 1
                         if not reused:
@@ -401,6 +434,8 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                     seen_domains.add(domain)
                     seen_emails.add(email)
                     approved.append(candidate)
+                    counts[email_class + "_approved"] += 1
+                    counts[scope_class + "_approved"] += 1
                     counts["alternate_hints_approved"] += is_alternate
 
     # Exhausted is a factual PARTIAL, never a false claim of 100 verified.
