@@ -218,7 +218,8 @@ def load_discovery_snapshot(session=None, *, current_run=None):
         identity = candidate_identity({"company": company, "website": source, "email": email})
         if not identity["company"] or not identity["domains"] or not identity["emails"]:
             raise RuntimeError("draft_queue_registry_identity_missing")
-        history.append({"identity": identity, "status": "draft_queued", "row_number": number})
+        history.append({"identity": identity, "status": "draft_queued", "row_number": number,
+                        "source": "DraftQueue", "draft_id": draft_id})
     return baseline + history, values
 
 
