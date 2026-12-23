@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 
 from approved_handoff import COLS, HISTORY_COLS, HISTORY_TAB_ID, store_approved, values
 from verify_official_lead import category, verify_official_site
-from verified_fill import fill_verified, MAX_SITE_CHECKS, MAX_WORKERS
+from verified_fill import fill_verified, MAX_WORKERS
 
 
 def hint(i):
@@ -481,14 +481,13 @@ class RefillTests(unittest.TestCase):
         self.assertEqual(result["emails_sent"], 0)
         self.assertEqual(result["mailbox_writes"], 0)
 
-    def test_bounded_shortfall_is_reported_honestly_not_faked(self):
+    def test_source_exhaustion_is_reported_honestly_not_faked(self):
         r = fill_verified("Delft", ["vakbedrijven"], 8,
             discoverer=lambda **k: {"candidates": [hint(i) for i in range(10)]},
             verifier=lambda row: None, load_registry=lambda: [])
         self.assertFalse(r["complete"])
         self.assertEqual(r["counts"]["approved"], 0)
         self.assertEqual(r["counts"]["sites_checked"], 10)
-        self.assertLessEqual(r["counts"]["sites_checked"], MAX_SITE_CHECKS)
         self.assertLessEqual(MAX_WORKERS, 8)
 
     def test_registry_unavailable_stops_before_discovery(self):

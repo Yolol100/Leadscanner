@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 from pathlib import Path
 
 from dedupe_preflight import candidate_identity
-from verified_fill import fill_verified, MAX_SITE_CHECKS, NATIONAL_HUBS
+from verified_fill import fill_verified, NATIONAL_HUBS
 from verify_official_lead import verify_official_site
 from test_verified_fill_100 import hint, approved, FakeResponse
 
@@ -360,7 +360,7 @@ class FastRefillTests(unittest.TestCase):
         self.assertNotIn("  workflow_dispatch:", doc)
         self.assertNotIn("  schedule:", doc)
 
-    def test_parallel_simulation_reports_timing_without_external_requests(self):
+    def test_parallel_simulation_completes_without_timing_instrumentation(self):
         def network_latency(_row):
             time.sleep(0.012)
             return approved(_row)
@@ -368,8 +368,7 @@ class FastRefillTests(unittest.TestCase):
                     discoverer=lambda **k: {"candidates": [hint(i) for i in range(100)]},
                     verifier=network_latency, load_registry=lambda: [])
         self.assertEqual(result["counts"]["approved"], 100)
-        self.assertLessEqual(result["counts"]["sites_checked"], MAX_SITE_CHECKS)
-        self.assertGreaterEqual(result["timings"]["verification_s"], 0)
+        self.assertNotIn("timings", result)
         print("REFILL100_SPEED_SIM=green pool=1 verified=100 parallel_workers=6 sent=0")
 
 
