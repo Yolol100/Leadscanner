@@ -20,7 +20,7 @@ from dedupe_preflight import (DomainOverlapIndex, match_candidate,
                               normalize_company, normalize_domain)
 from new_leads import NATIONAL_HUBS, NATIONAL_NAMES, safe_hint
 from overture_discovery import discover
-from registry_readonly import load_discovery_suppressions
+from registry_readonly import load_light_scan_suppressions
 from scheduled_region_rotation import scheduled_regions
 from target_scope import (DEFAULT_LEAD_KEYWORDS, default_primary_scope,
                           is_foreign_country_hint, lead_priority, primary_scope_allows,
@@ -86,7 +86,7 @@ class RunScanMemo:
 
 def fill_verified(region, keywords, radius_km, *, target=100,
                   discoverer=discover, verifier=None, collect_evidence=False,
-                  load_registry=load_discovery_suppressions,
+                  load_registry=load_light_scan_suppressions,
                   max_site_checks=None,
                   hint_pool=None, scan_memo=None):
     if (not isinstance(region, str) or not 2 <= len(region.strip()) <= 100
