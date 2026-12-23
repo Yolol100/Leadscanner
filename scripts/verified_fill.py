@@ -1,4 +1,4 @@
-"""Keep discovering until 100 VERIFIED local businesses or a bounded source limit.
+"""Keep discovering until the requested number of VERIFIED local businesses is reached.
 
 Not an email sender or campaign. Website/contact proof is checked before
 approval. Only aggregate counts reach GitHub; private handoff keeps identities.
@@ -29,7 +29,6 @@ from target_scope import (DEFAULT_LEAD_KEYWORDS, default_primary_scope,
 from verify_official_lead import category, verify_official_site, official_postcode_matches_hint
 
 MAX_PER_REGION = 700
-MAX_SITE_CHECKS = 800
 MAX_WORKERS = 6
 CHUNK = 24
 # Existing coarse access bucket, with a fixed anonymous breakdown. Keep the
@@ -88,14 +87,14 @@ class RunScanMemo:
 def fill_verified(region, keywords, radius_km, *, target=100,
                   discoverer=discover, verifier=None, collect_evidence=False,
                   load_registry=load_discovery_suppressions,
-                  max_site_checks=MAX_SITE_CHECKS,
+                  max_site_checks=None,
                   hint_pool=None, scan_memo=None):
     if (not isinstance(region, str) or not 2 <= len(region.strip()) <= 100
             or not isinstance(keywords, list) or not 1 <= len(keywords) <= 8
             or not 0.5 <= radius_km <= 30 or not isinstance(target, int)
             or not 1 <= target <= 100
-            or not isinstance(max_site_checks, int)
-            or not 1 <= max_site_checks <= MAX_SITE_CHECKS):
+            or (max_site_checks is not None and
+                (not isinstance(max_site_checks, int) or max_site_checks < 1))):
         raise ValueError("verified_fill_invalid_request")
     validate_requested_keywords(keywords)
     # A name match is only a discovery hint. The normal owner search must also
@@ -192,7 +191,7 @@ def fill_verified(region, keywords, radius_km, *, target=100,
     def prioritized_source_batches():
         deferred = []
         for centre in regions:
-            if len(approved) == target or counts["sites_checked"] >= max_site_checks:
+            if len(approved) == target or (max_site_checks is not None and counts["sites_checked"] >= max_site_checks):
                 break
             capture_hints = hint_pool is not None and hint_pool.needs_more
             source_key = (centre, tuple(keywords), radius_km)
@@ -345,7 +344,8 @@ def fill_verified(region, keywords, radius_km, *, target=100,
             # Small chunks cap in-flight requests; stop at the exact target.
             index = 0
             while index < len(possible):
-                remaining_budget = max_site_checks - counts["sites_checked"]
+                remaining_budget = (max_site_checks - counts["sites_checked"]
+                                    if max_site_checks is not None else None)
                 remaining_target = target - len(approved)
                 if remaining_target <= 0 or remaining_budget <= 0:
                     break
@@ -353,7 +353,9 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                 # queuing a second. Otherwise a completed goal can still wait
                 # for a second wave of websites whose answers cannot be used.
                 batch_cap = MAX_WORKERS if remaining_target <= MAX_WORKERS else CHUNK
-                batch_size = min(CHUNK, batch_cap, remaining_budget, remaining_target * 2)
+                batch_size = min(CHUNK, batch_cap, remaining_target * 2)
+                if remaining_budget is not None:
+                    batch_size = min(batch_size, remaining_budget)
                 block = possible[index:index + batch_size]
                 index += len(block)
                 verified = list(executor.map(inspect_once, (check[0] for check in block)))
@@ -473,11 +475,9 @@ def _single(*, hint_pool=None, remaining_count=None, scan_memo=None):
                 return 0
             target = min(100, left)
         with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
-            # Scheduled automation is deliberately bounded; it may end PARTIAL.
-            limit = 240 if os.getenv("GITHUB_EVENT_NAME") == "schedule" else MAX_SITE_CHECKS
+            # Scheduled and manual runs share the same goal-based scan; no site-check cap.
             result = fill_verified(region, words, radius, target=target,
                                    collect_evidence=True,
-                                   max_site_checks=limit,
                                    **({"hint_pool": hint_pool} if hint_pool is not None else {}),
                                    **({"scan_memo": scan_memo} if scan_memo is not None else {}))
             saved = 0
