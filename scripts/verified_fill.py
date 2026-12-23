@@ -14,7 +14,6 @@ import hashlib
 import json
 import os
 import re
-import time
 from requests.exceptions import RequestException
 
 from dedupe_preflight import (DomainOverlapIndex, match_candidate,
@@ -89,7 +88,7 @@ class RunScanMemo:
 def fill_verified(region, keywords, radius_km, *, target=100,
                   discoverer=discover, verifier=None, collect_evidence=False,
                   load_registry=load_discovery_suppressions,
-                  max_site_checks=MAX_SITE_CHECKS, mail_domain_check=None,
+                  max_site_checks=MAX_SITE_CHECKS,
                   hint_pool=None, scan_memo=None):
     if (not isinstance(region, str) or not 2 <= len(region.strip()) <= 100
             or not isinstance(keywords, list) or not 1 <= len(keywords) <= 8
@@ -107,8 +106,6 @@ def fill_verified(region, keywords, radius_km, *, target=100,
     def in_scope(row):
         return primary_scope_allows(row, scope_categories)
 
-    started = time.monotonic()
-    discovery_seconds = verification_seconds = 0.0
     # The source registry/HMAC must be complete BEFORE a single website lookup.
     registry = load_registry()
     region_key = region.casefold().strip()
@@ -152,11 +149,7 @@ def fill_verified(region, keywords, radius_km, *, target=100,
         try:
             if verifier is not None:
                 return verifier(row), "site_rejected_other", None
-            if collect_evidence and mail_domain_check is not None:
-                candidate = official_verifier(row, diagnostic=reasons.append,
-                                              mail_domain_check=mail_domain_check)
-            else:
-                candidate = official_verifier(row, diagnostic=reasons.append)
+            candidate = official_verifier(row, diagnostic=reasons.append)
             reason = reasons[0] if len(reasons) == 1 else ""
             if reason == "homepage_identity_unverified":
                 bucket = "site_rejected_identity"
@@ -197,7 +190,6 @@ def fill_verified(region, keywords, radius_km, *, target=100,
         return candidate, bucket, False, access_reason
 
     def prioritized_source_batches():
-        nonlocal discovery_seconds
         deferred = []
         for centre in regions:
             if len(approved) == target or counts["sites_checked"] >= max_site_checks:
@@ -209,7 +201,6 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                 counts["source_reuses"] += 1
             else:
                 try:
-                    scan_start = time.monotonic()
                     with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
                         result = discoverer(
                             region=centre, bbox=None, radius_km=radius_km,
@@ -218,7 +209,6 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                             **({"strict_default_scope": True} if scope_categories is not None else {}),
                             **({"include_website_hints": True} if capture_hints else {}),
                         )
-                    discovery_seconds += time.monotonic() - scan_start
                     counts["source_downloads"] += 1
                 except Exception:
                     counts["source_errors"] += 1
@@ -366,9 +356,7 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                 batch_size = min(CHUNK, batch_cap, remaining_budget, remaining_target * 2)
                 block = possible[index:index + batch_size]
                 index += len(block)
-                verify_start = time.monotonic()
                 verified = list(executor.map(inspect_once, (check[0] for check in block)))
-                verification_seconds += time.monotonic() - verify_start
                 counts["sites_checked"] += sum(not reused for _, _, reused, _ in verified)
                 counts["reused_rejections"] += sum(reused for _, _, reused, _ in verified)
                 counts["alternate_hints_checked"] += sum(
@@ -419,13 +407,10 @@ def fill_verified(region, keywords, radius_km, *, target=100,
     return {"approved": approved, "target": target,
             "complete": len(approved) == target,
             "counts": {**counts, "approved": len(approved)},
-            "timings": {"total_s": round(time.monotonic() - started, 2),
-                        "discovery_s": round(discovery_seconds, 2),
-                        "verification_s": round(verification_seconds, 2)},
             "emails_sent": 0, "mailbox_writes": 0}
 
 
-def _verify_with_one_pass_evidence(row, *, diagnostic=None, mail_domain_check=None):
+def _verify_with_one_pass_evidence(row, *, diagnostic=None):
     """Only count a verified general inbox with complete first-party evidence."""
     import requests
     from fast_website_evidence import inspect_verified
@@ -444,14 +429,6 @@ def _verify_with_one_pass_evidence(row, *, diagnostic=None, mail_domain_check=No
     proof = inspect_verified(record, actual, actual.get("_captured_pages", []))
     if not proof["status"].startswith("verified_"):
         return None
-    if mail_domain_check is not None:
-        from mail_domain_route import MAIL_ROUTABLE
-        route = mail_domain_check(actual["email"])
-        if route not in MAIL_ROUTABLE:
-            if diagnostic is not None:
-                diagnostic("mail_domain_no_route" if route == "no_mail_route"
-                           else "mail_domain_unknown")
-            return None
     return actual
 
 
@@ -498,11 +475,9 @@ def _single(*, hint_pool=None, remaining_count=None, scan_memo=None):
         with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
             # Scheduled automation is deliberately bounded; it may end PARTIAL.
             limit = 240 if os.getenv("GITHUB_EVENT_NAME") == "schedule" else MAX_SITE_CHECKS
-            from mail_domain_route import mail_domain_route
             result = fill_verified(region, words, radius, target=target,
                                    collect_evidence=True,
                                    max_site_checks=limit,
-                                   mail_domain_check=mail_domain_route,
                                    **({"hint_pool": hint_pool} if hint_pool is not None else {}),
                                    **({"scan_memo": scan_memo} if scan_memo is not None else {}))
             saved = 0
@@ -548,7 +523,7 @@ def _single(*, hint_pool=None, remaining_count=None, scan_memo=None):
             "campaign_remaining": (max(0, campaign_goal - campaign_valid_total)
                                    if campaign_goal is not None else None),
             "one_pass_evidence": extra,
-            "counts": result["counts"], "timings": result["timings"], "emails_sent": 0,
+            "counts": result["counts"], "emails_sent": 0,
             "mailbox_writes": 0, "public_identities": 0,
         }, sort_keys=True))
         return 0 if goal_complete or is_scheduled else 2
@@ -561,8 +536,6 @@ def _single(*, hint_pool=None, remaining_count=None, scan_memo=None):
 # A single owner request may need several verified batches. Keep each batch
 # small and atomic; the cutoff comes from the authenticated GitHub event.
 AUTO_REGIONS = ("Nederland", "Extra opvolging", "Extra vervolg")
-MAX_AUTO_BATCHES = 12
-MAX_AUTO_SECONDS = 85 * 60
 
 
 def main():
@@ -570,7 +543,6 @@ def main():
         return _single()
     from lead_campaign_counter import remaining
 
-    started = time.monotonic()
     since = os.getenv("LEAD_CAMPAIGN_SINCE_UTC", "")
     goal_text = os.getenv("LEAD_CAMPAIGN_GOAL", "")
     if not goal_text.isascii() or not goal_text.isdecimal():
@@ -600,26 +572,20 @@ def main():
         scope = {"run_id": os.environ["GITHUB_RUN_ID"]} if owner_run else {}
         # Reuse the progress snapshots for a conservative reservation BEFORE discovery.
         left = remaining(since, goal=goal, **scope, **({"check_capacity": True} if owner_run else {}))
-        no_progress = 0
-        for n in range(MAX_AUTO_BATCHES):
+        for n in range(len(AUTO_REGIONS)):
             if left == 0:
                 print(json.dumps({"status": "complete", "remaining": 0,
                                   "requested": goal, "emails_sent": 0,
                                   "mailbox_writes": 0, "public_identities": 0},
                                  sort_keys=True))
                 return finalize(hint_pool) if owner_run else 0
-            if time.monotonic() - started >= MAX_AUTO_SECONDS:
-                break
             os.environ["REGION"] = AUTO_REGIONS[n % len(AUTO_REGIONS)]
             status = _single(hint_pool=hint_pool, remaining_count=left,
                              **({"scan_memo": scan_memo} if owner_run else {}))
             if status == 1:  # System, credential or source-integrity failure.
                 return 1
             updated = remaining(since, goal=goal, **scope)  # Fresh private readback.
-            no_progress = no_progress + 1 if updated >= left else 0
             left = updated
-            if no_progress >= len(AUTO_REGIONS):
-                break
         done = left == 0
         print(json.dumps({"status": "complete" if done else "partial",
                           "requested": goal, "remaining": left,
