@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections import deque, defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import redirect_stdout, redirect_stderr
+from contextlib import nullcontext, redirect_stdout, redirect_stderr
 from datetime import datetime, timezone
 from io import StringIO
 import hashlib
@@ -30,6 +30,7 @@ from verify_official_lead import category, verify_official_site, official_postco
 
 MAX_PER_REGION = 700
 MAX_WORKERS = 6
+MAX_SOURCE_WORKERS = 2
 CHUNK = 24
 # Existing coarse access bucket, with a fixed anonymous breakdown. Keep the
 # original classification and counters stable for existing report consumers.
@@ -188,9 +189,27 @@ def fill_verified(region, keywords, radius_km, *, target=100,
             scan_memo.rejected[key] = bucket
         return candidate, bucket, False, access_reason
 
-    def prioritized_source_batches():
+    # Only the built-in reader is thread-safe and can suppress its own output.
+    # Third-party callbacks still run serially with the original output guard.
+    builtin_source = discoverer is discover
+
+    def fetch_source(centre, capture_hints):
+        kwargs = dict(
+            region=centre, bbox=None, radius_km=radius_km,
+            keywords=keywords, max_results=MAX_PER_REGION,
+            require_website=True, probe_websites=False,
+            **({"strict_default_scope": True} if scope_categories is not None else {}),
+            **({"include_website_hints": True} if capture_hints else {}),
+        )
+        if builtin_source:
+            return discoverer(**kwargs, quiet=True)
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            return discoverer(**kwargs)
+
+    def prioritized_source_batches(source_pool):
         deferred = []
-        for centre in regions:
+        pending = {}
+        for index, centre in enumerate(regions):
             if len(approved) == target or (max_site_checks is not None and counts["sites_checked"] >= max_site_checks):
                 break
             capture_hints = hint_pool is not None and hint_pool.needs_more
@@ -200,14 +219,28 @@ def fill_verified(region, keywords, radius_km, *, target=100,
                 counts["source_reuses"] += 1
             else:
                 try:
-                    with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
-                        result = discoverer(
-                            region=centre, bbox=None, radius_km=radius_km,
-                            keywords=keywords, max_results=MAX_PER_REGION,
-                            require_website=True, probe_websites=False,
-                            **({"strict_default_scope": True} if scope_categories is not None else {}),
-                            **({"include_website_hints": True} if capture_hints else {}),
-                        )
+                    if index in pending:
+                        result = pending.pop(index).result()
+                    elif source_pool is not None and not capture_hints:
+                        # Hint collection depends on the previous region's result
+                        # and stays serial. Otherwise fetch at most one region
+                        # ahead, consuming in the original order. An unused
+                        # prefetch never enters the memo or the source counters.
+                        next_index = index + 1
+                        if next_index < len(regions) and target - len(approved) > 1:
+                            next_centre = regions[next_index]
+                            next_key = (next_centre, tuple(keywords), radius_km)
+                            if next_centre != centre and (scan_memo is None or
+                                    scan_memo.source(next_key, False) is None):
+                                first = source_pool.submit(fetch_source, centre, False)
+                                pending[next_index] = source_pool.submit(fetch_source, next_centre, False)
+                                result = first.result()
+                            else:
+                                result = fetch_source(centre, False)
+                        else:
+                            result = fetch_source(centre, False)
+                    else:
+                        result = fetch_source(centre, capture_hints)
                     counts["source_downloads"] += 1
                 except Exception:
                     counts["source_errors"] += 1
@@ -264,8 +297,11 @@ def fill_verified(region, keywords, radius_km, *, target=100,
         # Reuse bounded responses; no second download or website pass.
         yield from deferred
 
-    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-        for hints in prioritized_source_batches():
+    source_context = (ThreadPoolExecutor(max_workers=MAX_SOURCE_WORKERS)
+                      if builtin_source and len(regions) > 1 and MAX_SOURCE_WORKERS > 1
+                      else nullcontext())
+    with source_context as source_pool, ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
+        for hints in prioritized_source_batches(source_pool):
             if len(approved) == target or (max_site_checks is not None and counts["sites_checked"] >= max_site_checks):
                 break
             possible = []

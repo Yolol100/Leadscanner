@@ -738,6 +738,7 @@ def discover(
     no_website_first: bool = False,
     include_website_hints: bool = False,
     strict_default_scope: bool = False,
+    quiet: bool = False,
 ) -> dict:
     if include_website_hints and not require_website:
         raise ValueError("website_hint_collection_requires_verified_stream")
@@ -811,15 +812,16 @@ def discover(
                 "website_reference_download_attempts": historical_attempts,
                 "website_reference_previous_excluded": historical_excluded,
             })
-        print(
-            "OVERTURE_DOWNLOAD_DIAGNOSTICS "
-            f"features={download_diagnostics['feature_count']} "
-            f"with_website={download_diagnostics['website_feature_count']} "
-            f"bytes={download_diagnostics['file_size_bytes']} "
-            f"basic={download_diagnostics['sample_basic_category']!r} "
-            f"legacy={download_diagnostics['sample_legacy_primary']!r} "
-            f"taxonomy={download_diagnostics['sample_taxonomy_primary']!r}"
-        )
+        if not quiet:
+            print(
+                "OVERTURE_DOWNLOAD_DIAGNOSTICS "
+                f"features={download_diagnostics['feature_count']} "
+                f"with_website={download_diagnostics['website_feature_count']} "
+                f"bytes={download_diagnostics['file_size_bytes']} "
+                f"basic={download_diagnostics['sample_basic_category']!r} "
+                f"legacy={download_diagnostics['sample_legacy_primary']!r} "
+                f"taxonomy={download_diagnostics['sample_taxonomy_primary']!r}"
+            )
 
     if probe_websites:
         probes = probe_candidates(candidates)
