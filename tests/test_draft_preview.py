@@ -233,7 +233,7 @@ class ChatGPTCheckTests(unittest.TestCase):
 
     def test_positive_mention_uses_short_followup(self):
         evidence=dict(EVIDENCE,branch="restaurants",plaats="Rotterdam",plaats_bron="1234 AB Rotterdam | https://voorbeeld.nl",facts_json='[{"kind":"observatie","term":"je zaak serveert lunch","source_url":"https://voorbeeld.nl"}]')
-        checks=self.checks(named=["nee","ja","nee"],answers=["- Ander BV","- Voorbeeld BV","- Derde BV"])
+        checks=self.checks(named=["ja","ja","nee"],answers=["- Voorbeeld BV","- Voorbeeld BV","- Derde BV"])
         records,manual=draft_preview.build_records([APPROVED],[evidence],singular_map={"restaurants":"restaurant"},chatgpt_rows=checks)
         self.assertEqual(manual,[]); self.assertEqual(records[0]["slotvraag"],"Zal ik je kort sturen wat ik zag?")
 
