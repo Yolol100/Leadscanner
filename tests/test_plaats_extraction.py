@@ -45,7 +45,7 @@ class ExtractPlaatsTests(unittest.TestCase):
                     [("https://voorbeeld.nl/", text)])
                 self.assertEqual(plaats, expected)
 
-    def test_postcode_place_stops_before_business_metadata(self):
+    def test_all_13_previous_contamination_patterns_are_reduced_to_cbs_place(self):
         cases = [
             ("1319 DP Almere Openingstijden Ma", "Almere"),
             ("4033 BJ Lienden E-mail", "Lienden"),
@@ -56,6 +56,10 @@ class ExtractPlaatsTests(unittest.TestCase):
             ("1016 EA Amsterdam Bedrijfsgegevens KvK", "Amsterdam"),
             ("9641 JB Veendam KvK", "Veendam"),
             ("9311 PS Nieuw-Roden Tel", "Nieuw-Roden"),
+            ("9642 MA Veendam Maandag", "Veendam"),
+            ("9401 DR Assen T", "Assen"),
+            ("9405 CG Assen T", "Assen"),
+            ("9301 LP Roden Telefoon", "Roden"),
         ]
         for text, expected in cases:
             with self.subTest(text=text):
@@ -63,9 +67,43 @@ class ExtractPlaatsTests(unittest.TestCase):
                     ("https://voorbeeld.nl/contact", text)])
                 self.assertEqual(plaats, expected)
                 self.assertIn(expected, bron)
-                for suffix in ("Openingstijden", "E-mail", "KvK", "BTW",
-                               "Onze", "Bedrijfsgegevens"):
-                    self.assertNotIn(suffix, plaats)
+                self.assertNotIn(" | ", plaats)
+
+    def test_all_6_batch_one_contamination_patterns_are_reduced_to_cbs_place(self):
+        cases = [
+            ("3768 EB Soest E-mailadres", "Soest"),
+            ("6002 TB Weert Privacyverklaring Contactgegevens", "Weert"),
+            ("2511 GK Den Haag Bel", "Den Haag"),
+            ("1011 AS Amsterdam The Netherlands", "Amsterdam"),
+            ("1314 AL Almere Vind", "Almere"),
+            ("9722 BD Groningen Parkeren We", "Groningen"),
+        ]
+        for text, expected in cases:
+            with self.subTest(text=text):
+                plaats, bron = q._extract_plaats([
+                    ("https://voorbeeld.nl/contact", text)])
+                self.assertEqual(plaats, expected)
+                self.assertIn(expected, bron)
+
+    def test_english_the_hague_is_canonicalized_to_dutch_place_name(self):
+        plaats, _ = q._extract_plaats([
+            ("https://voorbeeld.nl/contact", "2521 AC, The Hague | Nederland")])
+        self.assertEqual(plaats, "Den Haag")
+
+    def test_only_official_cbs_woonplaatsen_are_accepted(self):
+        self.assertGreaterEqual(len(q.NL_PLACE_NAMES), 2400)
+        for name in ("Rotterdam", "Bergen op Zoom", "Capelle aan den IJssel",
+                     "'s-Gravenhage", "'s-Hertogenbosch", "Nieuw-Roden",
+                     "Den Haag"):
+            with self.subTest(name=name):
+                normalized = q.norm(name)
+                self.assertTrue(normalized in q.NL_PLACE_NAMES or
+                                normalized in q.NL_PLACE_ALIASES)
+        for text in ("1234 AB Fakecity", "1234 AB NL",
+                     "1234 AB The Netherlands"):
+            with self.subTest(text=text):
+                self.assertEqual(q._extract_plaats([
+                    ("https://voorbeeld.nl/contact", text)]), ("", ""))
 
     def test_postcode_without_place(self):
         pages = [("https://voorbeeld.nl/",

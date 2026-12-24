@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+from pathlib import Path
 import re
 import time
 import unicodedata
@@ -50,17 +51,31 @@ TTL_SECONDS = 24 * 3600
 ZIP_NL = re.compile(r"\b[1-9]\d{3}\s?[A-Z]{2}\b")
 _PLACE_WORD = r"(?:'s-)?[A-ZÀ-Þ][\w'’-]*"
 _PLACE_PARTICLE = r"(?:aan|bij|den|der|het|in|op|ten|ter|'t)"
-# Common labels and business metadata that frequently follow a postcode
-# on contact pages. They are hard boundaries, never part of a place name.
+# CBS BAG-woonplaatsen 2026 (table 86312NED), CC BY 4.0.
+# Source: https://www.cbs.nl/nl-nl/cijfers/detail/86312NED
+# The gazetteer contains 2,427 unique spellings across 2,502 place records.
+_PLACE_NAMES_PATH = (Path(__file__).resolve().parent.parent
+                     / "data" / "nl_woonplaatsen_2026.txt")
+NL_PLACE_NAMES = frozenset(
+    norm(line.strip()) for line in _PLACE_NAMES_PATH.read_text(
+        encoding="utf-8").splitlines()
+    if line.strip() and not line.lstrip().startswith("#")
+)
+if len(NL_PLACE_NAMES) < 2400:
+    raise RuntimeError("nl_place_gazetteer_missing_or_incomplete")
+
+# Stop words remain a cheap early boundary; the CBS name match is authoritative.
 _PLACE_STOP_WORDS = (
-    "openingstijden|bedrijfsgegevens|e-?mail|email|kvk|k\.v\.k\.?|"
-    "btw|nl|onze|ma|maandag|dinsdag|woensdag|donderdag|vrijdag|"
-    "zaterdag|zondag|contact|tel|telefoon|telefoonnummer|adres|route|"
-    "website|bank|iban|rekeningnummer")
+    r"openingstijden|bedrijfsgegevens|e-?mail|email|kvk|k\.v\.k\.?|"
+    r"btw|nl|onze|ma|maandag|dinsdag|woensdag|donderdag|vrijdag|"
+    r"zaterdag|zondag|contact|tel|telefoon|telefoonnummer|adres|route|"
+    r"website|bank|iban|rekeningnummer")
 ZIP_PLACE = re.compile(
     _PLACE_WORD + r"(?:\s+(?!(?i:" + _PLACE_STOP_WORDS + r")\b)"
     r"(?:" + _PLACE_PARTICLE + r"\s+)*" + _PLACE_WORD + r")*")
 _PLACE_BLOCKLIST = frozenset({"nederland"})
+# Common Dutch exonym/short name accepted for the formal CBS woonplaats.
+NL_PLACE_ALIASES = {"den haag": "Den Haag", "the hague": "Den Haag"}
 
 
 def _place_after_postcode(text, end):
@@ -77,10 +92,20 @@ def _place_after_postcode(text, end):
     match = ZIP_PLACE.match(text, pos)
     if not match:
         return "", end
-    name = match.group(0).strip()
-    if not name or norm(name) in _PLACE_BLOCKLIST:
-        return "", end
-    return name, match.end()
+
+    # The regex finds a capitalised candidate, but that candidate can still
+    # absorb page labels (e.g. "Soest E-mailadres"). Walk its token
+    # boundaries from longest to shortest and accept only a CBS BAG place.
+    candidate = match.group(0).strip()
+    boundaries = [token.end() for token in re.finditer(r"\S+", candidate)]
+    for boundary in reversed(boundaries):
+        name = candidate[:boundary].strip(" ,;:")
+        normalized = norm(name)
+        if normalized in NL_PLACE_NAMES and normalized not in _PLACE_BLOCKLIST:
+            return name, pos + boundary
+        if normalized in NL_PLACE_ALIASES:
+            return NL_PLACE_ALIASES[normalized], pos + boundary
+    return "", end
 
 
 def _extract_plaats(pages):
