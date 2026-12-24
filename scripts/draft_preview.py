@@ -19,8 +19,8 @@ DRAFT_QUEUE_ID = "1AOsEsxkG2He6SOlD92BZpmY2DAj3716Fp953oqgy1jk"
 DRAFT_QUEUE_TAB = "DraftQueue"
 DRAFT_QUEUE_HEADERS = ["draft_id", "created_at", "company", "email",
                        "source_url", "subject", "body"]
-_GREETING_NAME = re.compile(r"Hoi ([A-ZÀ-ÿ][A-Za-zÀ-ÿ-]{1,40}),\\Z")
-_DRAFT_ID = re.compile(r"draft-[0-9a-f]{32}\\Z")
+_GREETING_NAME = re.compile(r"Hoi ([A-ZÀ-ÿ][A-Za-zÀ-ÿ-]{1,40}),\Z")
+_DRAFT_ID = re.compile(r"draft-[0-9a-f]{32}\Z")
 
 
 def singular_branch_map():
