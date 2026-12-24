@@ -74,6 +74,8 @@ ZIP_PLACE = re.compile(
     _PLACE_WORD + r"(?:\s+(?!(?i:" + _PLACE_STOP_WORDS + r")\b)"
     r"(?:" + _PLACE_PARTICLE + r"\s+)*" + _PLACE_WORD + r")*")
 _PLACE_BLOCKLIST = frozenset({"nederland"})
+# Common Dutch exonym/short name accepted for the formal CBS woonplaats.
+NL_PLACE_ALIASES = frozenset({"den haag"})
 
 
 def _place_after_postcode(text, end):
@@ -99,7 +101,7 @@ def _place_after_postcode(text, end):
     for boundary in reversed(boundaries):
         name = candidate[:boundary].strip(" ,;:")
         normalized = norm(name)
-        if normalized in NL_PLACE_NAMES and normalized not in _PLACE_BLOCKLIST:
+        if (normalized in NL_PLACE_NAMES or normalized in NL_PLACE_ALIASES) and normalized not in _PLACE_BLOCKLIST:
             return name, pos + boundary
     return "", end
 
