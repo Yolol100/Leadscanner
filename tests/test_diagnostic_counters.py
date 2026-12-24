@@ -234,8 +234,6 @@ class ReasonCounterTests(unittest.TestCase):
         with patch.object(registry_readonly, "read_history_approved",
                           return_value=(None, approved)), \
              patch.object(q, "_read", return_value=[list(q.COLUMNS)]), \
-             patch.object(draft_preview, "_read_chatgpt_checks",
-                          return_value=[]), \
              patch.object(draft_preview, "build_records",
                           return_value=([], list(self.MANUAL))), \
              patch.object(draft_preview, "render_all",
