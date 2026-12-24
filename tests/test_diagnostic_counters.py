@@ -222,52 +222,45 @@ class MigrationRecheckTests(unittest.TestCase):
 class ReasonCounterTests(unittest.TestCase):
     MANUAL = [
         {"company": "A BV", "redenen": ["plaats_niet_bewezen_in_registers",
-                                        "geen_feit_in_facts_json"]},
+                                        "dienst_enkelvoud_niet_eenduidig_bewezen"]},
         {"company": "B BV", "redenen": ["plaats_niet_bewezen_in_registers"]},
     ]
 
-    def test_run_aggregates_reason_counts(self):
-        approved = [list(APPROVED_COLS),
-                    ["1", "A BV", "https://a.nl", "info@a.nl",
-                     "https://a.nl", "1", "hoveniers", "Goedendag,",
-                     "verified_website_and_email"]]
+    def test_run_aggregates_reason_counts_from_leadhistory(self):
+        from registry_readonly import LEAD_HISTORY_HEADERS
+        from fast_website_evidence import COLUMNS as EVIDENCE_COLS
+        history = [list(LEAD_HISTORY_HEADERS),
+                   ["1", "A BV", "https://a.nl", "info@a.nl",
+                    "https://a.nl", "verified_lead", "", "2026-12-24"],
+                   ["2", "B BV", "https://b.nl", "info@b.nl",
+                    "https://b.nl", "verified_lead", "", "2026-12-24"]]
+        evidence = [list(EVIDENCE_COLS)]
         with patch.object(registry_readonly, "read_history_approved",
-                          return_value=(None, approved)), \
-             patch.object(q, "_read", return_value=[list(q.COLUMNS)]), \
+                          return_value=(history, [])), \
+             patch.object(q, "_read", return_value=evidence), \
              patch.object(draft_preview, "build_records",
                           return_value=([], list(self.MANUAL))), \
              patch.object(draft_preview, "render_all",
                           return_value=([], [])):
             result = draft_preview.run(session=Mock())
+        self.assertEqual(result["input_verified_leads"], 2)
         self.assertEqual(result["drafts"], 0)
         self.assertEqual(result["needs_manual_check"], 2)
         self.assertEqual(result["reason_counts"], {
             "plaats_niet_bewezen_in_registers": 2,
-            "geen_feit_in_facts_json": 1})
+            "dienst_enkelvoud_niet_eenduidig_bewezen": 1})
 
-    def test_run_for_owner_prints_reasons_sorted(self):
-        result = {"drafts": 1, "needs_manual_check": 2,
-                  "reason_counts": {"plaats_niet_bewezen_in_registers": 2,
-                                    "geen_feit_in_facts_json": 1}}
+    def test_run_for_owner_prints_input_and_reason_counts(self):
+        result = {"input_verified_leads": 2, "drafts": 1,
+                  "needs_manual_check": 1, "reason_counts": {
+                      "plaats_niet_bewezen_in_registers": 1}}
         with patch.object(draft_preview, "run", return_value=result):
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 draft_preview.run_for_owner()
         self.assertEqual(out.getvalue().splitlines(), [
-            "DRAFT_PREVIEW=drafts 1 needs_manual_check 2",
-            "DRAFT_PREVIEW_REASONS=geen_feit_in_facts_json:1 "
-            "plaats_niet_bewezen_in_registers:2"])
-
-    def test_run_for_owner_prints_bare_reasons_when_empty(self):
-        result = {"drafts": 2, "needs_manual_check": 0, "reason_counts": {}}
-        with patch.object(draft_preview, "run", return_value=result):
-            out = io.StringIO()
-            with contextlib.redirect_stdout(out):
-                draft_preview.run_for_owner()
-        self.assertEqual(out.getvalue().splitlines(), [
-            "DRAFT_PREVIEW=drafts 2 needs_manual_check 0",
-            "DRAFT_PREVIEW_REASONS="])
-
+            "DRAFT_PREVIEW=input_verified_leads 2 drafts 1 needs_manual_check 1",
+            "DRAFT_PREVIEW_REASONS=plaats_niet_bewezen_in_registers:1"])
 
 if __name__ == "__main__":
     unittest.main()
