@@ -37,6 +37,7 @@ from __future__ import annotations
 import json
 import re
 import uuid
+from datetime import date, datetime, timezone
 from urllib.parse import quote
 
 import draft_generator
@@ -141,11 +142,24 @@ def _chatgpt_check_fact(rows, company, website):
             return None
         mentioned = mentioned or named == "ja"
 
-    date = next(iter(dates))
+    date_text = next(iter(dates))
+    try:
+        checked_date = date.fromisoformat(date_text)
+    except (TypeError, ValueError):
+        return None
+    today = datetime.now(timezone.utc).date()
+    age_days = (today - checked_date).days
+    if age_days < 0 or age_days > 14:
+        return None
+
+    mentioned_count = sum(
+        1 for row in matches
+        if str(row.get("genoemd") or "").strip().casefold() == "ja")
     return {"kind": "chatgpt_check",
-            "term": "wel genoemd" if mentioned else "niet genoemd",
-            "source_url": "chatgpt-check " + date,
-            "datum": date}
+            "term": "wel genoemd" if mentioned_count >= 2 else "niet genoemd",
+            "mentioned_count": mentioned_count,
+            "source_url": "chatgpt-check " + date_text,
+            "datum": date_text}
 
 
 def _has_named_company(answer):
