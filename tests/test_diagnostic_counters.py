@@ -239,7 +239,7 @@ class ReasonCounterTests(unittest.TestCase):
              patch.object(draft_preview, "build_records",
                           return_value=([], list(self.MANUAL))), \
              patch.object(draft_preview, "render_all",
-                          return_value=([], [])):
+                          return_value=([], [], 0)):
             result = draft_preview.run(session=Mock())
         self.assertEqual(result["drafts"], 0)
         self.assertEqual(result["needs_manual_check"], 2)
