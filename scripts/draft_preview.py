@@ -38,7 +38,7 @@ import json
 import re
 import uuid
 from datetime import date, datetime, timezone
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import draft_generator
 
@@ -117,9 +117,32 @@ def _observatie_fact(evidence):
 
 
 
+def _normalized_host(url):
+    try:
+        parsed = urlsplit(str(url or "").strip())
+        if (parsed.scheme.casefold() not in ("http", "https")
+                or not parsed.hostname or parsed.username or parsed.password
+                or parsed.port not in (None, 80, 443)):
+            return ""
+        host = parsed.hostname.casefold().rstrip(".")
+        return host[4:] if host.startswith("www.") else host
+    except (TypeError, ValueError):
+        return ""
+
+
+def _answer_link_matches(row, website):
+    answer = str(row.get("antwoord") or "")
+    link = str(row.get("link_naar_eigen_site") or "").strip()
+    if not link or link not in answer:
+        return False
+    registered_host = _normalized_host(website)
+    link_host = _normalized_host(link)
+    return bool(registered_host and link_host and link_host == registered_host)
+
+
 def _chatgpt_check_fact(rows, company, website):
-    """Return a dated fact only for three consistent checks with named businesses."""
-    website_key = website.strip().rstrip("/").casefold()
+    """Classify exactly three recent, consistent checks; never infer link/data quality."""
+    website_key = str(website or "").strip().rstrip("/").casefold()
     matches = [row for row in rows
                if str(row.get("company") or "").strip() == company
                and str(row.get("website") or "").strip().rstrip("/").casefold()
@@ -132,7 +155,6 @@ def _chatgpt_check_fact(rows, company, website):
             or len(questions) != 1 or not next(iter(questions), "")):
         return None
 
-    mentioned = False
     for row in matches:
         answer = str(row.get("antwoord") or "").strip()
         named = str(row.get("genoemd") or "").strip().casefold()
@@ -140,26 +162,34 @@ def _chatgpt_check_fact(rows, company, website):
             return None
         if named == "ja" and company.casefold() not in answer.casefold():
             return None
-        mentioned = mentioned or named == "ja"
 
     date_text = next(iter(dates))
     try:
         checked_date = date.fromisoformat(date_text)
     except (TypeError, ValueError):
         return None
-    today = datetime.now(timezone.utc).date()
-    age_days = (today - checked_date).days
+    age_days = (datetime.now(timezone.utc).date() - checked_date).days
     if age_days < 0 or age_days > 14:
         return None
 
     mentioned_count = sum(
         1 for row in matches
         if str(row.get("genoemd") or "").strip().casefold() == "ja")
-    return {"kind": "chatgpt_check",
-            "term": "wel genoemd" if mentioned_count >= 2 else "niet genoemd",
-            "mentioned_count": mentioned_count,
-            "source_url": "chatgpt-check " + date_text,
-            "datum": date_text}
+    linked_correct_count = sum(
+        1 for row in matches
+        if (str(row.get("genoemd") or "").strip().casefold() == "ja"
+            and _answer_link_matches(row, website)
+            and str(row.get("link_werkt") or "").strip().casefold() == "ja"
+            and str(row.get("gegevens_correct") or "").strip().casefold() == "ja"))
+    return {
+        "kind": "chatgpt_check",
+        "term": "wel genoemd" if mentioned_count >= 2 else "niet genoemd",
+        "mentioned_count": mentioned_count,
+        "linked_correct_count": linked_correct_count,
+        "no_mail_needed": linked_correct_count >= 2,
+        "source_url": "chatgpt-check " + date_text,
+        "datum": date_text,
+    }
 
 
 def _has_named_company(answer):
@@ -234,22 +264,26 @@ def build_records(approved_rows, evidence_rows, singular_map=None,
                            or str(row.get("source_url") or "").strip()),
             "plaats": plaats, "dienst": dienst, "branch": branch,
         }
-        from draft_generator import MAIN_BRANCHES, RESTAURANT_BRANCHES
-        if branch.casefold() in MAIN_BRANCHES | RESTAURANT_BRANCHES:
-            observatie, observatie_url = _observatie_fact(match)
-            if not observatie or not observatie_url:
-                redenen.append("observatie_niet_bewezen")
-            check = _chatgpt_check_fact(chatgpt_rows, company,
-                str(row.get("website") or match.get("website") or ""))
-            if check is None:
-                redenen.append("chatgpt_check_niet_bewezen")
-            else:
-                record["observatie"] = observatie
-                record["slotvraag"] = ("Zal ik je kort sturen wat ik zag?"
-                    if check["term"] == "wel genoemd"
-                    else "Zal ik je sturen wie ChatGPT nu aanbeveelt?")
-            if observatie and observatie_url:
-                record["observatie_bron"] = observatie_url
+        check = _chatgpt_check_fact(
+            chatgpt_rows, company,
+            str(row.get("website") or match.get("website") or ""))
+        if check is not None and check["no_mail_needed"]:
+            record["_no_mail_needed"] = True
+        else:
+            from draft_generator import MAIN_BRANCHES, RESTAURANT_BRANCHES
+            if branch.casefold() in MAIN_BRANCHES | RESTAURANT_BRANCHES:
+                observatie, observatie_url = _observatie_fact(match)
+                if not observatie or not observatie_url:
+                    redenen.append("observatie_niet_bewezen")
+                if check is None:
+                    redenen.append("chatgpt_check_niet_bewezen")
+                else:
+                    record["observatie"] = observatie
+                    record["slotvraag"] = ("Zal ik je kort sturen wat ik zag?"
+                        if check["term"] == "wel genoemd"
+                        else "Zal ik je sturen wie ChatGPT nu aanbeveelt?")
+                if observatie and observatie_url:
+                    record["observatie_bron"] = observatie_url
         if plaats:
             record["plaats_bron"] = plaats_bron
         naam = _greeting_name(row.get("greeting"))
@@ -264,9 +298,12 @@ def build_records(approved_rows, evidence_rows, singular_map=None,
 
 
 def render_all(records):
-    """Render records; normalize draft_id to the DraftQueue register format."""
-    drafts, manual = [], []
+    """Render drafts, manual checks, and no-mail outcomes separately."""
+    drafts, manual, no_mail_needed = [], [], 0
     for record in records:
+        if record.get("_no_mail_needed") is True:
+            no_mail_needed += 1
+            continue
         row, reden = draft_generator.render_record(record)
         if row is None:
             manual.append({"company": record.get("company", "?"),
@@ -275,7 +312,7 @@ def render_all(records):
         row = dict(row)
         row["draft_id"] = "draft-" + uuid.uuid4().hex
         drafts.append(row)
-    return drafts, manual
+    return drafts, manual, no_mail_needed
 
 
 def _queue_tab_id(conn):
@@ -356,15 +393,17 @@ def _read_chatgpt_checks(reader):
                for item in sheets):
         return []
     from fast_website_evidence import _read
-    values = _read(reader, "ChatGPTChecks!A1:H2201")
-    headers = ["company", "website", "datum", "vraag", "antwoord",
-               "genoemd", "model", "zoekmodus"]
+    values = _read(reader, "ChatGPTChecks!A1:K2201")
+    legacy_headers = ["company", "website", "datum", "vraag", "antwoord",
+                      "genoemd", "model", "zoekmodus"]
+    headers = legacy_headers + ["link_naar_eigen_site", "link_werkt",
+                                "gegevens_correct"]
     if not values:
         return []
-    if values[0] != headers:
+    if values[0] not in (legacy_headers, headers):
         raise RuntimeError("chatgpt_checks_headers_invalid")
-    return [dict(zip(headers, row)) for row in values[1:]
-            if len(row) == len(headers)]
+    return [dict(zip(headers, list(row) + [""] * (len(headers) - len(row))))
+            for row in values[1:] if len(row) <= len(headers)]
 
 
 def run(*, session=None, writer_session=None):
@@ -392,7 +431,7 @@ def run(*, session=None, writer_session=None):
                      if len(row) <= len(EVIDENCE_COLS)]
     chatgpt_rows = _read_chatgpt_checks(reader)
     records, manual = build_records(approved_rows, evidence_rows, chatgpt_rows=chatgpt_rows)
-    drafts, render_manual = render_all(records)
+    drafts, render_manual, no_mail_needed = render_all(records)
     manual.extend(render_manual)
     stored = store_drafts(drafts, session=writer_session) if drafts else 0
     # Aggregate the fixed reason codes only — never prospect data — so the
@@ -402,7 +441,7 @@ def run(*, session=None, writer_session=None):
         for code in item.get("redenen") or []:
             reason_counts[code] = reason_counts.get(code, 0) + 1
     return {"drafts": stored, "needs_manual_check": len(manual),
-            "reason_counts": reason_counts}
+            "no_mail_needed": no_mail_needed, "reason_counts": reason_counts}
 
 
 def run_for_owner(event=None):
