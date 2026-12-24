@@ -199,6 +199,21 @@ class ChatCommandTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 command.execute(disallowed)
 
+    def test_first_500_leadhistory_evidence_is_owner_only_and_fixed_scope(self):
+        mode = "EVIDENCE_NEEDS_MANUAL_500"
+        self.assertIn(mode, command.MODES)
+        self.assertIn(mode, command.REQUIRES_ID)
+        self.assertEqual(command.validate(versioned_event(mode)), mode)
+        with self.assertRaisesRegex(ValueError, "request_id_required"):
+            command.validate(event(mode))
+        with patch.object(command.subprocess, "run") as run:
+            command.execute(mode)
+        self.assertEqual(run.call_args.args[0][1:], [
+            "scripts/fast_website_evidence.py",
+            "--source", "LeadHistoryNeedsManual500"])
+        self.assertTrue(run.call_args.kwargs["check"])
+        self.assertNotIn("--send", run.call_args.args[0])
+
     def test_historical_review_evidence_needs_exact_owner_and_request_id(self):
         for index in range(1, 6):
             mode = "REVIEW_EVIDENCE_" + str(index)
