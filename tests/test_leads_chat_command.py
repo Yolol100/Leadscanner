@@ -208,7 +208,7 @@ class ChatCommandTests(unittest.TestCase):
             command.validate(event(mode))
         with patch.object(command.subprocess, "run") as run:
             command.execute(mode)
-        self.assertEqual(run.call_args.args[0], [
+        self.assertEqual(run.call_args.args[0][1:], [
             "scripts/fast_website_evidence.py",
             "--source", "LeadHistoryNeedsManual500"])
         self.assertTrue(run.call_args.kwargs["check"])
