@@ -55,6 +55,7 @@ class ExtractPlaatsTests(unittest.TestCase):
             ("9953 TB Baflo Openingstijden Maandag", "Baflo"),
             ("1016 EA Amsterdam Bedrijfsgegevens KvK", "Amsterdam"),
             ("9641 JB Veendam KvK", "Veendam"),
+            ("9311 PS Nieuw-Roden Tel", "Nieuw-Roden"),
         ]
         for text, expected in cases:
             with self.subTest(text=text):
