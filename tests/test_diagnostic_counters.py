@@ -256,7 +256,7 @@ class ReasonCounterTests(unittest.TestCase):
             with contextlib.redirect_stdout(out):
                 draft_preview.run_for_owner()
         self.assertEqual(out.getvalue().splitlines(), [
-            "DRAFT_PREVIEW=drafts 1 needs_manual_check 2",
+            "DRAFT_PREVIEW=drafts 1 no_mail_needed 0 needs_manual_check 2",
             "DRAFT_PREVIEW_REASONS=geen_feit_in_facts_json:1 "
             "plaats_niet_bewezen_in_registers:2"])
 
@@ -267,7 +267,7 @@ class ReasonCounterTests(unittest.TestCase):
             with contextlib.redirect_stdout(out):
                 draft_preview.run_for_owner()
         self.assertEqual(out.getvalue().splitlines(), [
-            "DRAFT_PREVIEW=drafts 2 needs_manual_check 0",
+            "DRAFT_PREVIEW=drafts 2 no_mail_needed 0 needs_manual_check 0",
             "DRAFT_PREVIEW_REASONS="])
 
 
