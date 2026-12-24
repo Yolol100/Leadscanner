@@ -459,6 +459,32 @@ class FastOfficialEvidenceTests(unittest.TestCase):
                              for row in selected))
         self.assertEqual(selected[0]["source_row"], "2")
 
+    def test_history_input_reads_leadhistory_and_evidence_not_approved(self):
+        from registry_readonly import LEAD_HISTORY_HEADERS
+        history_values = [list(LEAD_HISTORY_HEADERS)]
+        for index in range(501):
+            row = {
+                "first_seen_run": "run", "company": f"Lead {index:03d}",
+                "website": f"https://lead{index:03d}.nl/",
+                "email": f"info@lead{index:03d}.nl",
+                "source_url": f"https://lead{index:03d}.nl/contact",
+                "status": "verified_lead", "draft_id": "",
+                "recorded_at": "2026-12-24T00:00:00Z",
+            }
+            history_values.append([row.get(key, "") for key in LEAD_HISTORY_HEADERS])
+        evidence_values = [list(q.COLUMNS)]
+        with patch.object(q, "_read",
+                          side_effect=[history_values, evidence_values]) as read, \\
+             patch.object(q, "_service_branch_map", return_value={}):
+            selected, snapshot = q._input(
+                Mock(), q.HISTORY_NEEDS_MANUAL_SOURCE, 1)
+        self.assertEqual(len(selected), 500)
+        self.assertEqual(selected[0]["company"], "Lead 000")
+        self.assertEqual(selected[-1]["company"], "Lead 499")
+        self.assertTrue(snapshot)
+        self.assertEqual([call.args[1] for call in read.call_args_list], [
+            "LeadHistory!A1:H3000", "WebsiteEvidence!A1:P2200"])
+
     def test_history_selector_requires_verified_complete_place_and_service(self):
         history = [{
             "first_seen_run": "run", "company": "Voorbeeld BV",
