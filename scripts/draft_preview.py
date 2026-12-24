@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from datetime import datetime, timezone
 from urllib.parse import quote
 
 import draft_generator
@@ -167,25 +168,59 @@ def render_all(records):
     return drafts, manual
 
 
-def _queue_tab_id(conn):
+def _sheets_metadata(conn):
     base = "https://sheets.googleapis.com/v4/spreadsheets/" + DRAFT_QUEUE_ID
     resp = conn.get(base + "?fields=sheets(properties(sheetId,title))",
                     timeout=30)
     if resp.status_code != 200:
         raise RuntimeError("draft_queue_metadata_unavailable")
-    for sheet in resp.json().get("sheets", []):
-        prop = sheet.get("properties", {})
+    return [sheet.get("properties", {})
+            for sheet in resp.json().get("sheets", [])]
+
+
+def _queue_tab_id(conn):
+    for prop in _sheets_metadata(conn):
         if prop.get("title") == DRAFT_QUEUE_TAB:
             return prop["sheetId"]
     raise RuntimeError("draft_queue_tab_missing")
 
 
-def store_drafts(rows, *, session=None):
-    """Append concept rows to private DraftQueue; verify exact readback.
+def _read_tab_values(conn, title):
+    base = "https://sheets.googleapis.com/v4/spreadsheets/" + DRAFT_QUEUE_ID
+    read = conn.get(base + "/values/" + quote(title + "!A:J", safe=""),
+                    timeout=20)
+    if read.status_code != 200:
+        raise RuntimeError("draft_queue_read_failed")
+    return read.json().get("values")
 
-    Same shape as approved_handoff: authorized_writer session, appendCells
-    with stringValue cells only, then a full read whose tail must equal the
-    appended rows. Raises RuntimeError with a fixed code on any mismatch.
+
+def _string_cells(values):
+    """batchUpdate rows payload; empty strings become clearing cells."""
+    return [{"values": [
+        {"userEnteredValue": {"stringValue": value}} if value else {}
+        for value in row]} for row in values]
+
+
+def _backup_title(existing_titles, now):
+    stamp = now.strftime("%Y-%m-%d %H:%M:%S") + " UTC"
+    title = "DraftQueue backup " + stamp
+    suffix = 2
+    while title in existing_titles:
+        title = "DraftQueue backup " + stamp + " (" + str(suffix) + ")"
+        suffix += 1
+    return title
+
+
+def store_drafts(rows, *, session=None, now=None):
+    """Replace DraftQueue with the fresh set; back the old queue up first.
+
+    Self-contained: no manual queue preparation is needed before a run.
+    The current queue is read in full and copied verbatim to a new
+    timestamped backup tab in the same spreadsheet, then the queue itself
+    is overwritten with the header row plus the new drafts (stale trailing
+    rows are cleared, so a rerun never duplicates). Both tabs are verified
+    by an exact full readback. Raises RuntimeError with a fixed code on
+    any mismatch.
     """
     from private_candidate_handoff import authorized_writer
     for row in rows:
@@ -197,33 +232,60 @@ def store_drafts(rows, *, session=None):
     conn = session if session is not None else authorized_writer()
     base = "https://sheets.googleapis.com/v4/spreadsheets/" + DRAFT_QUEUE_ID
     try:
-        tab_id = _queue_tab_id(conn)
-        read = conn.get(base + "/values/" + quote(
-            DRAFT_QUEUE_TAB + "!A:J", safe=""), timeout=20)
-        if read.status_code != 200:
-            raise RuntimeError("draft_queue_read_failed")
-        existing = read.json().get("values")
+        tab_id = None
+        titles = set()
+        for prop in _sheets_metadata(conn):
+            titles.add(prop.get("title"))
+            if prop.get("title") == DRAFT_QUEUE_TAB:
+                tab_id = prop["sheetId"]
+        if tab_id is None:
+            raise RuntimeError("draft_queue_tab_missing")
+        existing = _read_tab_values(conn, DRAFT_QUEUE_TAB)
         if not existing or existing[0] != DRAFT_QUEUE_HEADERS:
             raise RuntimeError("draft_queue_headers_invalid")
-        payload = [{"values": [
-            {"userEnteredValue": {"stringValue": value}} if value else {}
-            for value in values]} for values in
-            [[str(row[col]) for col in DRAFT_QUEUE_HEADERS] for row in rows]]
+
+        stamp = now if now is not None else datetime.now(timezone.utc)
+        backup_title = _backup_title(titles, stamp)
         response = conn.post(base + ":batchUpdate", json={"requests": [{
-            "appendCells": {"sheetId": tab_id, "rows": payload,
-                            "fields": "userEnteredValue"}}]}, timeout=30)
+            "addSheet": {"properties": {
+                "title": backup_title,
+                "gridProperties": {
+                    "rowCount": max(len(existing), 1),
+                    "columnCount": len(DRAFT_QUEUE_HEADERS),
+                    "frozenRowCount": 1}}}}]}, timeout=30)
+        if response.status_code != 200:
+            raise RuntimeError("draft_queue_backup_create_failed")
+        backup_id = (response.json()["replies"][0]["addSheet"]
+                     ["properties"]["sheetId"])
+        response = conn.post(base + ":batchUpdate", json={"requests": [{
+            "updateCells": {
+                "range": {"sheetId": backup_id, "startRowIndex": 0,
+                          "endRowIndex": len(existing),
+                          "startColumnIndex": 0,
+                          "endColumnIndex": len(DRAFT_QUEUE_HEADERS)},
+                "rows": _string_cells(existing),
+                "fields": "userEnteredValue"}}]}, timeout=30)
+        if response.status_code != 200:
+            raise RuntimeError("draft_queue_backup_write_failed")
+        if _read_tab_values(conn, backup_title) != existing:
+            raise RuntimeError("draft_queue_backup_readback_failed")
+
+        expected = [list(DRAFT_QUEUE_HEADERS)] + [
+            [str(row[col]) for col in DRAFT_QUEUE_HEADERS] for row in rows]
+        total = max(len(expected), len(existing))
+        padded = expected + [[""] * len(DRAFT_QUEUE_HEADERS)
+                             for _ in range(total - len(expected))]
+        response = conn.post(base + ":batchUpdate", json={"requests": [{
+            "updateCells": {
+                "range": {"sheetId": tab_id, "startRowIndex": 0,
+                          "endRowIndex": total,
+                          "startColumnIndex": 0,
+                          "endColumnIndex": len(DRAFT_QUEUE_HEADERS)},
+                "rows": _string_cells(padded),
+                "fields": "userEnteredValue"}}]}, timeout=30)
         if response.status_code != 200:
             raise RuntimeError("draft_queue_write_failed")
-        readback = conn.get(base + "/values/" + quote(
-            DRAFT_QUEUE_TAB + "!A:J", safe=""), timeout=20)
-        if readback.status_code != 200:
-            raise RuntimeError("draft_queue_read_failed")
-        values = readback.json().get("values")
-        expected_tail = [[str(row[col]) for col in DRAFT_QUEUE_HEADERS]
-                         for row in rows]
-        if (not isinstance(values, list)
-                or values[:len(existing)] != existing
-                or values[len(existing):] != expected_tail):
+        if _read_tab_values(conn, DRAFT_QUEUE_TAB) != expected:
             raise RuntimeError("draft_queue_readback_failed")
         return len(rows)
     except RuntimeError:
@@ -234,7 +296,7 @@ def store_drafts(rows, *, session=None):
 
 
 def run(*, session=None, writer_session=None):
-    """Read every verified LeadHistory row, render universal drafts, append."""
+    """Read every verified LeadHistory row, render drafts, replace queue."""
     from registry_readonly import (LEAD_HISTORY_HEADERS, authorized_session,
                                    read_history_approved)
     from fast_website_evidence import COLUMNS as EVIDENCE_COLS, _read
