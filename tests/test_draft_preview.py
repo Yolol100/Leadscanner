@@ -118,8 +118,9 @@ class RenderTests(unittest.TestCase):
                   "dienst": "loodgieter",
                   "observatie": "uw website noemt loodgieterwerk",
                   "observatie_bron": "https://voorbeeld.nl"}
-        drafts, manual = draft_preview.render_all([record])
+        drafts, manual, no_mail = draft_preview.render_all([record])
         self.assertEqual(manual, [])
+        self.assertEqual(no_mail, 0)
         self.assertEqual(len(drafts), 1)
         self.assertTrue(re.fullmatch(r"draft-[0-9a-f]{32}",
                                      drafts[0]["draft_id"]))
@@ -183,6 +184,58 @@ class ChatGPTCheckTests(unittest.TestCase):
         self.assertEqual(fact["term"], "wel genoemd")
         self.assertEqual(fact["mentioned_count"], 2)
 
+    def _checks_with_link_fields(self, links=("https://www.voorbeeld.nl/", "https://voorbeeld.nl/contact", ""),
+                                  working=("ja", "ja", ""),
+                                  correct=("ja", "ja", "")):
+        named = ["ja", "ja", "nee"]
+        answers = ["- Voorbeeld BV " + links[i] if named[i] == "ja"
+                   else "- Andere BV" for i in range(3)]
+        rows = self.checks(named=named, answers=answers)
+        for i, row in enumerate(rows):
+            row["link_naar_eigen_site"] = links[i]
+            row["link_werkt"] = working[i]
+            row["gegevens_correct"] = correct[i]
+        return rows
+
+    def test_two_of_three_with_working_own_domain_links_and_correct_data_means_no_mail(self):
+        fact = draft_preview._chatgpt_check_fact(
+            self._checks_with_link_fields(), "Voorbeeld BV",
+            "https://voorbeeld.nl/")
+        self.assertIsNotNone(fact)
+        self.assertTrue(fact["no_mail_needed"])
+        self.assertEqual(fact["linked_correct_count"], 2)
+
+    def test_two_of_three_without_links_remains_mentioned_variant(self):
+        rows = self._checks_with_link_fields(links=("", "", ""),
+                                             working=("", "", ""),
+                                             correct=("", "", ""))
+        fact = draft_preview._chatgpt_check_fact(
+            rows, "Voorbeeld BV", "https://voorbeeld.nl/")
+        self.assertEqual(fact["term"], "wel genoemd")
+        self.assertFalse(fact["no_mail_needed"])
+
+    def test_two_of_three_links_to_other_domain_remains_mentioned_variant(self):
+        rows = self._checks_with_link_fields(
+            links=("https://ander-domein.nl/", "https://ander-domein.nl/", ""),
+            working=("ja", "ja", ""), correct=("ja", "ja", ""))
+        fact = draft_preview._chatgpt_check_fact(
+            rows, "Voorbeeld BV", "https://voorbeeld.nl/")
+        self.assertEqual(fact["term"], "wel genoemd")
+        self.assertFalse(fact["no_mail_needed"])
+
+    def test_wrong_or_outdated_data_blocks_no_mail(self):
+        rows = self._checks_with_link_fields(correct=("ja", "nee", ""))
+        fact = draft_preview._chatgpt_check_fact(
+            rows, "Voorbeeld BV", "https://voorbeeld.nl/")
+        self.assertFalse(fact["no_mail_needed"])
+
+    def test_no_mail_outcome_is_not_written_to_draft_queue(self):
+        drafts, manual, no_mail = draft_preview.render_all(
+            [{"company": "Voorbeeld BV", "_no_mail_needed": True}])
+        self.assertEqual(drafts, [])
+        self.assertEqual(manual, [])
+        self.assertEqual(no_mail, 1)
+
     def test_three_of_three_is_mentioned(self):
         fact = draft_preview._chatgpt_check_fact(
             self.checks(named=["ja", "ja", "ja"],
@@ -224,6 +277,23 @@ class ChatGPTCheckTests(unittest.TestCase):
         rows[2]["vraag"] = "Welke loodgieter raad je aan?"
         self.assertIsNone(draft_preview._chatgpt_check_fact(
             rows, "Voorbeeld BV", "https://voorbeeld.nl"))
+
+    def test_build_records_routes_two_linked_correct_mentions_to_no_mail(self):
+        evidence = dict(EVIDENCE, branch="restaurants", plaats="Rotterdam",
+                        plaats_bron="1234 AB Rotterdam | https://voorbeeld.nl",
+                        facts_json="[]")
+        checks = self._checks_with_link_fields()
+        records, manual = draft_preview.build_records(
+            [APPROVED], [evidence],
+            singular_map={"restaurants": "restaurant"},
+            chatgpt_rows=checks)
+        self.assertEqual(manual, [])
+        self.assertEqual(len(records), 1)
+        self.assertTrue(records[0]["_no_mail_needed"])
+        drafts, render_manual, no_mail = draft_preview.render_all(records)
+        self.assertEqual(drafts, [])
+        self.assertEqual(render_manual, [])
+        self.assertEqual(no_mail, 1)
 
     def test_branch_variants_require_observation_and_checks(self):
         evidence=dict(EVIDENCE,branch="webshops",plaats="Rotterdam",plaats_bron="1234 AB Rotterdam | https://voorbeeld.nl",facts_json='[{"kind":"observatie","term":"je webshop levert morgen","source_url":"https://voorbeeld.nl"}]')
@@ -286,7 +356,7 @@ class OwnerPreviewIntegrationTests(unittest.TestCase):
                 patch("draft_preview.store_drafts", return_value=1) as store:
             result = draft_preview.run(session=reader, writer_session=writer)
         self.assertEqual(result, {"drafts": 1, "needs_manual_check": 0,
-                                  "reason_counts": {}})
+                                  "no_mail_needed": 0, "reason_counts": {}})
         read_approved.assert_called_once_with(reader)
         read_evidence.assert_called_once_with(reader, "WebsiteEvidence!A1:P2200")
         store.assert_called_once()
