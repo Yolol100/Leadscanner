@@ -516,12 +516,13 @@ class FastOfficialEvidenceTests(unittest.TestCase):
         good = verified(**first)
         failed = q._initial_result(second)
         same_input = ([first, second], "stable-snapshot")
-        with patch.object(q, "_input", side_effect=[same_input, same_input]), \\
-             patch.object(q, "_cache_id", return_value=(123, True)), \\
-             patch.object(q, "_cache", return_value={}), \\
-             patch.object(q, "_persist") as persist:
-            result = q.run(q.HISTORY_NEEDS_MANUAL_SOURCE, conn=Mock(),
-                           worker=lambda row: good if row["company"] == first["company"] else failed)
+        with patch.object(q, "_input", side_effect=[same_input, same_input]):
+            with patch.object(q, "_cache_id", return_value=(123, True)):
+                with patch.object(q, "_cache", return_value={}):
+                    with patch.object(q, "_persist") as persist:
+                        result = q.run(
+                            q.HISTORY_NEEDS_MANUAL_SOURCE, conn=Mock(),
+                            worker=lambda row: good if row["company"] == first["company"] else failed)
         persist.assert_called_once()
         written = persist.call_args.args[3] if len(persist.call_args.args) > 3 else persist.call_args.args[-1]
         self.assertEqual(len(written), 1)
