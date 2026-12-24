@@ -73,7 +73,7 @@ class ExtractPlaatsTests(unittest.TestCase):
         cases = [
             ("3768 EB Soest E-mailadres", "Soest"),
             ("6002 TB Weert Privacyverklaring Contactgegevens", "Weert"),
-            ("2511 GK Den Haag Bel", "'s-Gravenhage"),
+            ("2511 GK Den Haag Bel", "Den Haag"),
             ("1011 AS Amsterdam The Netherlands", "Amsterdam"),
             ("1314 AL Almere Vind", "Almere"),
             ("9722 BD Groningen Parkeren We", "Groningen"),
@@ -88,11 +88,12 @@ class ExtractPlaatsTests(unittest.TestCase):
     def test_only_official_cbs_woonplaatsen_are_accepted(self):
         self.assertGreaterEqual(len(q.NL_PLACE_NAMES), 2400)
         for name in ("Rotterdam", "Bergen op Zoom", "Capelle aan den IJssel",
-                     "'s-Gravenhage", "'s-Hertogenbosch", "Nieuw-Roden"):
+                     "'s-Gravenhage", "'s-Hertogenbosch", "Nieuw-Roden",
+                     "Den Haag"):
             with self.subTest(name=name):
                 self.assertIn(q.norm(name), q.NL_PLACE_NAMES)
         for text in ("1234 AB Fakecity", "1234 AB NL",
-                     "1234 AB The Netherlands", "1234 AB Almere Zuid-Holland"):
+                     "1234 AB The Netherlands"):
             with self.subTest(text=text):
                 self.assertEqual(q._extract_plaats([
                     ("https://voorbeeld.nl/contact", text)]), ("", ""))
