@@ -6,8 +6,8 @@ plain-language singular service derived from the registered branch. A real
 name is used only when Approved.greeting contains the validated "Hoi Name,"
 form; otherwise the greeting is exactly "Hallo,".
 
-No ChatGPTChecks, observation, branch-specific copy, link classification,
-or no-mail logic is used. Missing required evidence goes to needs_manual_check.
+No branch-specific copy, observation requirement, or link classification is used.
+Missing required evidence goes to needs_manual_check.
 Drafts are appended to the private DraftQueue using authorized_writer and
 verified readback. There is no mail transport or sending code.
 """
@@ -190,31 +190,6 @@ def store_drafts(rows, *, session=None):
     except Exception:
         raise RuntimeError("draft_queue_unverified") from None
 
-
-
-def _read_chatgpt_checks(reader):
-    """Read optional ChatGPTChecks tab; confirmed absence means no facts."""
-    from private_candidate_handoff import SHEET_ID
-    base = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID
-    response = reader.get(base + "?fields=sheets(properties(title))", timeout=30)
-    if response.status_code != 200:
-        raise RuntimeError("chatgpt_checks_metadata_unavailable")
-    sheets = response.json().get("sheets", [])
-    if not any(item.get("properties", {}).get("title") == "ChatGPTChecks"
-               for item in sheets):
-        return []
-    from fast_website_evidence import _read
-    values = _read(reader, "ChatGPTChecks!A1:K2201")
-    legacy_headers = ["company", "website", "datum", "vraag", "antwoord",
-                      "genoemd", "model", "zoekmodus"]
-    headers = legacy_headers + ["link_naar_eigen_site", "link_werkt",
-                                "gegevens_correct"]
-    if not values:
-        return []
-    if values[0] not in (legacy_headers, headers):
-        raise RuntimeError("chatgpt_checks_headers_invalid")
-    return [dict(zip(headers, list(row) + [""] * (len(headers) - len(row))))
-            for row in values[1:] if len(row) <= len(headers)]
 
 
 def run(*, session=None, writer_session=None):
