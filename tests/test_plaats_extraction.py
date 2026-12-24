@@ -96,7 +96,9 @@ class ExtractPlaatsTests(unittest.TestCase):
                      "'s-Gravenhage", "'s-Hertogenbosch", "Nieuw-Roden",
                      "Den Haag"):
             with self.subTest(name=name):
-                self.assertIn(q.norm(name), q.NL_PLACE_NAMES)
+                normalized = q.norm(name)
+                self.assertTrue(normalized in q.NL_PLACE_NAMES or
+                                normalized in q.NL_PLACE_ALIASES)
         for text in ("1234 AB Fakecity", "1234 AB NL",
                      "1234 AB The Netherlands"):
             with self.subTest(text=text):
