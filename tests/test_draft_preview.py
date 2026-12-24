@@ -113,11 +113,17 @@ class BuildRecordsTests(unittest.TestCase):
 
 
 class ModeWiringTests(unittest.TestCase):
-    def test_draft_preview_mode_remains_allowlisted(self):
+    def test_draft_preview_mode_is_allowlisted_without_request_id(self):
         self.assertIn("DRAFT_PREVIEW", command.MODES)
         self.assertNotIn("DRAFT_PREVIEW", command.REQUIRES_ID)
         self.assertEqual(command.parse_command("LEADS_CHAT_V1:DRAFT_PREVIEW"),
                          ("DRAFT_PREVIEW", None))
+
+    def test_unallowlisted_modes_are_rejected(self):
+        for mode in ("SEND", "EMAIL_ALL", "DRAFT_PREVIEW_EXTRA", "UNKNOWN"):
+            with self.subTest(mode=mode):
+                with self.assertRaisesRegex(ValueError, "command_not_allowlisted"):
+                    command.parse_command("LEADS_CHAT_V1:" + mode)
 
 
 class OwnerPreviewIntegrationTests(unittest.TestCase):
