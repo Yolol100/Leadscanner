@@ -1,15 +1,11 @@
-"""Create universal-template draft previews from verified register rows only.
+"""Create universal-template drafts from every verified LeadHistory row.
 
-Approved and WebsiteEvidence are read-only inputs. Every concept requires
-company, email, official source URL, an evidenced place, and an unambiguous
-plain-language singular service derived from the registered branch. A real
-name is used only when Approved.greeting contains the validated "Hoi Name,"
-form; otherwise the greeting is exactly "Hallo,".
-
-No branch-specific copy, observation requirement, or link classification is used.
-Missing required evidence goes to needs_manual_check.
-Drafts are appended to the private DraftQueue using authorized_writer and
-verified readback. There is no mail transport or sending code.
+LeadHistory is the authoritative input population. WebsiteEvidence may
+supply a registered branch and a place with its source excerpt. If evidence
+is absent, optional equivalent fields on a history row may be used. The
+current LeadHistory schema has no place or branch columns, so absent proof
+fails closed to needs_manual_check. No Approved-tab filtering and no
+ChatGPTChecks dependency exist in this workflow.
 """
 from __future__ import annotations
 
@@ -23,8 +19,8 @@ DRAFT_QUEUE_ID = "1AOsEsxkG2He6SOlD92BZpmY2DAj3716Fp953oqgy1jk"
 DRAFT_QUEUE_TAB = "DraftQueue"
 DRAFT_QUEUE_HEADERS = ["draft_id", "created_at", "company", "email",
                        "source_url", "subject", "body"]
-_GREETING_NAME = re.compile(r"Hoi ([A-ZÀ-ÿ][A-Za-zÀ-ÿ-]{1,40}),\Z")
-_DRAFT_ID = re.compile(r"draft-[0-9a-f]{32}\Z")
+_GREETING_NAME = re.compile(r"Hoi ([A-ZÀ-ÿ][A-Za-zÀ-ÿ-]{1,40}),\\Z")
+_DRAFT_ID = re.compile(r"draft-[0-9a-f]{32}\\Z")
 
 
 def singular_branch_map():
@@ -47,51 +43,87 @@ def _greeting_name(greeting):
     return match[1] if match else ""
 
 
-def build_records(approved_rows, evidence_rows, singular_map=None):
-    """Join verified register rows; return (renderable_records, manual_rows)."""
+def _key(value):
+    return str(value or "").strip().casefold().rstrip("/")
+
+
+def _unique_nonempty(rows, field):
+    values = {str(row.get(field) or "").strip()
+              for row in rows if str(row.get(field) or "").strip()}
+    return next(iter(values)) if len(values) == 1 else ""
+
+
+def _verified_evidence_index(evidence_rows):
+    """Index all verified evidence sources, not just the rolling Approved tab."""
+    index = {}
+    for row in evidence_rows:
+        if not str(row.get("status") or "").startswith("verified_"):
+            continue
+        key = (_key(row.get("company")), _key(row.get("email")),
+               _key(row.get("website")))
+        if all(key):
+            index.setdefault(key, []).append(row)
+    return index
+
+
+def build_records(history_rows, evidence_rows, singular_map=None):
+    """Return renderable records and manual rows for verified LeadHistory leads."""
     if singular_map is None:
         singular_map = singular_branch_map()
-    evidence = {}
-    for row in evidence_rows:
-        if (str(row.get("source_tab") or "") != "Approved"
-                or not str(row.get("status") or "").startswith("verified_")):
-            continue
-        key = (str(row.get("company") or "").strip(),
-               str(row.get("email") or "").strip().casefold())
-        if all(key):
-            evidence[key] = row
-
+    evidence_index = _verified_evidence_index(evidence_rows)
     records, manual = [], []
-    for row in approved_rows:
+
+    for row in history_rows:
+        if str(row.get("status") or "").strip() != "verified_lead":
+            continue
+
         company = str(row.get("company") or "").strip()
         email = str(row.get("email") or "").strip()
+        website = str(row.get("website") or "").strip()
+        source_url = str(row.get("source_url") or "").strip()
         reasons = []
-        match = evidence.get((company, email.casefold()))
-        if match is None:
-            manual.append({"company": company or "?", "redenen":
-                           ["geen_geverifieerde_evidence_rij"]})
-            continue
-
-        branch = str(match.get("branch") or row.get("branche_meervoud")
-                     or "").strip()
-        dienst = singular_map.get(branch, "")
-        if not dienst:
-            reasons.append("dienst_enkelvoud_niet_eenduidig_bewezen")
-
-        plaats = str(match.get("plaats") or "").strip()
-        plaats_bron = str(match.get("plaats_bron") or "").strip()
-        if not plaats or not plaats_bron:
-            plaats = ""
-            reasons.append("plaats_niet_bewezen_in_registers")
-
-        source_url = (str(match.get("email_source_url") or "").strip()
-                      or str(row.get("source_url") or "").strip())
         if not company:
             reasons.append("bedrijf_ontbreekt")
         if not email:
             reasons.append("email_ontbreekt")
         if not source_url:
             reasons.append("bron_url_ontbreekt")
+
+        key = (_key(company), _key(email), _key(website))
+        matches = evidence_index.get(key, [])
+        # Optional future history columns are accepted only when present in
+        # the row mapping; the current eight-column schema has none of these.
+        branch_values = {
+            str(item.get("branch") or "").strip()
+            for item in matches if str(item.get("branch") or "").strip()
+        }
+        history_branch = str(row.get("branch") or
+                             row.get("branche_meervoud") or "").strip()
+        if history_branch:
+            branch_values.add(history_branch)
+        branch = next(iter(branch_values)) if len(branch_values) == 1 else ""
+        if not branch:
+            reasons.append("dienst_enkelvoud_niet_eenduidig_bewezen")
+        dienst = singular_map.get(branch, "") if branch else ""
+        if not dienst and "dienst_enkelvoud_niet_eenduidig_bewezen" not in reasons:
+            reasons.append("dienst_enkelvoud_niet_eenduidig_bewezen")
+
+        place_pairs = {
+            (str(item.get("plaats") or "").strip(),
+             str(item.get("plaats_bron") or "").strip())
+            for item in matches
+            if str(item.get("plaats") or "").strip()
+            and str(item.get("plaats_bron") or "").strip()
+        }
+        history_place = str(row.get("plaats") or "").strip()
+        history_place_source = str(row.get("plaats_bron") or "").strip()
+        if history_place and history_place_source:
+            place_pairs.add((history_place, history_place_source))
+        plaats = ""
+        if len(place_pairs) == 1:
+            plaats = next(iter(place_pairs))[0]
+        else:
+            reasons.append("plaats_niet_bewezen_in_registers")
 
         record = {
             "company": company,
@@ -193,44 +225,60 @@ def store_drafts(rows, *, session=None):
 
 
 def run(*, session=None, writer_session=None):
-    """Read verified registers, render universal drafts, append and verify."""
-    from registry_readonly import authorized_session, read_history_approved
-    from approved_handoff import COLS as APPROVED_COLS
+    """Read every verified LeadHistory row, render universal drafts, append."""
+    from registry_readonly import (LEAD_HISTORY_HEADERS, authorized_session,
+                                   read_history_approved)
     from fast_website_evidence import COLUMNS as EVIDENCE_COLS, _read
 
     reader = session if session is not None else authorized_session()
-    _, approved_values = read_history_approved(reader)
-    if not approved_values or approved_values[0] != list(APPROVED_COLS):
-        raise RuntimeError("approved_registry_headers_invalid")
-    approved_rows = [dict(zip(APPROVED_COLS, row))
-                     for row in approved_values[1:]
-                     if len(row) == len(APPROVED_COLS)]
+    history_values, _approved_values = read_history_approved(reader)
+    if (not history_values
+            or history_values[0] != list(LEAD_HISTORY_HEADERS)):
+        raise RuntimeError("lead_history_registry_headers_invalid")
+
+    history_rows = []
+    for raw in history_values[1:]:
+        if not isinstance(raw, list) or len(raw) > len(LEAD_HISTORY_HEADERS):
+            raise RuntimeError("lead_history_registry_row_invalid")
+        padded = list(raw) + [""] * (len(LEAD_HISTORY_HEADERS) - len(raw))
+        row = dict(zip(LEAD_HISTORY_HEADERS, padded))
+        if row.get("status") == "verified_lead":
+            history_rows.append(row)
+
     evidence_values = _read(reader, "WebsiteEvidence!A1:P2200")
     if evidence_values and evidence_values[0] not in (
             list(EVIDENCE_COLS), list(EVIDENCE_COLS[:14])):
         raise RuntimeError("evidence_cache_header_invalid")
     evidence_rows = [
         dict(zip(EVIDENCE_COLS,
-                 list(row) + [""] * (len(EVIDENCE_COLS) - len(row))))
-        for row in evidence_values[1:] if len(row) <= len(EVIDENCE_COLS)
+                 list(raw) + [""] * (len(EVIDENCE_COLS) - len(raw))))
+        for raw in evidence_values[1:] if len(raw) <= len(EVIDENCE_COLS)
     ]
-    records, manual = build_records(approved_rows, evidence_rows)
+
+    records, manual = build_records(history_rows, evidence_rows)
     drafts, render_manual = render_all(records)
     manual.extend(render_manual)
     stored = store_drafts(drafts, session=writer_session) if drafts else 0
+
     reason_counts = {}
     for item in manual:
         for code in item.get("redenen") or []:
             reason_counts[code] = reason_counts.get(code, 0) + 1
-    return {"drafts": stored, "needs_manual_check": len(manual),
-            "reason_counts": reason_counts}
+    return {
+        "input_verified_leads": len(history_rows),
+        "drafts": stored,
+        "needs_manual_check": len(manual),
+        "reason_counts": reason_counts,
+    }
 
 
 def run_for_owner(event=None):
     """Owner-command entrypoint (leads_chat_command mode DRAFT_PREVIEW)."""
     result = run()
-    print("DRAFT_PREVIEW=drafts " + str(result["drafts"])
-          + " needs_manual_check " + str(result["needs_manual_check"]))
+    print("DRAFT_PREVIEW=input_verified_leads " +
+          str(result["input_verified_leads"]) + " drafts " +
+          str(result["drafts"]) + " needs_manual_check " +
+          str(result["needs_manual_check"]))
     counts = result.get("reason_counts") or {}
     print("DRAFT_PREVIEW_REASONS=" + " ".join(
         code + ":" + str(counts[code]) for code in sorted(counts)))
