@@ -540,7 +540,7 @@ def verify_official_site(row, *, session=requests, expected_email=None,
         # evidence remains unclassified; company-name guessing is forbidden.
         matched_branches = {
             branch for branch, terms in BRANCH_PROOF.items()
-            if any(re.search(r"\\b" + re.escape(norm(term)) + r"[a-z]*\\b",
+            if any(re.search(r"\b" + re.escape(norm(term)) + r"[a-z]*\\b",
                              content) for term in terms)
         }
         mappings = {tuple(value) for value in CATEGORIES.values()
