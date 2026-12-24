@@ -33,6 +33,7 @@ SOURCES = {
     "Review450": ("Review450!A1:P451", list(REVIEW_COLUMNS), 450),
 }
 TAB = "WebsiteEvidence"
+HISTORY_NEEDS_MANUAL_SOURCE = "LeadHistoryNeedsManual500"
 COLUMNS = (
     "record_key", "source_tab", "source_row", "source_sha256", "company",
     "website", "email", "branch", "email_source_url", "facts_json",
@@ -173,7 +174,122 @@ def _read(conn, range_a1):
     return values
 
 
+def _service_branch_map():
+    """Use the same unambiguous branch-to-service crosswalk as draft_preview."""
+    from target_scope import REQUEST_CATEGORY_ALIASES
+    candidates = {}
+    for keyword, aliases in REQUEST_CATEGORY_ALIASES.items():
+        leaves = {CATEGORIES[alias][1] for alias in aliases
+                  if alias in CATEGORIES}
+        if len(leaves) == 1:
+            candidates.setdefault(next(iter(leaves)), set()).add(keyword)
+    return {branch: next(iter(words)) for branch, words in candidates.items()
+            if len(words) == 1}
+
+
+def _history_key(row):
+    return tuple(str(row.get(field) or "").strip().casefold().rstrip("/")
+                 for field in ("company", "email", "website"))
+
+
+def select_history_needs_manual(history_rows, evidence_rows, *,
+                                limit=500, service_map=None):
+    """Pick the first incomplete verified LeadHistory rows in register order."""
+    if not isinstance(limit, int) or not 1 <= limit <= 500:
+        raise ValueError("history_evidence_limit_invalid")
+    service_map = service_map if service_map is not None else _service_branch_map()
+    evidence_index = {}
+    for evidence in evidence_rows:
+        key = _history_key(evidence)
+        if all(key):
+            evidence_index.setdefault(key, []).append(evidence)
+
+    selected = []
+    for row in history_rows:
+        if str(row.get("status") or "").strip() != "verified_lead":
+            continue
+        matches = evidence_index.get(_history_key(row), [])
+        complete = {
+            (str(item.get("branch") or "").strip(),
+             str(item.get("plaats") or "").strip(),
+             str(item.get("plaats_bron") or "").strip())
+            for item in matches
+            if str(item.get("status") or "").startswith("verified_")
+            and str(item.get("branch") or "").strip() in service_map
+            and str(item.get("plaats") or "").strip()
+            and str(item.get("plaats_bron") or "").strip()
+        }
+        if len(complete) == 1:
+            continue
+
+        branch_values = {
+            str(item.get("branch") or "").strip()
+            for item in matches if str(item.get("branch") or "").strip()
+        }
+        history_branch = str(row.get("branch") or
+                             row.get("branche_meervoud") or "").strip()
+        if history_branch:
+            branch_values.add(history_branch)
+        branch = next(iter(branch_values)) if len(branch_values) == 1 else ""
+        source_row = str(row.get("_source_row") or "")
+        identity = [row.get("first_seen_run"), row.get("company"),
+                    row.get("website"), row.get("email"), source_row]
+        selected.append({
+            "record_key": "LeadHistory:" + _digest(identity)[:24],
+            "source_tab": "LeadHistory",
+            "source_row": source_row,
+            "source_sha256": _digest([
+                row.get("company"), row.get("website"), row.get("email"), branch]),
+            "company": str(row.get("company") or "").strip(),
+            "website": str(row.get("website") or "").strip(),
+            "email": str(row.get("email") or "").strip(),
+            "branch": branch,
+        })
+        if len(selected) == limit:
+            break
+    return selected
+
+
+def _input_history_needs_manual(conn):
+    from registry_readonly import LEAD_HISTORY_HEADERS
+
+    history_values = _read(conn, "LeadHistory!A1:H3000")
+    evidence_values = _read(conn, "WebsiteEvidence!A1:P2200")
+    if (not history_values or history_values[0] != list(LEAD_HISTORY_HEADERS)):
+        raise RuntimeError("lead_history_headers_invalid")
+    if evidence_values and evidence_values[0] not in (
+            list(COLUMNS), list(LEGACY_COLUMNS)):
+        raise RuntimeError("evidence_cache_headers_invalid")
+
+    history_rows = []
+    for number, raw in enumerate(history_values[1:], start=2):
+        if len(raw) > len(LEAD_HISTORY_HEADERS):
+            raise RuntimeError("lead_history_row_invalid")
+        padded = list(raw) + [""] * (len(LEAD_HISTORY_HEADERS) - len(raw))
+        row = dict(zip(LEAD_HISTORY_HEADERS, padded))
+        row["_source_row"] = str(number)
+        history_rows.append(row)
+
+    evidence_rows = []
+    if evidence_values:
+        for raw in evidence_values[1:]:
+            if len(raw) > len(COLUMNS):
+                raise RuntimeError("evidence_cache_row_invalid")
+            padded = list(raw) + [""] * (len(COLUMNS) - len(raw))
+            evidence_rows.append(dict(zip(COLUMNS, padded)))
+
+    candidates = select_history_needs_manual(
+        history_rows, evidence_rows, limit=500)
+    if len(candidates) != 500:
+        raise RuntimeError("history_needs_manual_cohort_under_500")
+    return candidates, _digest([history_values, evidence_values])
+
+
 def _input(conn, source, batch):
+    if source == HISTORY_NEEDS_MANUAL_SOURCE:
+        if batch != 1:
+            raise ValueError("evidence_batch_invalid")
+        return _input_history_needs_manual(conn)
     if source not in SOURCES or not isinstance(batch, int):
         raise ValueError("evidence_source_invalid")
     location, columns, maximum = SOURCES[source]
@@ -199,7 +315,6 @@ def _input(conn, source, batch):
                 not branch or
                 (source == "Approved" and row["status"] != "verified_website_and_email")):
             raise RuntimeError("evidence_source_record_not_verified")
-        # SHA binds identity and branch but does not assume unchanged live content.
         key = (source + ":" + row["draft_id"] if source == "Review450" else
                "Approved:" + _digest([row["company"], row["website"], row["email"]])[:24])
         extracted.append({
@@ -211,7 +326,6 @@ def _input(conn, source, batch):
     if not extracted or len({r["record_key"] for r in extracted}) != len(extracted):
         raise RuntimeError("evidence_empty_or_duplicate_batch")
     return extracted, _digest(raw)
-
 
 def _has(text, phrase):
     text, phrase = norm(text), norm(phrase)
@@ -475,31 +589,33 @@ def inspect_verified(record, official, pages):
         return result
 
 
-def inspect(record):
-    """One HTTP verification pass, reusing already-parsed official text."""
+def inspect(record, *, allow_branch_discovery=False):
+    """One bounded official-site verification pass, optionally classifying an unknown branch."""
     started = time.monotonic()
     result = _initial_result(record)
     try:
         reverse = {}
         for category, (_, branch) in CATEGORIES.items():
             reverse.setdefault(branch, category)
-        category = reverse.get(record["branch"])
-        if not category:
+        category = reverse.get(record.get("branch"))
+        if not category and not allow_branch_discovery:
             result["reason"] = "unsupported_branch"
         else:
-            hint = {"name_hint": record["company"], "website_hint": record["website"],
-                    "category_hint": category, "country_hint": "NL"}
+            hint = {"name_hint": record["company"],
+                    "website_hint": record["website"],
+                    "category_hint": category or "", "country_hint": "NL"}
             reasons = []
             with requests.Session() as session:
                 official = verify_official_site(
                     hint, session=session, expected_email=record["email"],
-                    collect_evidence=True, diagnostic=reasons.append)
+                    collect_evidence=True, diagnostic=reasons.append,
+                    allow_branch_discovery=allow_branch_discovery)
+            if official and official.get("branche_meervoud"):
+                record = dict(record, branch=official["branche_meervoud"])
             result = inspect_verified(record, official,
                      official.get("_captured_pages", []) if official else [])
             if (official is None and reasons and
                     result["reason"] == "official_company_or_email_not_confirmed"):
-                # Only a fixed, non-identifying failure class reaches the
-                # PRIVATE evidence sheet, never public actions logs.
                 result["reason"] = "official_" + reasons[-1]
     except Exception:
         result = _initial_result(record)
@@ -507,7 +623,6 @@ def inspect(record):
     result["_check_duration_ms"] = round(
         (time.monotonic() - started) * 1000)
     return result
-
 
 def _cache_id(conn):
     base = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID
@@ -690,31 +805,39 @@ def run(source, batch=1, *, conn=None, worker=inspect, force=False):
     start = time.monotonic()
     conn = conn if conn is not None else authorized_writer()
     candidates, input_sha = _input(conn, source, batch)
+    history_mode = source == HISTORY_NEEDS_MANUAL_SOURCE
     tab_id, created = _cache_id(conn)
     existing = {} if created else _cache(conn)
-    # One-time migration: while the cache header is still the legacy
-    # 14-column shape, every cached row predates the plaats fields and
-    # carries an empty plaats. Reuse would keep serving those rows
-    # as-is until they go stale, so recheck every candidate once;
-    # _persist then writes the new 16-column header and this branch
-    # never triggers again. Only the reuse selection is skipped — the
-    # worker still runs the normal inspect path.
     legacy_migration = not created and _cache_header_legacy(conn)
     reused = [
         existing[row["record_key"]] for row in candidates
-        if not force and not legacy_migration and row["record_key"] in existing
+        if not history_mode and not force and not legacy_migration
+        and row["record_key"] in existing
         and existing[row["record_key"]]["source_sha256"] == row["source_sha256"]
         and existing[row["record_key"]]["status"].startswith("verified_")
         and _fresh(existing[row["record_key"]]["checked_at"])
     ]
     reused_ids = {row["record_key"] for row in reused}
     pending = [row for row in candidates if row["record_key"] not in reused_ids]
+
+    if history_mode and worker is inspect:
+        def run_worker(row):
+            return inspect(row, allow_branch_discovery=not bool(row.get("branch")))
+    else:
+        run_worker = worker
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
-        checked = list(pool.map(worker, pending))
+        checked = list(pool.map(run_worker, pending))
     if _input(conn, source, batch)[1] != input_sha:
         raise RuntimeError("evidence_source_changed_during_scan")
-    if checked:
-        _persist(conn, tab_id, existing, checked)
+
+    # The history cohort writes only evidence the official-site verifier
+    # actually confirmed. Failed / absent facts stay out of WebsiteEvidence.
+    persist_rows = ([row for row in checked
+                     if str(row.get("status") or "").startswith("verified_")]
+                    if history_mode else checked)
+    if persist_rows:
+        _persist(conn, tab_id, existing, persist_rows)
+
     durations = sorted(
         x["_check_duration_ms"] for x in checked
         if isinstance(x.get("_check_duration_ms"), int)
@@ -725,7 +848,7 @@ def run(source, batch=1, *, conn=None, worker=inspect, force=False):
     observatie_diag = {key: sum(
         row.get("_observatie_diag", {}).get(key, 0) for row in checked)
         for key in diag_keys}
-    return {
+    result = {
         "requested": len(candidates), "website_checks": len(checked),
         "reused_recent": len(reused),
         "plaats_found": sum(
@@ -742,7 +865,17 @@ def run(source, batch=1, *, conn=None, worker=inspect, force=False):
         "seconds": round(time.monotonic() - start, 2),
         "mailbox_writes": 0, "emails_sent": 0,
     }
-
+    if history_mode:
+        original_branch = {row["record_key"]: row.get("branch", "")
+                           for row in candidates}
+        result.update({
+            "evidence_written": len(persist_rows),
+            "not_written_unproven": len(checked) - len(persist_rows),
+            "branch_discovered": sum(
+                1 for row in persist_rows
+                if row.get("branch") and not original_branch.get(row["record_key"])),
+        })
+    return result
 
 def _prepare_preverified_records(records, approved):
     """Derive official-site facts from the SAME trusted verification pass."""
@@ -849,7 +982,7 @@ def store_preverified_approved(approved, *, conn=None):
 
 def main():
     parser = argparse.ArgumentParser(description="Private parallel official-site evidence, no mail")
-    parser.add_argument("--source", choices=tuple(SOURCES), required=True)
+    parser.add_argument("--source", choices=tuple(SOURCES) + (HISTORY_NEEDS_MANUAL_SOURCE,), required=True)
     parser.add_argument("--batch", type=int, default=1)
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
