@@ -34,8 +34,17 @@ def singular_branch_map():
         if len(leaves) != 1:
             continue
         candidates.setdefault(next(iter(leaves)), set()).add(keyword)
-    return {leaf: next(iter(words)) for leaf, words in candidates.items()
-            if len(words) == 1}
+    result = {leaf: next(iter(words)) for leaf, words in candidates.items()
+               if len(words) == 1}
+    # Explicit, reviewed service nouns for exact WebsiteEvidence branch values.
+    # All other branches remain fail-closed unless uniquely mapped above.
+    result.update({
+        "logiesbedrijven": "hotel",
+        "sportscholen": "sportschool",
+        "hoveniers": "hovenier",
+        "kozijnenbedrijven": "kozijnenbedrijf",
+    })
+    return result
 
 
 def _greeting_name(greeting):
