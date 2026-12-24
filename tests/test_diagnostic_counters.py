@@ -234,12 +234,10 @@ class ReasonCounterTests(unittest.TestCase):
         with patch.object(registry_readonly, "read_history_approved",
                           return_value=(None, approved)), \
              patch.object(q, "_read", return_value=[list(q.COLUMNS)]), \
-             patch.object(draft_preview, "_read_chatgpt_checks",
-                          return_value=[]), \
              patch.object(draft_preview, "build_records",
                           return_value=([], list(self.MANUAL))), \
              patch.object(draft_preview, "render_all",
-                          return_value=([], [], 0)):
+                          return_value=([], [])):
             result = draft_preview.run(session=Mock())
         self.assertEqual(result["drafts"], 0)
         self.assertEqual(result["needs_manual_check"], 2)
@@ -256,7 +254,7 @@ class ReasonCounterTests(unittest.TestCase):
             with contextlib.redirect_stdout(out):
                 draft_preview.run_for_owner()
         self.assertEqual(out.getvalue().splitlines(), [
-            "DRAFT_PREVIEW=drafts 1 no_mail_needed 0 needs_manual_check 2",
+            "DRAFT_PREVIEW=drafts 1 needs_manual_check 2",
             "DRAFT_PREVIEW_REASONS=geen_feit_in_facts_json:1 "
             "plaats_niet_bewezen_in_registers:2"])
 
@@ -267,7 +265,7 @@ class ReasonCounterTests(unittest.TestCase):
             with contextlib.redirect_stdout(out):
                 draft_preview.run_for_owner()
         self.assertEqual(out.getvalue().splitlines(), [
-            "DRAFT_PREVIEW=drafts 2 no_mail_needed 0 needs_manual_check 0",
+            "DRAFT_PREVIEW=drafts 2 needs_manual_check 0",
             "DRAFT_PREVIEW_REASONS="])
 
 
