@@ -2,7 +2,7 @@
 
 Vastgesteld: 24 december 2026. Alleen concepten; geen mailtransport of verzending.
 
-Onderwerp voor alle varianten: Beveelt ChatGPT jouw bedrijf aan?
+Onderwerp: Beveelt ChatGPT jouw bedrijf aan?
 
 ## Universeel — fallback, ongewijzigd
 
