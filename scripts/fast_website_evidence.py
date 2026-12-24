@@ -47,10 +47,18 @@ MAX_WORKERS = 8
 MAX_RECORDS = 2000
 TTL_SECONDS = 24 * 3600
 ZIP_NL = re.compile(r"\b[1-9]\d{3}\s?[A-Z]{2}\b")
-_PLACE_WORD = r"(?:'s-)?[A-ZÀ-Þ][\w'’-]*"
+_PLACE_WORD = r"(?:'s-)?[A-ZÀ-Þ][\\w'’-]*"
 _PLACE_PARTICLE = r"(?:aan|bij|den|der|het|in|op|ten|ter|'t)"
+# Common labels and business metadata that frequently follow a postcode
+# on contact pages. They are hard boundaries, never part of a place name.
+_PLACE_STOP_WORDS = (
+    "openingstijden|bedrijfsgegevens|e-?mail|email|kvk|k\\.v\\.k\\.?|"
+    "btw|nl|onze|ma|maandag|dinsdag|woensdag|donderdag|vrijdag|"
+    "zaterdag|zondag|contact|telefoon|telefoonnummer|adres|route|"
+    "website|bank|iban|rekeningnummer")
 ZIP_PLACE = re.compile(
-    _PLACE_WORD + r"(?:\s+(?:" + _PLACE_PARTICLE + r"\s+)*" + _PLACE_WORD + r")*")
+    _PLACE_WORD + r"(?:\\s+(?!(?i:" + _PLACE_STOP_WORDS + r")\\b)"
+    r"(?:" + _PLACE_PARTICLE + r"\\s+)*" + _PLACE_WORD + r")*")
 _PLACE_BLOCKLIST = frozenset({"nederland"})
 
 
