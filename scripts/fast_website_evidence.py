@@ -97,7 +97,7 @@ def _place_after_postcode(text, end):
     # absorb page labels (e.g. "Soest E-mailadres"). Walk its token
     # boundaries from longest to shortest and accept only a CBS BAG place.
     candidate = match.group(0).strip()
-    boundaries = [token.end() for token in re.finditer(r"\\S+", candidate)]
+    boundaries = [token.end() for token in re.finditer(r"\S+", candidate)]
     for boundary in reversed(boundaries):
         name = candidate[:boundary].strip(" ,;:")
         normalized = norm(name)
