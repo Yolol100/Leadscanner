@@ -269,6 +269,10 @@ def build_records(approved_rows, evidence_rows, singular_map=None,
             str(row.get("website") or match.get("website") or ""))
         if check is not None and check["no_mail_needed"]:
             record["_no_mail_needed"] = True
+            # This lead needs no outreach; template completeness is irrelevant
+            # and it must never be routed to DraftQueue or needs_manual_check.
+            records.append(record)
+            continue
         else:
             from draft_generator import MAIN_BRANCHES, RESTAURANT_BRANCHES
             if branch.casefold() in MAIN_BRANCHES | RESTAURANT_BRANCHES:
