@@ -420,6 +420,110 @@ class FastOfficialEvidenceTests(unittest.TestCase):
         self.assertIn("schilderswerk", got["_captured_pages"][0][1])
         self.assertEqual(got["email"], "info@voorbeeld.nl")
 
+    def test_history_selection_takes_first_500_in_order_and_excludes_complete_evidence(self):
+        history = []
+        evidence = []
+        complete_indexes = {1, 7, 21, 300, 501}
+        for index in range(530):
+            row = {
+                "first_seen_run": "run-1",
+                "company": f"Bedrijf {index:03d}",
+                "website": f"https://bedrijf{index:03d}.nl/",
+                "email": f"info@bedrijf{index:03d}.nl",
+                "source_url": f"https://bedrijf{index:03d}.nl/contact",
+                "status": "verified_lead",
+                "_source_row": str(index + 2),
+            }
+            history.append(row)
+            if index in complete_indexes:
+                evidence.append({
+                    "company": row["company"], "website": row["website"],
+                    "email": row["email"], "branch": "restaurants",
+                    "plaats": "Utrecht", "plaats_bron": "1234 AB Utrecht | https://voorbeeld.nl",
+                    "status": "verified_with_detail",
+                })
+        history.insert(3, dict(history[3], status="draft_queued",
+                                company="Niet verified"))
+        selected = q.select_history_needs_manual(
+            history, evidence, limit=500,
+            service_map={"restaurants": "restaurant"})
+        expected = [row for i, row in enumerate(history[:530])
+                    if i not in complete_indexes]
+        self.assertEqual(len(selected), 500)
+        self.assertEqual(
+            [row["company"] for row in selected],
+            [row["company"] for row in expected[:500]])
+        self.assertFalse(any(row["company"] == "Bedrijf 001"
+                             for row in selected))
+        self.assertFalse(any(row["company"] == "Bedrijf 501"
+                             for row in selected))
+        self.assertEqual(selected[0]["source_row"], "2")
+
+    def test_history_selector_requires_verified_complete_place_and_service(self):
+        history = [{
+            "first_seen_run": "run", "company": "Voorbeeld BV",
+            "website": "https://voorbeeld.nl/", "email": "info@voorbeeld.nl",
+            "status": "verified_lead", "_source_row": "2"}]
+        incomplete_place = {
+            "company": "Voorbeeld BV", "website": "https://voorbeeld.nl/",
+            "email": "info@voorbeeld.nl", "branch": "restaurants",
+            "plaats": "Utrecht", "plaats_bron": "",
+            "status": "verified_with_detail"}
+        selected = q.select_history_needs_manual(
+            history, [incomplete_place],
+            service_map={"restaurants": "restaurant"})
+        self.assertEqual(len(selected), 1)
+        complete = dict(incomplete_place, plaats_bron="1234 AB Utrecht | https://voorbeeld.nl")
+        self.assertEqual(q.select_history_needs_manual(
+            history, [complete],
+            service_map={"restaurants": "restaurant"}), [])
+        unsupported = dict(complete, branch="unknown")
+        self.assertEqual(len(q.select_history_needs_manual(
+            history, [unsupported], service_map={"restaurants": "restaurant"})), 1)
+
+    def test_history_evidence_run_writes_only_successfully_verified_results(self):
+        first = dict(record(), record_key="LeadHistory:one",
+                     source_tab="LeadHistory", source_row="2")
+        second = dict(record(), company="Geen bewijs BV",
+                      record_key="LeadHistory:two", source_tab="LeadHistory",
+                      source_row="3")
+        good = verified(**first)
+        failed = q._initial_result(second)
+        same_input = ([first, second], "stable-snapshot")
+        with patch.object(q, "_input", side_effect=[same_input, same_input]), \\
+             patch.object(q, "_cache_id", return_value=(123, True)), \\
+             patch.object(q, "_cache", return_value={}), \\
+             patch.object(q, "_persist") as persist:
+            result = q.run(q.HISTORY_NEEDS_MANUAL_SOURCE, conn=Mock(),
+                           worker=lambda row: good if row["company"] == first["company"] else failed)
+        persist.assert_called_once()
+        written = persist.call_args.args[3] if len(persist.call_args.args) > 3 else persist.call_args.args[-1]
+        self.assertEqual(len(written), 1)
+        self.assertEqual(written[0]["record_key"], "LeadHistory:one")
+        self.assertEqual(result["requested"], 2)
+        self.assertEqual(result["evidence_written"], 1)
+        self.assertEqual(result["not_written_unproven"], 1)
+        self.assertEqual(result["emails_sent"], 0)
+        self.assertEqual(result["mailbox_writes"], 0)
+
+    def test_unknown_branch_is_discovered_only_from_unique_official_site_proof(self):
+        hint = {"name_hint": "Restaurant Amstel",
+                "website_hint": "https://voorbeeld.nl/",
+                "category_hint": ""}
+        page = ('<h1>Restaurant Amstel</h1>'
+                '<p>Restaurant Amstel serveert lunch in 1234 AB Utrecht.</p>'
+                '<a href="mailto:info@voorbeeld.nl">info@voorbeeld.nl</a>')
+        client = Mock()
+        client.get.side_effect = lambda url, **kw: (
+            FakeResponse(status=404) if url.endswith("robots.txt")
+            else FakeResponse(page))
+        with patch("verify_official_lead.is_public_http_url", return_value=True):
+            result = verify_official_site(
+                hint, session=client, expected_email="info@voorbeeld.nl",
+                collect_evidence=True, allow_branch_discovery=True)
+        self.assertEqual(result["branche_meervoud"], "restaurants")
+        self.assertEqual(result["email"], "info@voorbeeld.nl")
+
     def test_batch_headers_and_missing_rows_block(self):
         vals = [list(q.APPROVED_COLUMNS),
                 ["1","Hovenier Amstel","https://voorbeeld.nl/","info@voorbeeld.nl",
