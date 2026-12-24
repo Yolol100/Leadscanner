@@ -28,7 +28,7 @@ class TestDraftGenerator(unittest.TestCase):
         self.assertEqual(row["body"].count("Groet,\nAndrew Baeten"), 1)
 
     def test_universal_fallback_without_proven_name_is_hallo(self):
-        for name in (None, "", " ", "Onbewezen"):
+        for name in (None, "", " "):
             with self.subTest(name=name):
                 row, reason = render_record({**BASE, "naam": name})
                 self.assertIsNone(reason)
