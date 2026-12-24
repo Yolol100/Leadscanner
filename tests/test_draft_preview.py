@@ -278,6 +278,23 @@ class ChatGPTCheckTests(unittest.TestCase):
         self.assertIsNone(draft_preview._chatgpt_check_fact(
             rows, "Voorbeeld BV", "https://voorbeeld.nl"))
 
+    def test_build_records_routes_two_linked_correct_mentions_to_no_mail(self):
+        evidence = dict(EVIDENCE, branch="restaurants", plaats="Rotterdam",
+                        plaats_bron="1234 AB Rotterdam | https://voorbeeld.nl",
+                        facts_json="[]")
+        checks = self._checks_with_link_fields()
+        records, manual = draft_preview.build_records(
+            [APPROVED], [evidence],
+            singular_map={"restaurants": "restaurant"},
+            chatgpt_rows=checks)
+        self.assertEqual(manual, [])
+        self.assertEqual(len(records), 1)
+        self.assertTrue(records[0]["_no_mail_needed"])
+        drafts, render_manual, no_mail = draft_preview.render_all(records)
+        self.assertEqual(drafts, [])
+        self.assertEqual(render_manual, [])
+        self.assertEqual(no_mail, 1)
+
     def test_branch_variants_require_observation_and_checks(self):
         evidence=dict(EVIDENCE,branch="webshops",plaats="Rotterdam",plaats_bron="1234 AB Rotterdam | https://voorbeeld.nl",facts_json='[{"kind":"observatie","term":"je webshop levert morgen","source_url":"https://voorbeeld.nl"}]')
         records,manual=draft_preview.build_records([APPROVED],[evidence],singular_map={"webshops":"webshop"},chatgpt_rows=self.checks())
