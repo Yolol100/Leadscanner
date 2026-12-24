@@ -179,7 +179,7 @@ def build_records(approved_rows, evidence_rows, singular_map=None,
     Returns (records, manual) where manual is a list of
     {"company": ..., "redenen": [...]} with fixed, non-identifying reasons
     beyond the company name (kept private; never printed by run_for_owner).
-    Legacy chatgpt_rows is accepted but intentionally ignored.
+    Branch variants require a first-party observation and three consistent ChatGPT checks. Missing evidence fails closed.
     """
     if singular_map is None:
         singular_map = singular_branch_map()
@@ -215,13 +215,27 @@ def build_records(approved_rows, evidence_rows, singular_map=None,
             plaats = ""
             redenen.append("plaats_niet_bewezen_in_registers")
         record = {
-            "company": company,
-            "email": email,
+            "company": company, "email": email,
             "source_url": (str(match.get("email_source_url") or "").strip()
                            or str(row.get("source_url") or "").strip()),
-            "plaats": plaats,
-            "dienst": dienst,
+            "plaats": plaats, "dienst": dienst, "branch": branch,
         }
+        from draft_generator import MAIN_BRANCHES, RESTAURANT_BRANCHES
+        if branch.casefold() in MAIN_BRANCHES | RESTAURANT_BRANCHES:
+            observatie, observatie_url = _observatie_fact(match)
+            if not observatie or not observatie_url:
+                redenen.append("observatie_niet_bewezen")
+            check = _chatgpt_check_fact(chatgpt_rows, company,
+                str(row.get("website") or match.get("website") or ""))
+            if check is None:
+                redenen.append("chatgpt_check_niet_bewezen")
+            else:
+                record["observatie"] = observatie
+                record["slotvraag"] = ("Zal ik je kort sturen wat ik zag?"
+                    if check["term"] == "wel genoemd"
+                    else "Zal ik je sturen wie ChatGPT nu aanbeveelt?")
+            if observatie and observatie_url:
+                record["observatie_bron"] = observatie_url
         if plaats:
             record["plaats_bron"] = plaats_bron
         naam = _greeting_name(row.get("greeting"))
@@ -362,7 +376,8 @@ def run(*, session=None, writer_session=None):
                               list(row) + [""] * (len(EVIDENCE_COLS) - len(row))))
                      for row in evidence_values[1:]
                      if len(row) <= len(EVIDENCE_COLS)]
-    records, manual = build_records(approved_rows, evidence_rows)
+    chatgpt_rows = _read_chatgpt_checks(reader)
+    records, manual = build_records(approved_rows, evidence_rows, chatgpt_rows=chatgpt_rows)
     drafts, render_manual = render_all(records)
     manual.extend(render_manual)
     stored = store_drafts(drafts, session=writer_session) if drafts else 0

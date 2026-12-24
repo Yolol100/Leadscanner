@@ -59,13 +59,29 @@ class TestDraftGenerator(unittest.TestCase):
                     self.assertIsNone(row)
                     self.assertIn(key, reason)
 
-    def test_template_document_matches_generator(self):
-        from draft_generator import BODY, SUBJECT
+    def test_universal_fallback_is_unchanged(self):
+        row, reason = render_record({**BASE, "branch":"loodgieters","naam":"J. Voorbeeld"})
+        self.assertIsNone(reason); self.assertEqual(row["body"], EXPECTED_BODY)
 
-        doc = (Path(__file__).resolve().parents[1] /
-               "templates" / "definitief-sjabloon.md").read_text(encoding="utf-8")
-        section = doc.split("\n---\n", 2)[1].strip()
-        self.assertEqual(section, "Onderwerp: " + SUBJECT + "\n\n" + BODY)
+    def test_main_and_restaurant_variants(self):
+        for branch in ("webshops","online diensten"):
+            row, reason = render_record({**BASE,"branch":branch,"observatie":"je webshop levert snel","slotvraag":"Zal ik je sturen wie ChatGPT nu aanbeveelt?"})
+            self.assertIsNone(reason); self.assertIn("echte aanvragen mis.",row["body"]); self.assertIn("je webshop levert snel.",row["body"])
+        for branch in ("restaurants","horecazaken","woonwinkels"):
+            row, reason = render_record({**BASE,"branch":branch,"observatie":"je zaak serveert lunch","slotvraag":"Zal ik je kort sturen wat ik zag?"})
+            self.assertIsNone(reason); self.assertIn("gasten mis.",row["body"]); self.assertIn("je zaak serveert lunch.",row["body"])
+            self.assertNotIn("[naam]",row["body"])
+
+    def test_branch_variants_fail_closed_without_observation_or_slot(self):
+        row, reason=render_record({**BASE,"branch":"webshops"})
+        self.assertIsNone(row); self.assertIn("observatie",reason)
+        row, reason=render_record({**BASE,"branch":"restaurants","observatie":"bewijs"})
+        self.assertIsNone(row); self.assertIn("slotvraag",reason)
+
+    def test_template_document_matches_generator(self):
+        from draft_generator import BODY, SUBJECT, MAIN_VERSION, RESTAURANT_VARIANT
+        doc=(Path(__file__).resolve().parents[1]/"templates"/"definitief-sjabloon.md").read_text(encoding="utf-8")
+        self.assertIn("Onderwerp: "+SUBJECT,doc); self.assertIn(BODY,doc); self.assertIn(MAIN_VERSION,doc); self.assertIn(RESTAURANT_VARIANT,doc)
 
 
 if __name__ == "__main__":
