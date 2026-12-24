@@ -263,8 +263,16 @@ TERM_FACT = {"term": "loodgieterwerk", "excerpt": "...",
 
 class DraftPreviewObservatieTests(unittest.TestCase):
     def build(self, facts):
-        evidence = dict(EVIDENCE, facts_json=json.dumps(facts))
-        return draft_preview.build_records([APPROVED], [evidence],
+        history = {
+            "first_seen_run": "123", "company": "Voorbeeld BV",
+            "website": "https://voorbeeld.nl",
+            "email": "info@voorbeeld.nl",
+            "source_url": "https://voorbeeld.nl/contact",
+            "status": "verified_lead",
+        }
+        evidence = dict(EVIDENCE, source_tab="Review450",
+                        facts_json=json.dumps(facts))
+        return draft_preview.build_records([history], [evidence],
                                            singular_map=SINGULAR)
 
     def test_fixed_preview_ignores_website_observations(self):
