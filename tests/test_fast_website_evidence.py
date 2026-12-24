@@ -550,6 +550,26 @@ class FastOfficialEvidenceTests(unittest.TestCase):
         self.assertEqual(result["branche_meervoud"], "restaurants")
         self.assertEqual(result["email"], "info@voorbeeld.nl")
 
+    def test_unknown_branch_with_ambiguous_official_activity_is_rejected(self):
+        hint = {"name_hint": "Restaurant Amstel",
+                "website_hint": "https://voorbeeld.nl/",
+                "category_hint": ""}
+        page = ('<h1>Restaurant Amstel</h1>'
+                '<p>Restaurant en cafe in 1234 AB Utrecht.</p>'
+                '<a href="mailto:info@voorbeeld.nl">info@voorbeeld.nl</a>')
+        client = Mock()
+        client.get.side_effect = lambda url, **kw: (
+            FakeResponse(status=404) if url.endswith("robots.txt")
+            else FakeResponse(page))
+        reasons = []
+        with patch("verify_official_lead.is_public_http_url", return_value=True):
+            result = verify_official_site(
+                hint, session=client, expected_email="info@voorbeeld.nl",
+                collect_evidence=True, diagnostic=reasons.append,
+                allow_branch_discovery=True)
+        self.assertIsNone(result)
+        self.assertIn("homepage_branch_ambiguous_or_unconfirmed", reasons)
+
     def test_batch_headers_and_missing_rows_block(self):
         vals = [list(q.APPROVED_COLUMNS),
                 ["1","Hovenier Amstel","https://voorbeeld.nl/","info@voorbeeld.nl",
