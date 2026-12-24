@@ -452,6 +452,7 @@ def run_for_owner(event=None):
     """Owner-command entrypoint (leads_chat_command mode DRAFT_PREVIEW)."""
     result = run()
     print("DRAFT_PREVIEW=drafts " + str(result["drafts"])
+          + " no_mail_needed " + str(result.get("no_mail_needed", 0))
           + " needs_manual_check " + str(result["needs_manual_check"]))
     counts = result.get("reason_counts") or {}
     print("DRAFT_PREVIEW_REASONS=" + " ".join(
