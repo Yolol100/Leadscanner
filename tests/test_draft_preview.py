@@ -118,10 +118,10 @@ class OwnerPreviewIntegrationTests(unittest.TestCase):
                            [EVIDENCE.get(key, "") for key in EVIDENCE_COLS]]
         reader, writer = Mock(), Mock()
         with patch("registry_readonly.read_history_approved",
-                   return_value=(None, approved_values)) as read_approved, \\
+                   return_value=(None, approved_values)) as read_approved, \
                 patch("fast_website_evidence._read",
-                      return_value=evidence_values) as read_evidence, \\
-                patch("draft_preview.singular_branch_map", return_value=SINGULAR), \\
+                      return_value=evidence_values) as read_evidence, \
+                patch("draft_preview.singular_branch_map", return_value=SINGULAR), \
                 patch("draft_preview.store_drafts", return_value=1) as store:
             result = draft_preview.run(session=reader, writer_session=writer)
         self.assertEqual(result, {"drafts": 1, "needs_manual_check": 0,
