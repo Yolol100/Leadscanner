@@ -159,13 +159,51 @@ class ChatGPTCheckTests(unittest.TestCase):
         self.assertEqual(fact["term"], "niet genoemd")
         self.assertEqual(fact["datum"], "2026-12-22")
 
-    def test_one_yes_check_creates_mentioned_fact(self):
+    def test_zero_of_three_is_not_mentioned(self):
+        fact = draft_preview._chatgpt_check_fact(
+            self.checks(named=["nee", "nee", "nee"]),
+            "Voorbeeld BV", "https://voorbeeld.nl/")
+        self.assertEqual(fact["term"], "niet genoemd")
+        self.assertEqual(fact["mentioned_count"], 0)
+
+    def test_one_of_three_is_not_mentioned_by_majority(self):
         fact = draft_preview._chatgpt_check_fact(
             self.checks(named=["nee", "ja", "nee"],
                         answers=["- Andere BV", "- Voorbeeld BV\\n- Andere BV",
                                  "- Nog een bedrijf BV"]),
             "Voorbeeld BV", "https://voorbeeld.nl/")
+        self.assertEqual(fact["term"], "niet genoemd")
+        self.assertEqual(fact["mentioned_count"], 1)
+
+    def test_two_of_three_is_mentioned(self):
+        fact = draft_preview._chatgpt_check_fact(
+            self.checks(named=["ja", "ja", "nee"],
+                        answers=["- Voorbeeld BV", "- Voorbeeld BV", "- Ander BV"]),
+            "Voorbeeld BV", "https://voorbeeld.nl/")
         self.assertEqual(fact["term"], "wel genoemd")
+        self.assertEqual(fact["mentioned_count"], 2)
+
+    def test_three_of_three_is_mentioned(self):
+        fact = draft_preview._chatgpt_check_fact(
+            self.checks(named=["ja", "ja", "ja"],
+                        answers=["- Voorbeeld BV"] * 3),
+            "Voorbeeld BV", "https://voorbeeld.nl/")
+        self.assertEqual(fact["term"], "wel genoemd")
+        self.assertEqual(fact["mentioned_count"], 3)
+
+    def test_check_older_than_fourteen_days_is_rejected(self):
+        fact = draft_preview._chatgpt_check_fact(
+            self.checks(dates=["2026-12-09"] * 3,
+                        named=["ja", "ja", "ja"],
+                        answers=["- Voorbeeld BV"] * 3),
+            "Voorbeeld BV", "https://voorbeeld.nl/")
+        self.assertIsNone(fact)
+
+    def test_no_list_in_any_check_is_manual_review(self):
+        fact = draft_preview._chatgpt_check_fact(
+            self.checks(answers=["geen resultaten"] * 3),
+            "Voorbeeld BV", "https://voorbeeld.nl/")
+        self.assertIsNone(fact)
 
     def test_two_rows_create_no_fact(self):
         self.assertIsNone(draft_preview._chatgpt_check_fact(
@@ -186,6 +224,23 @@ class ChatGPTCheckTests(unittest.TestCase):
         rows[2]["vraag"] = "Welke loodgieter raad je aan?"
         self.assertIsNone(draft_preview._chatgpt_check_fact(
             rows, "Voorbeeld BV", "https://voorbeeld.nl"))
+
+    def test_branch_variants_require_observation_and_checks(self):
+        evidence=dict(EVIDENCE,branch="webshops",plaats="Rotterdam",plaats_bron="1234 AB Rotterdam | https://voorbeeld.nl",facts_json='[{"kind":"observatie","term":"je webshop levert morgen","source_url":"https://voorbeeld.nl"}]')
+        records,manual=draft_preview.build_records([APPROVED],[evidence],singular_map={"webshops":"webshop"},chatgpt_rows=self.checks())
+        self.assertEqual(manual,[]); self.assertEqual(records[0]["observatie"],"je webshop levert morgen")
+        self.assertEqual(records[0]["slotvraag"],"Zal ik je sturen wie ChatGPT nu aanbeveelt?")
+
+    def test_positive_mention_uses_short_followup(self):
+        evidence=dict(EVIDENCE,branch="restaurants",plaats="Rotterdam",plaats_bron="1234 AB Rotterdam | https://voorbeeld.nl",facts_json='[{"kind":"observatie","term":"je zaak serveert lunch","source_url":"https://voorbeeld.nl"}]')
+        checks=self.checks(named=["ja","ja","nee"],answers=["- Voorbeeld BV","- Voorbeeld BV","- Derde BV"])
+        records,manual=draft_preview.build_records([APPROVED],[evidence],singular_map={"restaurants":"restaurant"},chatgpt_rows=checks)
+        self.assertEqual(manual,[]); self.assertEqual(records[0]["slotvraag"],"Zal ik je kort sturen wat ik zag?")
+
+    def test_branch_variant_missing_proof_goes_manual(self):
+        evidence=dict(EVIDENCE,branch="webshops",plaats="Rotterdam",plaats_bron="1234 AB Rotterdam | https://voorbeeld.nl",facts_json="[]")
+        records,manual=draft_preview.build_records([APPROVED],[evidence],singular_map={"webshops":"webshop"})
+        self.assertEqual(records,[]); self.assertIn("observatie_niet_bewezen",manual[0]["redenen"]); self.assertIn("chatgpt_check_niet_bewezen",manual[0]["redenen"])
 
     def test_preview_records_ignore_legacy_observations_and_checks(self):
         evidence = dict(EVIDENCE, plaats="Rotterdam",
@@ -227,7 +282,7 @@ class OwnerPreviewIntegrationTests(unittest.TestCase):
                       return_value=evidence_values) as read_evidence, \
                 patch("draft_preview.singular_branch_map", return_value=SINGULAR), \
                 patch("draft_preview._read_chatgpt_checks",
-                      side_effect=AssertionError("ChatGPTChecks is offline")), \
+                      return_value=[]), \
                 patch("draft_preview.store_drafts", return_value=1) as store:
             result = draft_preview.run(session=reader, writer_session=writer)
         self.assertEqual(result, {"drafts": 1, "needs_manual_check": 0,
