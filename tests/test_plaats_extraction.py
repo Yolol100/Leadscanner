@@ -45,6 +45,28 @@ class ExtractPlaatsTests(unittest.TestCase):
                     [("https://voorbeeld.nl/", text)])
                 self.assertEqual(plaats, expected)
 
+    def test_postcode_place_stops_before_business_metadata(self):
+        cases = [
+            ("1319 DP Almere Openingstijden Ma", "Almere"),
+            ("4033 BJ Lienden E-mail", "Lienden"),
+            ("9781 GL Bedum KvK", "Bedum"),
+            ("9641 HA VEENDAM BTW NL806374305B01 KVK", "VEENDAM"),
+            ("9401 BK Assen Onze", "Assen"),
+            ("9953 TB Baflo Openingstijden Maandag", "Baflo"),
+            ("1016 EA Amsterdam Bedrijfsgegevens KvK", "Amsterdam"),
+            ("9641 JB Veendam KvK", "Veendam"),
+            ("9311 PS Nieuw-Roden Tel", "Nieuw-Roden"),
+        ]
+        for text, expected in cases:
+            with self.subTest(text=text):
+                plaats, bron = q._extract_plaats([
+                    ("https://voorbeeld.nl/contact", text)])
+                self.assertEqual(plaats, expected)
+                self.assertIn(expected, bron)
+                for suffix in ("Openingstijden", "E-mail", "KvK", "BTW",
+                               "Onze", "Bedrijfsgegevens"):
+                    self.assertNotIn(suffix, plaats)
+
     def test_postcode_without_place(self):
         pages = [("https://voorbeeld.nl/",
                   "Hovenier Amstel 5211 AB tuinonderhoud en tuinontwerp")]
