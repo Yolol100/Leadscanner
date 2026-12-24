@@ -474,10 +474,10 @@ class FastOfficialEvidenceTests(unittest.TestCase):
             history_values.append([row.get(key, "") for key in LEAD_HISTORY_HEADERS])
         evidence_values = [list(q.COLUMNS)]
         with patch.object(q, "_read",
-                          side_effect=[history_values, evidence_values]) as read, \\
-             patch.object(q, "_service_branch_map", return_value={}):
-            selected, snapshot = q._input(
-                Mock(), q.HISTORY_NEEDS_MANUAL_SOURCE, 1)
+                          side_effect=[history_values, evidence_values]) as read:
+            with patch.object(q, "_service_branch_map", return_value={}):
+                selected, snapshot = q._input(
+                    Mock(), q.HISTORY_NEEDS_MANUAL_SOURCE, 1)
         self.assertEqual(len(selected), 500)
         self.assertEqual(selected[0]["company"], "Lead 000")
         self.assertEqual(selected[-1]["company"], "Lead 499")
