@@ -159,13 +159,51 @@ class ChatGPTCheckTests(unittest.TestCase):
         self.assertEqual(fact["term"], "niet genoemd")
         self.assertEqual(fact["datum"], "2026-12-22")
 
-    def test_one_yes_check_creates_mentioned_fact(self):
+    def test_zero_of_three_is_not_mentioned(self):
+        fact = draft_preview._chatgpt_check_fact(
+            self.checks(named=["nee", "nee", "nee"]),
+            "Voorbeeld BV", "https://voorbeeld.nl/")
+        self.assertEqual(fact["term"], "niet genoemd")
+        self.assertEqual(fact["mentioned_count"], 0)
+
+    def test_one_of_three_is_not_mentioned_by_majority(self):
         fact = draft_preview._chatgpt_check_fact(
             self.checks(named=["nee", "ja", "nee"],
                         answers=["- Andere BV", "- Voorbeeld BV\\n- Andere BV",
                                  "- Nog een bedrijf BV"]),
             "Voorbeeld BV", "https://voorbeeld.nl/")
+        self.assertEqual(fact["term"], "niet genoemd")
+        self.assertEqual(fact["mentioned_count"], 1)
+
+    def test_two_of_three_is_mentioned(self):
+        fact = draft_preview._chatgpt_check_fact(
+            self.checks(named=["ja", "ja", "nee"],
+                        answers=["- Voorbeeld BV", "- Voorbeeld BV", "- Ander BV"]),
+            "Voorbeeld BV", "https://voorbeeld.nl/")
         self.assertEqual(fact["term"], "wel genoemd")
+        self.assertEqual(fact["mentioned_count"], 2)
+
+    def test_three_of_three_is_mentioned(self):
+        fact = draft_preview._chatgpt_check_fact(
+            self.checks(named=["ja", "ja", "ja"],
+                        answers=["- Voorbeeld BV"] * 3),
+            "Voorbeeld BV", "https://voorbeeld.nl/")
+        self.assertEqual(fact["term"], "wel genoemd")
+        self.assertEqual(fact["mentioned_count"], 3)
+
+    def test_check_older_than_fourteen_days_is_rejected(self):
+        fact = draft_preview._chatgpt_check_fact(
+            self.checks(dates=["2026-12-09"] * 3,
+                        named=["ja", "ja", "ja"],
+                        answers=["- Voorbeeld BV"] * 3),
+            "Voorbeeld BV", "https://voorbeeld.nl/")
+        self.assertIsNone(fact)
+
+    def test_no_list_in_any_check_is_manual_review(self):
+        fact = draft_preview._chatgpt_check_fact(
+            self.checks(answers=["geen resultaten"] * 3),
+            "Voorbeeld BV", "https://voorbeeld.nl/")
+        self.assertIsNone(fact)
 
     def test_two_rows_create_no_fact(self):
         self.assertIsNone(draft_preview._chatgpt_check_fact(
