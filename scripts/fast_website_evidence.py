@@ -54,7 +54,7 @@ _PLACE_PARTICLE = r"(?:aan|bij|den|der|het|in|op|ten|ter|'t)"
 _PLACE_STOP_WORDS = (
     "openingstijden|bedrijfsgegevens|e-?mail|email|kvk|k\\.v\\.k\\.?|"
     "btw|nl|onze|ma|maandag|dinsdag|woensdag|donderdag|vrijdag|"
-    "zaterdag|zondag|contact|telefoon|telefoonnummer|adres|route|"
+    "zaterdag|zondag|contact|tel|telefoon|telefoonnummer|adres|route|"
     "website|bank|iban|rekeningnummer")
 ZIP_PLACE = re.compile(
     _PLACE_WORD + r"(?:\\s+(?!(?i:" + _PLACE_STOP_WORDS + r")\\b)"
