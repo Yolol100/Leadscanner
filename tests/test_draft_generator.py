@@ -25,14 +25,14 @@ class TestDraftGenerator(unittest.TestCase):
         self.assertNotIn("[naam]", row["body"])
         self.assertNotIn("[dienst]", row["body"])
         self.assertNotIn("[plaats]", row["body"])
-        self.assertEqual(row["body"].count("Groet,\\nAndrew Baeten"), 1)
+        self.assertEqual(row["body"].count("Groet,\nAndrew Baeten"), 1)
 
     def test_universal_fallback_without_proven_name_is_hallo(self):
         for name in (None, "", " ", "Onbewezen"):
             with self.subTest(name=name):
                 row, reason = render_record({**BASE, "naam": name})
                 self.assertIsNone(reason)
-                self.assertTrue(row["body"].startswith("Hallo,\\n\\n"))
+                self.assertTrue(row["body"].startswith("Hallo,\n\n"))
 
     def test_missing_required_field_fails_closed(self):
         for field in ("company", "email", "source_url", "plaats", "dienst"):
