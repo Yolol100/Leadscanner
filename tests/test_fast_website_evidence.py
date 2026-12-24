@@ -442,8 +442,8 @@ class FastOfficialEvidenceTests(unittest.TestCase):
                     "plaats": "Utrecht", "plaats_bron": "1234 AB Utrecht | https://voorbeeld.nl",
                     "status": "verified_with_detail",
                 })
-        history.insert(3, dict(history[3], status="draft_queued",
-                                company="Niet verified"))
+        history.append(dict(history[0], status="draft_queued",
+                             company="Niet verified", _source_row="9999"))
         selected = q.select_history_needs_manual(
             history, evidence, limit=500,
             service_map={"restaurants": "restaurant"})
