@@ -1,7 +1,9 @@
 """No-network tests for LeadHistory-wide universal DRAFT_PREVIEW."""
 import re
 import unittest
+from datetime import datetime, timezone
 from unittest.mock import Mock, patch
+from urllib.parse import unquote
 
 import draft_preview
 import leads_chat_command as command
@@ -210,6 +212,173 @@ class OwnerPreviewIntegrationTests(unittest.TestCase):
         store.assert_called_once()
         self.assertEqual(len(store.call_args.args[0]), 1)
         self.assertIs(store.call_args.kwargs["session"], writer)
+
+
+class _FakeResponse:
+    def __init__(self, status_code=200, payload=None):
+        self.status_code = status_code
+        self._payload = payload if payload is not None else {}
+
+    def json(self):
+        return self._payload
+
+
+class FakeSheetsSession:
+    """In-memory Sheets API double for store_drafts; no network.
+
+    Tabs are grids of strings. Reads mimic the values API: trailing
+    empty rows and trailing empty cells are trimmed from the result.
+    """
+
+    def __init__(self, tabs):
+        self.grids = {}
+        self.titles_by_id = {}
+        self._next_id = 100
+        for title, rows in tabs.items():
+            self._register(title, rows)
+
+    def _register(self, title, rows):
+        self._next_id += 1
+        self.grids[title] = [list(row) for row in rows]
+        self.titles_by_id[self._next_id] = title
+        return self._next_id
+
+    @staticmethod
+    def trimmed(rows):
+        result = []
+        for row in rows:
+            cells = list(row)
+            while cells and cells[-1] == "":
+                cells.pop()
+            result.append(cells)
+        while result and not result[-1]:
+            result.pop()
+        return result
+
+    def get(self, url, timeout=None):
+        if "/values/" in url:
+            title = unquote(url.split("/values/", 1)[1]).split("!", 1)[0]
+            if title not in self.grids:
+                return _FakeResponse(404)
+            values = self.trimmed(self.grids[title])
+            return _FakeResponse(200, {"values": values} if values else {})
+        sheets = [{"properties": {"sheetId": sheet_id, "title": title}}
+                  for sheet_id, title in sorted(self.titles_by_id.items())]
+        return _FakeResponse(200, {"sheets": sheets})
+
+    def post(self, url, json=None, timeout=None):
+        replies = []
+        for request in (json or {}).get("requests", []):
+            if "addSheet" in request:
+                props = request["addSheet"]["properties"]
+                sheet_id = self._register(props["title"], [])
+                replies.append({"addSheet": {"properties": {
+                    "sheetId": sheet_id, "title": props["title"]}}})
+            elif "updateCells" in request:
+                update = request["updateCells"]
+                rng = update["range"]
+                grid = self.grids[self.titles_by_id[rng["sheetId"]]]
+                for offset, row in enumerate(update["rows"]):
+                    r = rng["startRowIndex"] + offset
+                    while len(grid) <= r:
+                        grid.append([])
+                    cells = grid[r]
+                    for c_offset, cell in enumerate(row["values"]):
+                        c = rng["startColumnIndex"] + c_offset
+                        while len(cells) <= c:
+                            cells.append("")
+                        entered = cell.get("userEnteredValue") or {}
+                        cells[c] = entered.get("stringValue", "")
+                replies.append({})
+            else:
+                return _FakeResponse(400)
+        return _FakeResponse(200, {"replies": replies})
+
+
+def _draft_row(marker, company):
+    return {
+        "draft_id": "draft-" + marker * 32,
+        "created_at": "2026-12-25T00:00:00Z",
+        "company": company,
+        "email": "info@example.nl",
+        "source_url": "https://example.nl/contact",
+        "subject": "Beveelt ChatGPT jouw bedrijf aan?",
+        "body": "Hallo,\n\nconcept voor " + company,
+    }
+
+
+def _as_values(rows):
+    return [[row[col] for col in draft_preview.DRAFT_QUEUE_HEADERS]
+            for row in rows]
+
+
+class StoreDraftsReplaceTests(unittest.TestCase):
+    NOW = datetime(2026, 12, 25, 12, 0, 0, tzinfo=timezone.utc)
+    HEADERS = draft_preview.DRAFT_QUEUE_HEADERS
+    TAB = draft_preview.DRAFT_QUEUE_TAB
+
+    def _session(self, queue_rows):
+        return FakeSheetsSession({self.TAB: queue_rows})
+
+    def _queue(self, session):
+        return FakeSheetsSession.trimmed(session.grids[self.TAB])
+
+    def test_second_run_replaces_without_duplicates(self):
+        old = [list(self.HEADERS)] + _as_values([_draft_row("0", "Oude BV")])
+        first = [_draft_row("a", "Een BV"), _draft_row("b", "Twee BV")]
+        second = [_draft_row("c", "Drie BV")]
+        session = self._session(old)
+        self.assertEqual(draft_preview.store_drafts(
+            first, session=session, now=self.NOW), 2)
+        self.assertEqual(self._queue(session),
+                         [list(self.HEADERS)] + _as_values(first))
+        self.assertEqual(draft_preview.store_drafts(
+            second, session=session, now=self.NOW), 1)
+        queue = self._queue(session)
+        self.assertEqual(queue, [list(self.HEADERS)] + _as_values(second))
+        ids = [row[0] for row in queue[1:]]
+        self.assertEqual(len(ids), len(set(ids)))
+
+    def test_backup_tab_holds_previous_queue_verbatim(self):
+        old = [list(self.HEADERS)] + _as_values(
+            [_draft_row("0", "Oude BV"), _draft_row("1", "Ander BV")])
+        session = self._session(old)
+        draft_preview.store_drafts([_draft_row("a", "Nieuw BV")],
+                                   session=session, now=self.NOW)
+        backups = [title for title in session.grids
+                   if title.startswith("DraftQueue backup ")]
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(
+            FakeSheetsSession.trimmed(session.grids[backups[0]]), old)
+
+    def test_each_run_backs_up_the_queue_it_replaces(self):
+        old = [list(self.HEADERS)] + _as_values([_draft_row("0", "Oude BV")])
+        first = [_draft_row("a", "Een BV")]
+        session = self._session(old)
+        draft_preview.store_drafts(first, session=session, now=self.NOW)
+        draft_preview.store_drafts([_draft_row("b", "Twee BV")],
+                                   session=session, now=self.NOW)
+        stamp = "DraftQueue backup 2026-12-25 12:00:00 UTC"
+        self.assertEqual(
+            FakeSheetsSession.trimmed(session.grids[stamp]), old)
+        self.assertEqual(
+            FakeSheetsSession.trimmed(session.grids[stamp + " (2)"]),
+            [list(self.HEADERS)] + _as_values(first))
+
+    def test_set_equals_legacy_append_result_on_empty_queue(self):
+        rows = [_draft_row("a", "Een BV"), _draft_row("b", "Twee BV")]
+        legacy_append_result = [list(self.HEADERS)] + _as_values(rows)
+        session = self._session([list(self.HEADERS)])
+        draft_preview.store_drafts(rows, session=session, now=self.NOW)
+        self.assertEqual(self._queue(session), legacy_append_result)
+
+    def test_invalid_queue_headers_fail_closed_without_writes(self):
+        session = self._session([["verkeerde", "kop"]])
+        with self.assertRaisesRegex(RuntimeError,
+                                    "draft_queue_headers_invalid"):
+            draft_preview.store_drafts([_draft_row("a", "Een BV")],
+                                       session=session, now=self.NOW)
+        self.assertEqual(list(session.grids), [self.TAB])
 
 
 if __name__ == "__main__":
