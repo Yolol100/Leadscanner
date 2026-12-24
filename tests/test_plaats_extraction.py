@@ -85,6 +85,11 @@ class ExtractPlaatsTests(unittest.TestCase):
                 self.assertEqual(plaats, expected)
                 self.assertIn(expected, bron)
 
+    def test_english_the_hague_is_canonicalized_to_dutch_place_name(self):
+        plaats, _ = q._extract_plaats([
+            ("https://voorbeeld.nl/contact", "2521 AC, The Hague | Nederland")])
+        self.assertEqual(plaats, "Den Haag")
+
     def test_only_official_cbs_woonplaatsen_are_accepted(self):
         self.assertGreaterEqual(len(q.NL_PLACE_NAMES), 2400)
         for name in ("Rotterdam", "Bergen op Zoom", "Capelle aan den IJssel",
