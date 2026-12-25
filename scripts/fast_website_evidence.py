@@ -1295,7 +1295,11 @@ def run(source, batch=1, *, conn=None, worker=inspect, force=False):
             "second_pass_stuck": sum(not str(x.get("status", "")).startswith("verified_")
                 and not x.get("_partial") for x in checked),
             "unmapped_branches": sorted(set().union(
-                *(set(x.get("_unmapped", [])) for x in checked)))})
+                *(set(x.get("_unmapped", [])) for x in checked))),
+            "branch_proofs": [
+                {"company": x.get("company"), "branch": x.get("branch"),
+                 "branch_proof": x["_branch_proof"]}
+                for x in checked if x.get("_branch_proof")]})
     return result
 
 def _prepare_preverified_records(records, approved):
