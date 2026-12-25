@@ -36,6 +36,45 @@ class RetiredWebsiteWorkflowTests(unittest.TestCase):
         self.assertTrue((root / "scripts/fast_website_evidence.py").exists())
 
 
+
+class SecondPassEvidenceTests(unittest.TestCase):
+    def test_cf_decode_and_jsonld(self):
+        email = b"info@voorbeeld.nl"
+        key = 0x31
+        token = bytes([key] + [x ^ key for x in email]).hex()
+        html = ('<script type="application/ld+json">'
+                '{"@type":"LocalBusiness","postalCode":"1234 AB",'
+                '"addressLocality":"Rotterdam"}</script>'
+                '<span data-cfemail="' + token + '"></span>')
+        text, links = q._second_html(html)
+        self.assertIn("info@voorbeeld.nl", text)
+        self.assertIn("Rotterdam", text)
+
+    def test_second_pass_archive_rejects_foreign_domain(self):
+        session = Mock()
+        session.get.side_effect = [
+            Mock(json=lambda: [{"cdx-api": "https://index.commoncrawl.org/CC-MAIN-2026-index"}]),
+            Mock(status_code=200, text='{"url":"https://other.example/","filename":"crawl-data/test.warc.gz","offset":"0","length":"100"}')
+        ]
+        self.assertEqual(q._second_archive_pages(record(), session), [])
+        self.assertEqual(session.get.call_count, 2)
+
+    def test_second_pass_selects_only_seen_incomplete(self):
+        row = dict(record(), status="verified_lead", first_seen_run="run")
+        row["_source_row"] = "2"
+        seen = dict(record(), status="needs_manual_check", reason="first_pass_checked")
+        with patch.object(q, "_read", side_effect=[
+            [list(__import__("registry_readonly").LEAD_HISTORY_HEADERS),
+             [row.get(k, "") for k in __import__("registry_readonly").LEAD_HISTORY_HEADERS]],
+            [list(q.COLUMNS), [seen.get(k, "") for k in q.COLUMNS]]
+        ]):
+            selected, _ = q._input_second_pass(Mock())
+        self.assertEqual(len(selected), 1)
+
+    def test_second_pass_does_not_change_first_pass_worker(self):
+        self.assertNotEqual(q.inspect, q.inspect_second_pass)
+        self.assertNotIn("horecazaken", q._service_branch_map())
+
 class FastOfficialEvidenceTests(unittest.TestCase):
     def test_private_failure_class_is_anonymous_and_does_not_approve(self):
         entry = record()

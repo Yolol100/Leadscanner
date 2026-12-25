@@ -15,7 +15,7 @@ import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urlsplit, urljoin
 
 import requests
 from google.auth.exceptions import RefreshError
@@ -35,6 +35,7 @@ SOURCES = {
 }
 TAB = "WebsiteEvidence"
 HISTORY_NEEDS_MANUAL_SOURCE = "LeadHistoryNeedsManual500"
+SECOND_PASS_SOURCE = "LeadHistorySecondPass500"
 COLUMNS = (
     "record_key", "source_tab", "source_row", "source_sha256", "company",
     "website", "email", "branch", "email_source_url", "facts_json",
@@ -311,6 +312,207 @@ def select_history_needs_manual(history_rows, evidence_rows, *,
     return (fresh + seen)[:limit]
 
 
+
+def _input_second_pass(conn):
+    """Same sliding window, but only previously checked incomplete records."""
+    from registry_readonly import LEAD_HISTORY_HEADERS
+    raw = _read(conn, "LeadHistory!A1:H3000")
+    evidence = _read(conn, "WebsiteEvidence!A1:P2200")
+    if not raw or raw[0] != list(LEAD_HISTORY_HEADERS):
+        raise RuntimeError("lead_history_headers_invalid")
+    if evidence and evidence[0] not in (list(COLUMNS), list(LEGACY_COLUMNS)):
+        raise RuntimeError("evidence_cache_headers_invalid")
+    history = [dict(zip(LEAD_HISTORY_HEADERS, list(r) + [""] *
+                       (len(LEAD_HISTORY_HEADERS) - len(r)))) for r in raw[1:]]
+    for i, row in enumerate(history, 2):
+        row["_source_row"] = str(i)
+    old = [dict(zip(COLUMNS, list(r) + [""] * (len(COLUMNS) - len(r))))
+           for r in evidence[1:]] if evidence else []
+    seen = {_history_key(row) for row in old
+            if row.get("source_tab") == "LeadHistory"
+            and row.get("reason") != "second_pass_checked"}
+    candidates = select_history_needs_manual(history, old, limit=500)
+    selected = [r for r in candidates if _history_key(r) in seen]
+    # The first pass can still have fresh leads in front: explicitly select
+    # the previously checked tier, never select never-checked records.
+    if len(selected) < 500:
+        all_candidates = select_history_needs_manual(history, old, limit=500)
+        selected = [r for r in all_candidates if _history_key(r) in seen]
+    return selected, _digest([raw, evidence])
+
+
+def _second_html(html):
+    """Public visible text plus first-party JSON-LD and Cloudflare decoded mail."""
+    from verify_official_lead import PublicHTML
+    parser = PublicHTML()
+    parser.feed(html)
+    texts = [" ".join(parser.texts)]
+    for match in re.finditer(r'<script[^>]*type=["\\\']application/ld\\+json["\\\'][^>]*>(.*?)</script>', html, re.I | re.S):
+        try:
+            obj = json.loads(match.group(1))
+            def visit(value, depth=0):
+                if depth > 6:
+                    return
+                if isinstance(value, list):
+                    for item in value[:20]:
+                        visit(item, depth + 1)
+                if isinstance(value, dict):
+                    for key, item in value.items():
+                        if key.lower() in ("name", "description", "email", "postalcode", "addresslocality", "@type") and isinstance(item, str):
+                            texts.append(item[:500])
+                        elif isinstance(item, (dict, list)):
+                            visit(item, depth + 1)
+            visit(obj)
+        except (ValueError, TypeError):
+            pass
+    for token in re.findall(r'data-cfemail=["\\\']([a-fA-F0-9]{8,256})["\\\']', html):
+        try:
+            raw = bytes.fromhex(token)
+            decoded = bytes(x ^ raw[0] for x in raw[1:]).decode("utf-8")
+            if re.fullmatch(r"[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,63}", decoded, re.I):
+                texts.append(decoded)
+        except (ValueError, UnicodeError):
+            pass
+    return " ".join(texts), parser.links
+
+
+def _second_live_pages(record, session):
+    from verify_official_lead import (_get, _robots_policy, _safe_same_site,
+                                      _same_site_shape, public_get, AGENT)
+    from xml.etree import ElementTree
+    site = record["website"]
+    host = urlsplit(site).hostname
+    if not host or not _safe_same_site(site, host):
+        return [], False
+    policy = _robots_policy(site, session)
+    if policy is None:
+        return [], False
+    home = _get(site, host, session, policy=policy, robots_base=site)
+    if home is None:
+        return [], True
+    text, links = _second_html(home)
+    pages = [(site, text)]
+    urls = [urljoin(site, link) for link in links]
+    sitemap = urljoin(site, "/sitemap.xml")
+    if _safe_same_site(sitemap, host):
+        try:
+            response = public_get(session, sitemap, timeout=(4, 7),
+                                  headers={"User-Agent": AGENT},
+                                  allow_redirects=False, stream=True)
+            try:
+                if response.status_code == 200 and "xml" in response.headers.get("Content-Type", "").lower():
+                    data = response.raw.read(1000001)
+                    if len(data) <= 1000000:
+                        root = ElementTree.fromstring(data)
+                        urls += [x.text.strip() for x in root.iter()
+                                 if x.tag.rsplit("}", 1)[-1] == "loc" and x.text]
+            finally:
+                response.close()
+        except (ValueError, OSError, requests.RequestException, ElementTree.ParseError):
+            pass
+    selected = []
+    for url in urls:
+        if url != site and url not in selected and _same_site_shape(url, host):
+            selected.append(url)
+    selected.sort(key=lambda url: (not any(term in urlsplit(url).path.lower()
+                        for term in ("contact", "over", "about", "dienst", "service")), url))
+    for url in selected[:5]:
+        html = _get(url, host, session, policy=policy, robots_base=site)
+        if html is not None:
+            pages.append((url, _second_html(html)[0]))
+    return pages, False
+
+
+def _second_archive_pages(record, session):
+    """Common Crawl WARC: archive host AND WARC target must equal company host."""
+    import gzip
+    host = urlsplit(record["website"]).hostname
+    if not host:
+        return []
+    try:
+        catalog = session.get("https://index.commoncrawl.org/collinfo.json", timeout=8).json()
+        index = catalog[0]["cdx-api"]
+        if urlsplit(index).hostname != "index.commoncrawl.org":
+            return []
+        response = session.get(index, params={"url": record["website"],
+                               "output": "json", "filter": "status:200"}, timeout=8)
+        if response.status_code != 200:
+            return []
+        pages = []
+        for line in response.text.splitlines()[:2]:
+            entry = json.loads(line)
+            original = entry.get("url", "")
+            parsed = urlsplit(original)
+            if parsed.scheme not in ("https", "http") or not parsed.hostname or parsed.hostname.removeprefix("www.").casefold() != host.removeprefix("www.").casefold():
+                continue
+            filename = entry.get("filename", "")
+            if not re.fullmatch(r"crawl-data/[A-Za-z0-9_./-]+\\.warc\\.gz", filename):
+                continue
+            offset, length = int(entry["offset"]), int(entry["length"])
+            if offset < 0 or length < 1 or length > 1000000:
+                continue
+            data = session.get("https://data.commoncrawl.org/" + filename,
+                   headers={"Range": f"bytes={offset}-{offset+length-1}"},
+                   timeout=12)
+            if data.status_code != 206 or len(data.content) > 1000000:
+                continue
+            raw = gzip.decompress(data.content)
+            if len(raw) > 1000000:
+                continue
+            target = re.search(rb"WARC-Target-URI:\\s*(\\S+)", raw, re.I)
+            if not target or target.group(1).decode("utf-8", "replace") != original:
+                continue
+            html = raw.split(b"\\r\\n\\r\\n", 2)[-1].decode("utf-8", "replace")
+            pages.append((original, _second_html(html)[0]))
+        return pages
+    except (ValueError, KeyError, IndexError, OSError, requests.RequestException):
+        return []
+
+
+def inspect_second_pass(record):
+    """Strict existing activity, exact email, and CBS place on deeper first-party pages."""
+    from verify_official_lead import identity_words_match, identity_text_without_contacts
+    start = time.monotonic()
+    result = _initial_result(record)
+    try:
+        with requests.Session() as session:
+            pages, blocked = _second_live_pages(record, session)
+            if blocked:
+                pages = _second_archive_pages(record, session)
+        if not pages:
+            result["reason"] = "second_pass_no_pages"
+            return result
+        text = norm(" ".join(page for _, page in pages))
+        if not identity_words_match(record["company"], identity_text_without_contacts(pages[0][1])):
+            result["reason"] = "second_pass_identity_unconfirmed"
+            return result
+        email = record["email"].casefold()
+        pattern = re.compile(r"(?<![a-z0-9._%+-])" + re.escape(email) + r"(?![a-z0-9.-])", re.I)
+        email_url = next((url for url, page in pages if pattern.search(page)), "")
+        place, source = _extract_plaats(pages)
+        branches = {branch for branch, terms in BRANCH_PROOF.items()
+                    if any(re.search(r"\\b" + re.escape(norm(term)) + r"[a-z]*\\b", text)
+                           for term in terms)}
+        branch = next(iter(branches)) if len(branches) == 1 else ""
+        if email_url and place and not branch:
+            result["reason"] = "second_pass_branch_unproven"
+            result["_partial"] = True
+        elif email_url and place and branch and branch in _service_branch_map():
+            official = {"email": email, "branche_meervoud": branch, "source_url": email_url}
+            result = inspect_verified(dict(record, branch=branch), official, pages)
+            if not result.get("plaats"):
+                result = _initial_result(record)
+        else:
+            result["reason"] = "second_pass_incomplete"
+        result["_unmapped"] = sorted(branches - set(_service_branch_map()))
+        return result
+    except (ValueError, TypeError, KeyError, requests.RequestException):
+        result["reason"] = "second_pass_request_failed"
+        return result
+    finally:
+        result["_check_duration_ms"] = round((time.monotonic() - start) * 1000)
+
+
 def _input_history_needs_manual(conn):
     from registry_readonly import LEAD_HISTORY_HEADERS
 
@@ -347,6 +549,10 @@ def _input_history_needs_manual(conn):
 
 
 def _input(conn, source, batch):
+    if source == SECOND_PASS_SOURCE:
+        if batch != 1:
+            raise ValueError("evidence_batch_invalid")
+        return _input_second_pass(conn)
     if source == HISTORY_NEEDS_MANUAL_SOURCE:
         if batch != 1:
             raise ValueError("evidence_batch_invalid")
@@ -925,7 +1131,8 @@ def run(source, batch=1, *, conn=None, worker=inspect, force=False):
     start = time.monotonic()
     conn = conn if conn is not None else authorized_writer()
     candidates, input_sha = _input(conn, source, batch)
-    history_mode = source == HISTORY_NEEDS_MANUAL_SOURCE
+    history_mode = source in (HISTORY_NEEDS_MANUAL_SOURCE, SECOND_PASS_SOURCE)
+    second_mode = source == SECOND_PASS_SOURCE
     tab_id, created = _cache_id(conn)
     existing = {} if created else _cache(conn)
     legacy_migration = not created and _cache_header_legacy(conn)
@@ -940,7 +1147,9 @@ def run(source, batch=1, *, conn=None, worker=inspect, force=False):
     reused_ids = {row["record_key"] for row in reused}
     pending = [row for row in candidates if row["record_key"] not in reused_ids]
 
-    if history_mode and worker is inspect:
+    if second_mode and worker is inspect:
+        run_worker = inspect_second_pass
+    elif history_mode and worker is inspect:
         def run_worker(row):
             return inspect(row, allow_branch_discovery=not bool(row.get("branch")))
     else:
@@ -961,6 +1170,10 @@ def run(source, batch=1, *, conn=None, worker=inspect, force=False):
                      if str(row.get("status") or "").startswith("verified_")]
     persist_rows = (history_write_rows(checked, original_branch)
                     if history_mode else checked)
+    if second_mode:
+        for row in persist_rows:
+            if not str(row.get("status", "")).startswith("verified_"):
+                row["reason"] = "second_pass_checked"
     if persist_rows:
         _persist(conn, tab_id, existing, persist_rows)
 
@@ -1000,6 +1213,15 @@ def run(source, batch=1, *, conn=None, worker=inspect, force=False):
                 1 for row in verified_rows
                 if row.get("branch") and not original_branch.get(row["record_key"])),
         })
+    if second_mode:
+        result.update({"second_pass_complete": sum(
+            str(x.get("status", "")).startswith("verified_") and bool(x.get("plaats"))
+            for x in checked),
+            "second_pass_partial": sum(bool(x.get("_partial")) for x in checked),
+            "second_pass_stuck": sum(not str(x.get("status", "")).startswith("verified_")
+                and not x.get("_partial") for x in checked),
+            "unmapped_branches": sorted(set().union(
+                *(set(x.get("_unmapped", [])) for x in checked)))})
     return result
 
 def _prepare_preverified_records(records, approved):
@@ -1107,7 +1329,7 @@ def store_preverified_approved(approved, *, conn=None):
 
 def main():
     parser = argparse.ArgumentParser(description="Private parallel official-site evidence, no mail")
-    parser.add_argument("--source", choices=tuple(SOURCES) + (HISTORY_NEEDS_MANUAL_SOURCE,), required=True)
+    parser.add_argument("--source", choices=tuple(SOURCES) + (HISTORY_NEEDS_MANUAL_SOURCE, SECOND_PASS_SOURCE), required=True)
     parser.add_argument("--batch", type=int, default=1)
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
