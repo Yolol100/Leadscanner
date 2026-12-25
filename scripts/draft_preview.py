@@ -176,11 +176,7 @@ def render_all(records):
                            "redenen": [reason]})
             continue
         row = dict(row)
-        # Queue positions are 1-based; failed records do not take a slot.
-        position_in_block = len(drafts) % 450
-        row["subject"] = ("Beveelt ChatGPT jouw bedrijf aan?"
-                          if position_in_block < 225
-                          else "Staat jouw bedrijf al in ChatGPT?")
+        row["subject"] = "Beveelt ChatGPT jouw bedrijf aan?"
         row["draft_id"] = "draft-" + uuid.uuid4().hex
         drafts.append(row)
     return drafts, manual
