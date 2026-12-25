@@ -390,23 +390,6 @@ def _second_live_pages(record, session):
     text, links = _second_html(home)
     pages = [(site, text)]
     urls = [urljoin(site, link) for link in links]
-    sitemap = urljoin(site, "/sitemap.xml")
-    if _safe_same_site(sitemap, host):
-        try:
-            response = public_get(session, sitemap, timeout=(4, 7),
-                                  headers={"User-Agent": AGENT},
-                                  allow_redirects=False, stream=True)
-            try:
-                if response.status_code == 200 and "xml" in response.headers.get("Content-Type", "").lower():
-                    data = response.raw.read(1000001)
-                    if len(data) <= 1000000:
-                        root = ElementTree.fromstring(data)
-                        urls += [x.text.strip() for x in root.iter()
-                                 if x.tag.rsplit("}", 1)[-1] == "loc" and x.text]
-            finally:
-                response.close()
-        except (ValueError, OSError, requests.RequestException, ElementTree.ParseError):
-            pass
     selected = []
     for url in urls:
         if url != site and url not in selected and _same_site_shape(url, host):
@@ -420,52 +403,6 @@ def _second_live_pages(record, session):
     return pages, False
 
 
-def _second_archive_pages(record, session):
-    """Common Crawl WARC: archive host AND WARC target must equal company host."""
-    import gzip
-    host = urlsplit(record["website"]).hostname
-    if not host:
-        return []
-    try:
-        catalog = session.get("https://index.commoncrawl.org/collinfo.json", timeout=8).json()
-        index = catalog[0]["cdx-api"]
-        if urlsplit(index).hostname != "index.commoncrawl.org":
-            return []
-        response = session.get(index, params={"url": record["website"],
-                               "output": "json", "filter": "status:200"}, timeout=8)
-        if response.status_code != 200:
-            return []
-        pages = []
-        for line in response.text.splitlines()[:2]:
-            entry = json.loads(line)
-            original = entry.get("url", "")
-            parsed = urlsplit(original)
-            if parsed.scheme not in ("https", "http") or not parsed.hostname or parsed.hostname.removeprefix("www.").casefold() != host.removeprefix("www.").casefold():
-                continue
-            filename = entry.get("filename", "")
-            if not re.fullmatch(r"crawl-data/[A-Za-z0-9_./-]+\.warc\.gz", filename):
-                continue
-            offset, length = int(entry["offset"]), int(entry["length"])
-            if offset < 0 or length < 1 or length > 1000000:
-                continue
-            data = session.get("https://data.commoncrawl.org/" + filename,
-                   headers={"Range": f"bytes={offset}-{offset+length-1}"},
-                   timeout=12)
-            if data.status_code != 206 or len(data.content) > 1000000:
-                continue
-            raw = gzip.decompress(data.content)
-            if len(raw) > 1000000:
-                continue
-            target = re.search(rb"WARC-Target-URI:\s*(\S+)", raw, re.I)
-            if not target or target.group(1).decode("utf-8", "replace") != original:
-                continue
-            html = raw.split(b"\r\n\r\n", 2)[-1].decode("utf-8", "replace")
-            pages.append((original, _second_html(html)[0]))
-        return pages
-    except (ValueError, KeyError, IndexError, OSError, requests.RequestException):
-        return []
-
-
 def inspect_second_pass(record):
     """Strict existing activity, exact email, and CBS place on deeper first-party pages."""
     from verify_official_lead import identity_words_match, identity_text_without_contacts
@@ -474,8 +411,6 @@ def inspect_second_pass(record):
     try:
         with requests.Session() as session:
             pages, blocked = _second_live_pages(record, session)
-            if blocked:
-                pages = _second_archive_pages(record, session)
         if not pages:
             result["reason"] = "second_pass_no_pages"
             return result
@@ -503,7 +438,7 @@ def inspect_second_pass(record):
             result["reason"] = "second_pass_incomplete"
         result["_unmapped"] = sorted(branches - set(_service_branch_map()))
         return result
-    except (ValueError, TypeError, KeyError, requests.RequestException):
+    except Exception:
         result["reason"] = "second_pass_request_failed"
         return result
     finally:

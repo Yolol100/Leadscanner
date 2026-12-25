@@ -50,15 +50,6 @@ class SecondPassEvidenceTests(unittest.TestCase):
         self.assertIn("info@voorbeeld.nl", text)
         self.assertIn("Rotterdam", text)
 
-    def test_second_pass_archive_rejects_foreign_domain(self):
-        session = Mock()
-        session.get.side_effect = [
-            Mock(json=lambda: [{"cdx-api": "https://index.commoncrawl.org/CC-MAIN-2026-index"}]),
-            Mock(status_code=200, text='{"url":"https://other.example/","filename":"crawl-data/test.warc.gz","offset":"0","length":"100"}')
-        ]
-        self.assertEqual(q._second_archive_pages(record(), session), [])
-        self.assertEqual(session.get.call_count, 2)
-
     def test_second_pass_selects_only_seen_incomplete(self):
         row = dict(record(), status="verified_lead", first_seen_run="run")
         row["_source_row"] = "2"
@@ -89,6 +80,80 @@ class SecondPassEvidenceTests(unittest.TestCase):
         self.assertFalse(blocked)
         self.assertEqual(len(pages), 6)
         self.assertTrue(all("voorbeeld.nl" in url for url, _ in pages))
+
+    def test_second_pass_uses_only_homepage_links(self):
+        entry = dict(record(), website="https://voorbeeld.nl/")
+        home = ('<h1>Hovenier Amstel</h1>'
+                '<a href="/over">Over</a><a href="/contact">Contact</a>'
+                '<a href="https://other.example/foreign">Extern</a>')
+        visited = []
+        def fetch(url, *args, **kwargs):
+            visited.append(url)
+            return home if url == entry["website"] else "<p>Contactgegevens</p>"
+
+        with (
+            patch("verify_official_lead._safe_same_site", return_value=True),
+            patch("verify_official_lead._same_site_shape",
+                  side_effect=lambda url, host: url.startswith("https://voorbeeld.nl/")),
+            patch("verify_official_lead._robots_policy", return_value=True),
+            patch("verify_official_lead._get", side_effect=fetch),
+            patch("verify_official_lead.public_get",
+                  side_effect=AssertionError("no sitemap request allowed")),
+        ):
+            pages, blocked = q._second_live_pages(entry, Mock())
+        self.assertFalse(blocked)
+        self.assertEqual(visited, [entry["website"],
+                         "https://voorbeeld.nl/contact",
+                         "https://voorbeeld.nl/over"])
+        self.assertEqual(len(pages), 3)
+
+    def test_second_pass_never_requests_sitemap(self):
+        entry = dict(record(), website="https://voorbeeld.nl/")
+        class RejectSitemap:
+            def get(self, url, **kwargs):
+                if "/sitemap.xml" in url:
+                    raise AssertionError("unexpected sitemap request")
+                return Mock(status_code=200)
+
+        with (
+            patch("verify_official_lead._safe_same_site", return_value=True),
+            patch("verify_official_lead._robots_policy", return_value=True),
+            patch("verify_official_lead._get",
+                  return_value="<h1>Hovenier Amstel</h1>"),
+            patch("verify_official_lead.public_get",
+                  side_effect=AssertionError("no sitemap request allowed")),
+        ):
+            pages, blocked = q._second_live_pages(entry, RejectSitemap())
+        self.assertFalse(blocked)
+        self.assertEqual(len(pages), 1)
+
+    def test_second_pass_unreachable_homepage_has_no_archive_fallback(self):
+        with (
+            patch.object(q, "_second_live_pages", return_value=([], True)),
+            patch.object(q.requests, "Session") as session,
+        ):
+            result = q.inspect_second_pass(record())
+        self.assertEqual(result["reason"], "second_pass_no_pages")
+        self.assertEqual(result["status"], "needs_manual_check")
+
+    def test_second_pass_unexpected_error_isolated_per_lead(self):
+        records = [dict(record(), company=name) for name in
+                   ("Een BV", "Twee BV", "Drie BV")]
+        def pages(item, session):
+            if item["company"] == "Twee BV":
+                raise AttributeError("private unexpected failure")
+            return [], False
+
+        with patch.object(q, "_second_live_pages", side_effect=pages):
+            outcomes = list(map(q.inspect_second_pass, records))
+        self.assertEqual(len(outcomes), 3)
+        self.assertEqual([x["reason"] for x in outcomes],
+                         ["second_pass_no_pages",
+                          "second_pass_request_failed",
+                          "second_pass_no_pages"])
+        self.assertEqual(outcomes[1]["status"], "needs_manual_check")
+        self.assertNotIn("private unexpected failure", str(outcomes))
+
 
     def test_second_pass_partial_never_writes_proof(self):
         item = dict(record(), record_key="LeadHistory:partial",
