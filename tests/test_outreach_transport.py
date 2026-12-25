@@ -139,11 +139,11 @@ class RegisterTests(unittest.TestCase):
     def test_stoplist_is_checked_before_each_reservation(self):
         self.reserve(1)
         self.db.mark_sent(draft_id="draft-1", step="initial", sent_at=self.now)
-        self.db.record_reply(message_id="<reply@ex.test>", sender="person2@example.test",
+        self.db.record_reply(message_id="<reply@ex.test>", sender="person1@example.test",
                              in_reply_to="<m1-initial@example.test>", body="Nee, bedankt.",
                              received_at=self.now)
         with self.assertRaisesRegex(transport.SendBlocked, "recipient_stoplisted"):
-            self.db.reserve(draft_id="draft-2", recipient="person2@example.test",
+            self.db.reserve(draft_id="draft-2", recipient="person1@example.test",
                             variant="B", step="initial", message_id="<m2@ex.test>",
                             thread_id="<t2@ex.test>", now=self.now)
 

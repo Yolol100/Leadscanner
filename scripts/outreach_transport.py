@@ -538,12 +538,15 @@ class SendService:
             if send_enabled is None else str(send_enabled).casefold() == "true"
         )
 
-    def _send(self, *, draft_id, recipient, variant, step, subject, body,
-              thread_id=None, in_reply_to=None, now=None, owner_authorized=False):
+    def _require_owner_gate(self, owner_authorized):
         if not owner_authorized:
             raise SendBlocked("owner_send_command_required")
         if not self.send_enabled:
             raise SendBlocked("send_disabled")
+
+    def _send(self, *, draft_id, recipient, variant, step, subject, body,
+              thread_id=None, in_reply_to=None, now=None, owner_authorized=False):
+        self._require_owner_gate(owner_authorized)
         message_id = make_msgid(domain="andrewbaeten.nl")
         if not thread_id:
             thread_id = message_id
@@ -567,6 +570,7 @@ class SendService:
                 "step": step}
 
     def send_initial(self, draft, *, owner_authorized=False, now=None):
+        self._require_owner_gate(owner_authorized)
         if draft.get("variant") not in {"A", "B"}:
             raise SendBlocked("draft_variant_missing")
         from outreach_send import has_send_basis
@@ -581,6 +585,7 @@ class SendService:
         )
 
     def send_followup(self, draft, *, body, owner_authorized=False, now=None):
+        self._require_owner_gate(owner_authorized)
         initial = self.register.followup_due(draft["draft_id"], now=now)
         if not initial:
             raise SendBlocked("followup_not_due_or_suppressed")
