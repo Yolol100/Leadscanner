@@ -318,7 +318,10 @@ class FakeSheetsSession:
                 return _FakeResponse(404)
             values = self.trimmed(self.grids[title])
             return _FakeResponse(200, {"values": values} if values else {})
-        sheets = [{"properties": {"sheetId": sheet_id, "title": title}}
+        sheets = [{"properties": {"sheetId": sheet_id, "title": title,
+                                  "gridProperties": {
+                                      "rowCount": max(len(self.grids[title]), 1000),
+                                      "columnCount": 7, "frozenRowCount": 1}}}
                   for sheet_id, title in sorted(self.titles_by_id.items())]
         return _FakeResponse(200, {"sheets": sheets})
 
