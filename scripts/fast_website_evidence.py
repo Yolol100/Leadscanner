@@ -398,8 +398,15 @@ def _second_live_pages(record, session):
                                   allow_redirects=False, stream=True)
             try:
                 if response.status_code == 200 and "xml" in response.headers.get("Content-Type", "").lower():
-                    data = response.raw.read(1000001)
-                    if len(data) <= 1000000:
+                    chunks = []
+                    total = 0
+                    for chunk in response.iter_content(chunk_size=65536):
+                        total += len(chunk)
+                        if total > 1000000:
+                            break
+                        chunks.append(chunk)
+                    if total <= 1000000:
+                        data = b"".join(chunks)
                         root = ElementTree.fromstring(data)
                         urls += [x.text.strip() for x in root.iter()
                                  if x.tag.rsplit("}", 1)[-1] == "loc" and x.text]
@@ -503,7 +510,7 @@ def inspect_second_pass(record):
             result["reason"] = "second_pass_incomplete"
         result["_unmapped"] = sorted(branches - set(_service_branch_map()))
         return result
-    except (ValueError, TypeError, KeyError, requests.RequestException):
+    except Exception:
         result["reason"] = "second_pass_request_failed"
         return result
     finally:
