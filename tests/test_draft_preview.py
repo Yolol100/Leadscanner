@@ -180,6 +180,37 @@ class BuildRecordsTests(unittest.TestCase):
                       manual[0]["redenen"])
 
 
+class SubjectBlockTests(unittest.TestCase):
+    def test_subjects_repeat_at_queue_block_boundaries(self):
+        record = {"company": "Voorbeeld BV", "email": "info@voorbeeld.nl",
+                  "source_url": "https://voorbeeld.nl/contact",
+                  "dienst": "loodgieter", "plaats": "Rotterdam"}
+        drafts, manual = draft_preview.render_all([record] * 901)
+        self.assertEqual(manual, [])
+        self.assertEqual(len(drafts), 901)
+        subject_a = "Beveelt ChatGPT jouw bedrijf aan?"
+        subject_b = "Staat jouw bedrijf al in ChatGPT?"
+        for position, expected in (
+                (1, subject_a), (225, subject_a), (226, subject_b),
+                (450, subject_b), (451, subject_a), (675, subject_a),
+                (676, subject_b), (900, subject_b), (901, subject_a)):
+            with self.subTest(position=position):
+                self.assertEqual(drafts[position - 1]["subject"], expected)
+
+    def test_failed_render_does_not_consume_queue_position(self):
+        valid = {"company": "Voorbeeld BV", "email": "info@voorbeeld.nl",
+                 "source_url": "https://voorbeeld.nl/contact",
+                 "dienst": "loodgieter", "plaats": "Rotterdam"}
+        records = [valid] * 225 + [dict(valid, plaats="")] + [valid]
+        drafts, manual = draft_preview.render_all(records)
+        self.assertEqual(len(drafts), 226)
+        self.assertEqual(len(manual), 1)
+        self.assertEqual(drafts[224]["subject"],
+                         "Beveelt ChatGPT jouw bedrijf aan?")
+        self.assertEqual(drafts[225]["subject"],
+                         "Staat jouw bedrijf al in ChatGPT?")
+
+
 class ModeWiringTests(unittest.TestCase):
     def test_draft_preview_mode_is_allowlisted_without_request_id(self):
         self.assertIn("DRAFT_PREVIEW", command.MODES)
