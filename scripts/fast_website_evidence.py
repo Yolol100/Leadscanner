@@ -344,7 +344,7 @@ def _second_html(html):
     parser = PublicHTML()
     parser.feed(html)
     texts = [" ".join(parser.texts)]
-    for match in re.finditer(r'<script[^>]*type=["\\\']application/ld\\+json["\\\'][^>]*>(.*?)</script>', html, re.I | re.S):
+    for match in re.finditer(r"<script[^>]*type=['\\\"]application/ld\\+json['\\\"][^>]*>(.*?)</script>", html, re.I | re.S):
         try:
             obj = json.loads(match.group(1))
             def visit(value, depth=0):
@@ -362,7 +362,7 @@ def _second_html(html):
             visit(obj)
         except (ValueError, TypeError):
             pass
-    for token in re.findall(r'data-cfemail=["\\\']([a-fA-F0-9]{8,256})["\\\']', html):
+    for token in re.findall(r"data-cfemail=['\\\"]([a-fA-F0-9]{8,256})['\\\"]", html):
         try:
             raw = bytes.fromhex(token)
             decoded = bytes(x ^ raw[0] for x in raw[1:]).decode("utf-8")
