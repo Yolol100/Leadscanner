@@ -155,6 +155,87 @@ class SecondPassEvidenceTests(unittest.TestCase):
         self.assertNotIn("private unexpected failure", str(outcomes))
 
 
+    def test_dominance_layers_and_conflicts(self):
+        families = {"restaurants", "horecazaken", "logiesbedrijven",
+                    "cateringbedrijven"}
+        cases = [
+            ('<script type="application/ld+json">{"@type":"Restaurant"}</script>'
+             '<main>horeca catering hotel restaurant</main>',
+             "restaurants", "dominance:jsonld:Restaurant"),
+            ('<title>Restaurant Amstel</title><main>horeca catering hotel restaurant</main>',
+             "restaurants", "dominance:title:restaurant"),
+            ('<main>restaurant restaurant restaurant horeca catering hotel</main>',
+             "restaurants", "dominance:content:restaurants:3"),
+            ('<main>restaurant horeca</main>', "", ""),
+            ('<footer>restaurant restaurant restaurant</footer>'
+             '<main>horeca catering</main>', "", ""),
+            ('<script type="application/ld+json">{"@type":"Electrician"}</script>'
+             '<h1>Restaurant Amstel</h1><main>horeca catering hotel restaurant</main>',
+             "restaurants", "dominance:title:restaurant"),
+        ]
+        for html, expected, proof in cases:
+            with self.subTest(proof=proof, html=html):
+                self.assertEqual(q._second_dominant_branch(families, html),
+                                 (expected, proof))
+
+    def test_second_pass_restaurant_jsonld_completes_and_preserves_reason(self):
+        site = "https://voorbeeld.nl/"
+        html = ('<h1>Voorbeeld restaurant</h1>'
+                '<script type="application/ld+json">{"@type":"Restaurant"}</script>'
+                '<main>restaurant horeca catering hotel 1234 AB Rotterdam '
+                'info@voorbeeld.nl</main>')
+        pages = q._SecondPages([(site, q._second_html(html)[0])], html)
+        entry = dict(record(), website=site, company="Voorbeeld",
+                     email="info@voorbeeld.nl", branch="")
+        with (
+            patch.object(q, "_second_live_pages", return_value=(pages, False)),
+            patch("verify_official_lead.identity_words_match", return_value=True),
+            patch.object(q, "inspect_verified") as verified,
+        ):
+            verified.return_value = dict(q._initial_result(entry),
+                status="verified_with_detail", plaats="Rotterdam",
+                plaats_bron="1234 AB Rotterdam | " + site,
+                branch="restaurants",
+                reason="official_email_and_local_activity_confirmed")
+            outcome = q.inspect_second_pass(entry)
+        self.assertEqual(outcome["branch"], "restaurants")
+        self.assertTrue(outcome["status"].startswith("verified_"))
+        self.assertIn("dominance:jsonld:Restaurant", outcome["reason"])
+        self.assertEqual(outcome["_branch_proof"], "dominance:jsonld:Restaurant")
+        self.assertEqual(verified.call_args.args[0]["branch"], "restaurants")
+        self.assertEqual(q.history_write_rows([outcome],
+                         {entry["record_key"]: ""})[0]["reason"], outcome["reason"])
+
+    def test_unmapped_cafe_dominance_remains_partial(self):
+        site = "https://voorbeeld.nl/"
+        html = ('<script type="application/ld+json">'
+                '{"@type":"CafeOrCoffeeShop"}</script>'
+                '<main>horeca restaurant 1234 AB Rotterdam info@voorbeeld.nl</main>')
+        pages = q._SecondPages([(site, q._second_html(html)[0])], html)
+        entry = dict(record(), website=site, company="Voorbeeld",
+                     email="info@voorbeeld.nl", branch="")
+        with (
+            patch.object(q, "_second_live_pages", return_value=(pages, False)),
+            patch("verify_official_lead.identity_words_match", return_value=True),
+        ):
+            result = q.inspect_second_pass(entry)
+        self.assertTrue(result["_partial"])
+        self.assertEqual(result["_unmapped"], ["horecazaken"])
+        self.assertIn("dominance:jsonld:CafeOrCoffeeShop", result["reason"])
+
+    def test_dominance_verified_row_is_complete_for_existing_selector(self):
+        entry = dict(record(), status="verified_lead", first_seen_run="run",
+                     company="Voorbeeld", website="https://voorbeeld.nl/",
+                     email="info@voorbeeld.nl")
+        evidence = dict(entry, source_tab="LeadHistory",
+                        branch="restaurants", status="verified_with_detail",
+                        plaats="Rotterdam",
+                        plaats_bron="1234 AB Rotterdam | https://voorbeeld.nl/",
+                        reason="official_email_and_local_activity_confirmed|dominance:jsonld:Restaurant")
+        self.assertEqual(q.select_history_needs_manual(
+            [entry], [evidence], service_map={"restaurants": "restaurant"}), [])
+
+
     def test_second_pass_partial_never_writes_proof(self):
         item = dict(record(), record_key="LeadHistory:partial",
                     source_tab="LeadHistory")
