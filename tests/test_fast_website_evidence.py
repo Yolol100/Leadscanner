@@ -90,6 +90,89 @@ class SecondPassEvidenceTests(unittest.TestCase):
         self.assertEqual(len(pages), 6)
         self.assertTrue(all("voorbeeld.nl" in url for url, _ in pages))
 
+    def test_second_pass_sitemap_uses_pinned_response_stream(self):
+        class PinnedLike:
+            status_code = 200
+            headers = {"Content-Type": "application/xml"}
+
+            def __init__(self):
+                self.closed = False
+
+            def iter_content(self, chunk_size):
+                yield (b'<urlset><url><loc>https://voorbeeld.nl/contact'
+                       b'</loc></url></urlset>')
+
+            def close(self):
+                self.closed = True
+
+        response = PinnedLike()
+        visited = []
+        def get_page(url, *args, **kwargs):
+            visited.append(url)
+            return "<h1>Hovenier Amstel</h1>"
+
+        with (
+            patch("verify_official_lead._safe_same_site", return_value=True),
+            patch("verify_official_lead._same_site_shape",
+                  side_effect=lambda url, host: "voorbeeld.nl" in url),
+            patch("verify_official_lead._robots_policy", return_value=True),
+            patch("verify_official_lead._get", side_effect=get_page),
+            patch("verify_official_lead.public_get", return_value=response),
+        ):
+            pages, blocked = q._second_live_pages(
+                dict(record(), website="https://voorbeeld.nl/"), Mock())
+        self.assertFalse(blocked)
+        self.assertTrue(response.closed)
+        self.assertIn("https://voorbeeld.nl/contact", visited)
+        self.assertEqual(len(pages), 2)
+
+    def test_second_pass_sitemap_over_limit_is_not_parsed(self):
+        class Oversized:
+            status_code = 200
+            headers = {"Content-Type": "application/xml"}
+            closed = False
+
+            def iter_content(self, chunk_size):
+                yield b"x" * 1000001
+                raise AssertionError("must stop reading at the limit")
+
+            def close(self):
+                self.closed = True
+
+        response = Oversized()
+        with (
+            patch("verify_official_lead._safe_same_site", return_value=True),
+            patch("verify_official_lead._same_site_shape", return_value=True),
+            patch("verify_official_lead._robots_policy", return_value=True),
+            patch("verify_official_lead._get",
+                  return_value="<h1>Hovenier Amstel</h1>"),
+            patch("verify_official_lead.public_get", return_value=response),
+        ):
+            pages, blocked = q._second_live_pages(
+                dict(record(), website="https://voorbeeld.nl/"), Mock())
+        self.assertFalse(blocked)
+        self.assertEqual(len(pages), 1)
+        self.assertTrue(response.closed)
+
+    def test_second_pass_unexpected_error_isolated_per_lead(self):
+        records = [dict(record(), company=name) for name in
+                   ("Een BV", "Twee BV", "Drie BV")]
+        def pages(item, session):
+            if item["company"] == "Twee BV":
+                raise AttributeError("private unexpected failure")
+            return [], False
+
+        with patch.object(q, "_second_live_pages", side_effect=pages):
+            outcomes = list(map(q.inspect_second_pass, records))
+        self.assertEqual(len(outcomes), 3)
+        self.assertEqual([x["reason"] for x in outcomes],
+                         ["second_pass_no_pages",
+                          "second_pass_request_failed",
+                          "second_pass_no_pages"])
+        self.assertEqual(outcomes[1]["status"], "needs_manual_check")
+        self.assertNotIn("private unexpected failure", str(outcomes))
+
+
     def test_second_pass_partial_never_writes_proof(self):
         item = dict(record(), record_key="LeadHistory:partial",
                     source_tab="LeadHistory")
