@@ -35,13 +35,13 @@ class TestDraftGenerator(unittest.TestCase):
         self.assertNotIn("[naam]", row["body"])
         self.assertNotIn("[dienst]", row["body"])
         self.assertNotIn("[plaats]", row["body"])
-        self.assertEqual(row["body"].count("Groet,\\nAndrew Baeten"), 1)
+        self.assertEqual(row["body"].count("Groet,\nAndrew Baeten"), 1)
 
     def test_variant_b_renders_company_and_name_fallback(self):
         row, reason = render_record({**BASE, "naam": None}, variant="B")
         self.assertIsNone(reason)
         self.assertEqual(row["subject"], SUBJECT)
-        self.assertTrue(row["body"].startswith("Hallo,\\n\\n"))
+        self.assertTrue(row["body"].startswith("Hallo,\n\n"))
         self.assertIn(
             "of dat bij Loodgietersbedrijf Voorbeeld al zo is",
             row["body"],
