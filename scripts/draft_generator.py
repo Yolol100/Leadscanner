@@ -71,6 +71,7 @@ def render_record(record, variant="A"):
         "source_url": record["source_url"],
         "subject": SUBJECT,
         "body": body,
+        "variant": variant,
     }, None
 
 

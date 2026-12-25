@@ -180,6 +180,15 @@ class BuildRecordsTests(unittest.TestCase):
                       manual[0]["redenen"])
 
 
+class DraftQueueSchemaTests(unittest.TestCase):
+    def test_header_is_eight_columns_shared_by_preview_and_registry_reader(self):
+        import registry_readonly
+        self.assertEqual(len(draft_preview.DRAFT_QUEUE_HEADERS), 8)
+        self.assertEqual(draft_preview.DRAFT_QUEUE_HEADERS[-1], "variant")
+        self.assertIs(registry_readonly.DRAFT_QUEUE_HEADERS,
+                      draft_preview.DRAFT_QUEUE_HEADERS)
+
+
 class PreviewVariantTests(unittest.TestCase):
     def test_717_drafts_split_first_358_a_and_remaining_359_b(self):
         records = [
@@ -191,8 +200,12 @@ class PreviewVariantTests(unittest.TestCase):
         drafts, manual = draft_preview.render_all(records)
         self.assertEqual(manual, [])
         self.assertEqual(len(drafts), 717)
+        self.assertEqual(len(draft_preview.DRAFT_QUEUE_HEADERS), 8)
+        self.assertEqual(draft_preview.DRAFT_QUEUE_HEADERS[-1], "variant")
         self.assertTrue(all("helaas niet in de lijst voorkwam" in row["body"]
                             for row in drafts[:358]))
+        self.assertEqual(drafts[357]["variant"], "A")
+        self.assertEqual(drafts[358]["variant"], "B")
         self.assertTrue(all("ChatGPT heeft nu bedrijfsprofielen" in row["body"]
                             for row in drafts[358:]))
         self.assertEqual(drafts[0]["subject"], "Heb je je bedrijf al geclaimd in ChatGPT?")
@@ -356,7 +369,7 @@ class FakeSheetsSession:
         sheets = [{"properties": {"sheetId": sheet_id, "title": title,
                                   "gridProperties": {
                                       "rowCount": max(len(self.grids[title]), 1000),
-                                      "columnCount": 7, "frozenRowCount": 1}}}
+                                      "columnCount": len(draft_preview.DRAFT_QUEUE_HEADERS), "frozenRowCount": 1}}}
                   for sheet_id, title in sorted(self.titles_by_id.items())]
         return _FakeResponse(200, {"sheets": sheets})
 
@@ -398,6 +411,7 @@ def _draft_row(marker, company):
         "source_url": "https://example.nl/contact",
         "subject": "Heb je je bedrijf al geclaimd in ChatGPT?",
         "body": "Hallo,\n\nconcept voor " + company,
+        "variant": "A",
     }
 
 
@@ -431,6 +445,7 @@ class GridLimitedSession(LimitedChunkSession):
     def __init__(self, tabs, row_count=591, reject_resize=False):
         super().__init__(tabs)
         self.row_counts = {title: row_count for title in tabs}
+        self.column_counts = {title: 7 for title in tabs}
         self.reject_resize = reject_resize
         self.resize_events = []
 
@@ -441,7 +456,7 @@ class GridLimitedSession(LimitedChunkSession):
                 title = sheet["properties"]["title"]
                 sheet["properties"]["gridProperties"] = {
                     "rowCount": self.row_counts[title],
-                    "columnCount": 7, "frozenRowCount": 1}
+                    "columnCount": self.column_counts[title], "frozenRowCount": 1}
         return response
 
     def post(self, url, json=None, timeout=None):
@@ -453,6 +468,7 @@ class GridLimitedSession(LimitedChunkSession):
                 if self.reject_resize:
                     return _FakeResponse(400)
                 self.row_counts[title] = grid["rowCount"]
+                self.column_counts[title] = grid["columnCount"]
                 self.resize_events.append((title, grid.copy()))
                 return _FakeResponse(200, {"replies": [{}]})
             if "updateCells" in request:
@@ -465,6 +481,7 @@ class GridLimitedSession(LimitedChunkSession):
                 response = super().post(url, json=json, timeout=timeout)
                 if response.status_code == 200:
                     self.row_counts[props["title"]] = props["gridProperties"]["rowCount"]
+                    self.column_counts[props["title"]] = props["gridProperties"]["columnCount"]
                 return response
         return super().post(url, json=json, timeout=timeout)
 
@@ -579,7 +596,7 @@ class StoreDraftsReplaceTests(unittest.TestCase):
             rows, session=session, now=self.NOW), 717)
         self.assertEqual(session.row_counts[self.TAB], 718)
         self.assertEqual(session.resize_events, [(self.TAB, {
-            "rowCount": 718, "columnCount": 7, "frozenRowCount": 1})])
+            "rowCount": 718, "columnCount": 8, "frozenRowCount": 1})])
         backup = next(title for title in session.grids
                       if title.startswith("DraftQueue backup "))
         self.assertEqual(FakeSheetsSession.trimmed(session.grids[backup]), old)

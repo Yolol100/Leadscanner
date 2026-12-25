@@ -38,6 +38,7 @@ class TestDraftGenerator(unittest.TestCase):
         self.assertIsNone(reason)
         self.assertEqual(row["subject"], SUBJECT)
         self.assertEqual(row["body"], EXPECTED_VARIANT_A)
+        self.assertEqual(row["variant"], "A")
         self.assertNotIn("[naam]", row["body"])
         self.assertNotIn("[dienst]", row["body"])
         self.assertNotIn("[plaats]", row["body"])
