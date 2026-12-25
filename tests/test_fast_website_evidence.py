@@ -459,6 +459,33 @@ class FastOfficialEvidenceTests(unittest.TestCase):
                              for row in selected))
         self.assertEqual(selected[0]["source_row"], "2")
 
+    def test_thirteen_new_service_mappings_have_exact_generator_scan_parity(self):
+        import draft_preview
+        expected = {
+            "reparatiebedrijven": "reparatiebedrijf",
+            "kappers": "kapper",
+            "schoonheidssalons": "schoonheidssalon",
+            "woonwinkels": "woonwinkel",
+            "fysiotherapiepraktijken": "fysiotherapiepraktijk",
+            "autoverzorgingsbedrijven": "autoverzorgingsbedrijf",
+            "bakkerijen": "bakkerij",
+            "cateringbedrijven": "cateringbedrijf",
+            "garages": "garage",
+            "optiekzaken": "optiekzaak",
+            "schadeherstelbedrijven": "schadeherstelbedrijf",
+            "uitvaartbedrijven": "uitvaartbedrijf",
+            "wellnessbedrijven": "wellnessbedrijf",
+        }
+        scan = q._service_branch_map()
+        generator = draft_preview.singular_branch_map()
+        self.assertEqual(scan, generator)
+        for branch, service in expected.items():
+            with self.subTest(branch=branch):
+                self.assertEqual(scan[branch], service)
+                self.assertEqual(generator[branch], service)
+        self.assertNotIn("horecazaken", scan)
+        self.assertNotIn("horecazaken", generator)
+
     def test_scan_service_branch_map_has_the_four_generator_mappings(self):
         import draft_preview
         scan_map = q._service_branch_map()
