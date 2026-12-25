@@ -52,9 +52,9 @@ class BuildRecordsTests(unittest.TestCase):
                 self.assertEqual(manual, [])
                 self.assertEqual(len(records), 1)
                 self.assertEqual(records[0]["dienst"], service)
-                drafts, render_manual = draft_preview.render_all(records)
+                drafts, render_manual = draft_preview.render_all(records * 2)
                 self.assertEqual(render_manual, [])
-                self.assertEqual(len(drafts), 1)
+                self.assertEqual(len(drafts), 2)
                 self.assertIn("een " + service + " in Rotterdam",
                               drafts[0]["body"])
 
@@ -83,9 +83,9 @@ class BuildRecordsTests(unittest.TestCase):
                     singular_map=mapping)
                 self.assertEqual(manual, [])
                 self.assertEqual(len(records), 1)
-                drafts, render_manual = draft_preview.render_all(records)
+                drafts, render_manual = draft_preview.render_all(records * 2)
                 self.assertEqual(render_manual, [])
-                self.assertEqual(len(drafts), 1)
+                self.assertEqual(len(drafts), 2)
                 self.assertIn("een " + service + " in Rotterdam",
                               drafts[0]["body"])
 
@@ -105,9 +105,9 @@ class BuildRecordsTests(unittest.TestCase):
             [HISTORY], [EVIDENCE], singular_map=SINGULAR)
         self.assertEqual(manual, [])
         self.assertEqual(len(records), 1)
-        drafts, render_manual = draft_preview.render_all(records)
+        drafts, render_manual = draft_preview.render_all(records * 2)
         self.assertEqual(render_manual, [])
-        self.assertEqual(len(drafts), 1)
+        self.assertEqual(len(drafts), 2)
         body = drafts[0]["body"]
         self.assertTrue(body.startswith("Hallo,"))
         self.assertIn("een loodgieter in Rotterdam", body)
