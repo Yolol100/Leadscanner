@@ -373,6 +373,137 @@ def _second_html(html):
     return " ".join(texts), parser.links
 
 
+
+_SECOND_SCHEMA_TYPES = {
+    "Restaurant": "restaurants", "CafeOrCoffeeShop": "horecazaken",
+    "BarOrPub": "horecazaken", "Hotel": "logiesbedrijven",
+    "LodgingBusiness": "logiesbedrijven", "Motel": "logiesbedrijven",
+    "BedAndBreakfast": "logiesbedrijven", "Hostel": "logiesbedrijven",
+    "HairSalon": "kappers", "BeautySalon": "schoonheidssalons",
+    "NailSalon": "schoonheidssalons", "DaySpa": "wellnessbedrijven",
+    "AutoRepair": "garages", "AutoBodyShop": "schadeherstelbedrijven",
+    "AutoWash": "autoverzorgingsbedrijven", "Bakery": "bakkerijen",
+    "Physiotherapy": "fysiotherapiepraktijken",
+    "Dentist": "tandartspraktijken", "Electrician": "elektriciens",
+    "Plumber": "loodgieters", "RoofingContractor": "dakdekkers",
+    "GeneralContractor": "aannemers", "HousePainter": "schilders",
+    "Locksmith": "slotenmakers", "MovingCompany": "verhuisbedrijven",
+    "HVACBusiness": "installatiebedrijven", "CleaningService": "schoonmaakbedrijven",
+    "HealthClub": "sportscholen", "ExerciseGym": "sportscholen",
+    "VeterinaryCare": "dierenartsen", "PetStore": "dierenwinkels",
+    "Florist": "bloemisten", "BikeStore": "fietsenwinkels",
+    "ClothingStore": "kledingwinkels", "FurnitureStore": "woonwinkels",
+    "HomeGoodsStore": "woonwinkels", "Optician": "optiekzaken",
+    "Pharmacy": "apotheken", "TravelAgency": "reisbureaus",
+    "RealEstateAgent": "makelaars", "AccountingService": "administratiekantoren",
+    "LegalService": "advocatenkantoren", "InsuranceAgency": "verzekeringskantoren",
+    "FuneralHome": "uitvaartbedrijven", "Laundry": "wasserijen",
+    "DryCleaningOrLaundry": "wasserijen", "Store": "woonwinkels",
+}
+
+
+class _SecondPages(list):
+    def __init__(self, rows, home_html):
+        super().__init__(rows)
+        self.home_html = home_html
+
+
+def _second_home_presentation(html):
+    """Separate homepage title, H1, non-navigation content and JSON-LD types."""
+    from html.parser import HTMLParser
+
+    class Presentation(HTMLParser):
+        def __init__(self):
+            super().__init__(convert_charrefs=True)
+            self.stack = []
+            self.title = []
+            self.h1 = []
+            self.content = []
+
+        def handle_starttag(self, tag, attrs):
+            attrs = dict(attrs)
+            label = (str(attrs.get("class") or "") + " " +
+                     str(attrs.get("id") or "")).lower()
+            skip = (tag in ("nav", "footer", "header", "aside", "script",
+                            "style", "noscript", "template")
+                    or any(x in label for x in ("menu", "footer", "nav"))
+                    or "hidden" in attrs or "inert" in attrs
+                    or (attrs.get("aria-hidden") or "").lower() == "true")
+            self.stack.append((tag, skip or
+                               (self.stack[-1][1] if self.stack else False)))
+
+        def handle_endtag(self, tag):
+            for index in range(len(self.stack) - 1, -1, -1):
+                if self.stack[index][0] == tag:
+                    del self.stack[index:]
+                    break
+
+        def handle_data(self, data):
+            if not data.strip() or not self.stack:
+                return
+            tags = [tag for tag, _ in self.stack]
+            if "title" in tags:
+                self.title.append(data)
+            if "h1" in tags and not self.stack[-1][1]:
+                self.h1.append(data)
+            if not self.stack[-1][1] and "head" not in tags:
+                self.content.append(data)
+
+    parser = Presentation()
+    parser.feed(html)
+    types = []
+    for match in re.finditer(r"<script[^>]*type=['\"]application/ld\+json['\"][^>]*>(.*?)</script>",
+                             html, re.I | re.S):
+        try:
+            obj = json.loads(match.group(1))
+            def visit(value):
+                if isinstance(value, list):
+                    for item in value[:50]:
+                        visit(item)
+                elif isinstance(value, dict):
+                    values = value.get("@type", [])
+                    for item in (values if isinstance(values, list) else [values]):
+                        if isinstance(item, str):
+                            types.append(item.rsplit("/", 1)[-1].rsplit("#", 1)[-1])
+                    for key, item in value.items():
+                        if key != "@type" and isinstance(item, (dict, list)):
+                            visit(item)
+            visit(obj)
+        except (ValueError, TypeError):
+            pass
+    return (" ".join(parser.title), " ".join(parser.h1),
+            " ".join(parser.content), types)
+
+
+def _second_term_hits(text, terms):
+    folded = norm(text)
+    return [(term, len(re.findall(
+        r"\b" + re.escape(norm(term)) + r"[a-z]*\b", folded)))
+        for term in terms]
+
+
+def _second_dominant_branch(branches, html):
+    title, h1, content, types = _second_home_presentation(html)
+    for schema_type in sorted(types, key=lambda item: item == "Store"):
+        family = _SECOND_SCHEMA_TYPES.get(schema_type)
+        if family in branches and family in BRANCH_PROOF:
+            return family, "dominance:jsonld:" + schema_type
+    title_hits = [(family, term) for family in sorted(branches)
+                  for term, count in _second_term_hits(
+                      title + " " + h1, BRANCH_PROOF[family]) if count]
+    if len({family for family, _ in title_hits}) == 1:
+        family, term = title_hits[0]
+        return family, "dominance:title:" + term
+    counts = {family: sum(count for _, count in _second_term_hits(
+        content, BRANCH_PROOF[family])) for family in branches}
+    ranked = sorted(counts, key=lambda family: (-counts[family], family))
+    if ranked and counts[ranked[0]] > 0 and (
+            len(ranked) == 1 or counts[ranked[0]] > counts[ranked[1]]):
+        family = ranked[0]
+        return family, "dominance:content:" + family + ":" + str(counts[family])
+    return "", ""
+
+
 def _second_live_pages(record, session):
     from verify_official_lead import (_get, _robots_policy, _safe_same_site,
                                       _same_site_shape, public_get, AGENT)
@@ -388,7 +519,7 @@ def _second_live_pages(record, session):
     if home is None:
         return [], True
     text, links = _second_html(home)
-    pages = [(site, text)]
+    pages = _SecondPages([(site, text)], home)
     urls = [urljoin(site, link) for link in links]
     selected = []
     for url in urls:
@@ -426,8 +557,15 @@ def inspect_second_pass(record):
                     if any(re.search(r"\b" + re.escape(norm(term)) + r"[a-z]*\b", text)
                            for term in terms)}
         branch = next(iter(branches)) if len(branches) == 1 else ""
+        branch_proof = ""
+        if len(branches) > 1:
+            branch, branch_proof = _second_dominant_branch(
+                branches, getattr(pages, "home_html", ""))
         if email_url and place and not branch:
             result["reason"] = "second_pass_branch_unproven"
+            result["_partial"] = True
+        elif email_url and place and branch and branch not in _service_branch_map():
+            result["reason"] = "second_pass_branch_unmapped"
             result["_partial"] = True
         elif email_url and place and branch and branch in _service_branch_map():
             official = {"email": email, "branche_meervoud": branch, "source_url": email_url}
@@ -436,7 +574,11 @@ def inspect_second_pass(record):
                 result = _initial_result(record)
         else:
             result["reason"] = "second_pass_incomplete"
-        result["_unmapped"] = sorted(branches - set(_service_branch_map()))
+        result["_unmapped"] = ([branch] if branch and
+                               branch not in _service_branch_map() else [])
+        if branch_proof:
+            result["_branch_proof"] = branch_proof
+            result["reason"] += "|" + branch_proof
         return result
     except Exception:
         result["reason"] = "second_pass_request_failed"
