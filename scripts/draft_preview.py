@@ -184,7 +184,7 @@ def render_all(records):
 
 def _sheets_metadata(conn):
     base = "https://sheets.googleapis.com/v4/spreadsheets/" + DRAFT_QUEUE_ID
-    resp = conn.get(base + "?fields=sheets(properties(sheetId,title))",
+    resp = conn.get(base + "?fields=sheets(properties(sheetId,title,gridProperties))",
                     timeout=30)
     if resp.status_code != 200:
         raise RuntimeError("draft_queue_metadata_unavailable")
@@ -247,11 +247,13 @@ def store_drafts(rows, *, session=None, now=None):
     base = "https://sheets.googleapis.com/v4/spreadsheets/" + DRAFT_QUEUE_ID
     try:
         tab_id = None
+        queue_grid = {}
         titles = set()
         for prop in _sheets_metadata(conn):
             titles.add(prop.get("title"))
             if prop.get("title") == DRAFT_QUEUE_TAB:
                 tab_id = prop["sheetId"]
+                queue_grid = prop.get("gridProperties") or {}
         if tab_id is None:
             raise RuntimeError("draft_queue_tab_missing")
         existing = _read_tab_values(conn, DRAFT_QUEUE_TAB)
@@ -294,6 +296,16 @@ def store_drafts(rows, *, session=None, now=None):
         total = max(len(expected), len(existing))
         padded = expected + [[""] * len(DRAFT_QUEUE_HEADERS)
                              for _ in range(total - len(expected))]
+        if queue_grid.get("rowCount", 0) < total:
+            response = conn.post(base + ":batchUpdate", json={"requests": [{
+                "updateSheetProperties": {
+                    "properties": {"sheetId": tab_id, "gridProperties": {
+                        "rowCount": total,
+                        "columnCount": queue_grid["columnCount"],
+                        "frozenRowCount": queue_grid.get("frozenRowCount", 0)}},
+                    "fields": "gridProperties"}}]}, timeout=30)
+            if response.status_code != 200:
+                raise RuntimeError("draft_queue_write_failed")
         write_chunks(tab_id, padded, "draft_queue_write_failed")
         if _read_tab_values(conn, DRAFT_QUEUE_TAB) != expected:
             raise RuntimeError("draft_queue_readback_failed")
