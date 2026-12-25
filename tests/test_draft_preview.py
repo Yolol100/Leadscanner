@@ -115,7 +115,7 @@ class BuildRecordsTests(unittest.TestCase):
         self.assertNotIn("[dienst]", body)
         self.assertNotIn("[plaats]", body)
         self.assertEqual(drafts[0]["subject"],
-                         "Beveelt ChatGPT jouw bedrijf aan?")
+                         "Heb je je bedrijf al geclaimd in ChatGPT?")
         self.assertTrue(re.fullmatch(r"draft-[0-9a-f]{32}",
                                      drafts[0]["draft_id"]))
 
@@ -180,6 +180,39 @@ class BuildRecordsTests(unittest.TestCase):
                       manual[0]["redenen"])
 
 
+class PreviewVariantTests(unittest.TestCase):
+    def test_717_drafts_split_first_358_a_and_remaining_359_b(self):
+        records = [
+            {"company": f"Voorbeeld {i}", "email": f"info{i}@voorbeeld.nl",
+             "source_url": f"https://voorbeeld.nl/{i}",
+             "dienst": "loodgieter", "plaats": "Rotterdam"}
+            for i in range(1, 718)
+        ]
+        drafts, manual = draft_preview.render_all(records)
+        self.assertEqual(manual, [])
+        self.assertEqual(len(drafts), 717)
+        self.assertTrue(all("helaas niet in de lijst voorkwam" in row["body"]
+                            for row in drafts[:358]))
+        self.assertTrue(all("ChatGPT heeft nu bedrijfsprofielen" in row["body"]
+                            for row in drafts[358:]))
+        self.assertEqual(drafts[0]["subject"], "Heb je je bedrijf al geclaimd in ChatGPT?")
+        self.assertEqual(drafts[357]["subject"], "Heb je je bedrijf al geclaimd in ChatGPT?")
+        self.assertEqual(drafts[358]["subject"], "Heb je je bedrijf al geclaimd in ChatGPT?")
+        self.assertEqual(drafts[-1]["subject"], "Heb je je bedrijf al geclaimd in ChatGPT?")
+
+    def test_invalid_records_do_not_consume_variant_positions(self):
+        valid = {"company": "Voorbeeld BV", "email": "info@voorbeeld.nl",
+                 "source_url": "https://voorbeeld.nl/contact",
+                 "dienst": "loodgieter", "plaats": "Rotterdam"}
+        records = [valid, dict(valid, email=""), valid, valid]
+        drafts, manual = draft_preview.render_all(records)
+        self.assertEqual(len(drafts), 3)
+        self.assertEqual(len(manual), 1)
+        self.assertIn("helaas niet in de lijst voorkwam", drafts[0]["body"])
+        self.assertIn("ChatGPT heeft nu bedrijfsprofielen", drafts[1]["body"])
+        self.assertIn("ChatGPT heeft nu bedrijfsprofielen", drafts[2]["body"])
+
+
 class SubjectTests(unittest.TestCase):
     def test_all_drafts_use_subject_a_even_beyond_450(self):
         record = {"company": "Voorbeeld BV", "email": "info@voorbeeld.nl",
@@ -189,7 +222,7 @@ class SubjectTests(unittest.TestCase):
         self.assertEqual(manual, [])
         self.assertEqual(len(drafts), 901)
         self.assertTrue(all(
-            draft["subject"] == "Beveelt ChatGPT jouw bedrijf aan?"
+            draft["subject"] == "Heb je je bedrijf al geclaimd in ChatGPT?"
             for draft in drafts))
 
     def test_failed_render_does_not_change_subject(self):
@@ -201,7 +234,7 @@ class SubjectTests(unittest.TestCase):
         self.assertEqual(len(drafts), 226)
         self.assertEqual(len(manual), 1)
         self.assertTrue(all(
-            draft["subject"] == "Beveelt ChatGPT jouw bedrijf aan?"
+            draft["subject"] == "Heb je je bedrijf al geclaimd in ChatGPT?"
             for draft in drafts))
 
 
@@ -361,7 +394,7 @@ def _draft_row(marker, company):
         "company": company,
         "email": "info@example.nl",
         "source_url": "https://example.nl/contact",
-        "subject": "Beveelt ChatGPT jouw bedrijf aan?",
+        "subject": "Heb je je bedrijf al geclaimd in ChatGPT?",
         "body": "Hallo,\n\nconcept voor " + company,
     }
 
