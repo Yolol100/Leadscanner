@@ -387,6 +387,49 @@ class LimitedChunkSession(FakeSheetsSession):
                     return _FakeResponse(413)
         return super().post(url, json=json, timeout=timeout)
 
+class GridLimitedSession(LimitedChunkSession):
+    """Model Sheets grid limits and optional rejection of grid expansion."""
+
+    def __init__(self, tabs, row_count=591, reject_resize=False):
+        super().__init__(tabs)
+        self.row_counts = {title: row_count for title in tabs}
+        self.reject_resize = reject_resize
+        self.resize_events = []
+
+    def get(self, url, timeout=None):
+        response = super().get(url, timeout=timeout)
+        if "/values/" not in url and response.status_code == 200:
+            for sheet in response._payload["sheets"]:
+                title = sheet["properties"]["title"]
+                sheet["properties"]["gridProperties"] = {
+                    "rowCount": self.row_counts[title],
+                    "columnCount": 7, "frozenRowCount": 1}
+        return response
+
+    def post(self, url, json=None, timeout=None):
+        for request in (json or {}).get("requests", []):
+            if "updateSheetProperties" in request:
+                props = request["updateSheetProperties"]["properties"]
+                grid = props["gridProperties"]
+                title = self.titles_by_id[props["sheetId"]]
+                if self.reject_resize:
+                    return _FakeResponse(400)
+                self.row_counts[title] = grid["rowCount"]
+                self.resize_events.append((title, grid.copy()))
+                return _FakeResponse(200, {"replies": [{}]})
+            if "updateCells" in request:
+                rng = request["updateCells"]["range"]
+                title = self.titles_by_id[rng["sheetId"]]
+                if rng["endRowIndex"] > self.row_counts[title]:
+                    return _FakeResponse(400)
+            if "addSheet" in request:
+                props = request["addSheet"]["properties"]
+                response = super().post(url, json=json, timeout=timeout)
+                if response.status_code == 200:
+                    self.row_counts[props["title"]] = props["gridProperties"]["rowCount"]
+                return response
+        return super().post(url, json=json, timeout=timeout)
+
 
 class StoreDraftsReplaceTests(unittest.TestCase):
     NOW = datetime(2026, 12, 25, 12, 0, 0, tzinfo=timezone.utc)
@@ -488,6 +531,36 @@ class StoreDraftsReplaceTests(unittest.TestCase):
             draft_preview.store_drafts(
                 [_draft_row("a", "Nieuw BV")] * 301,
                 session=session, now=self.NOW)
+
+    def test_grid_expands_before_718_row_queue_write(self):
+        old = [list(self.HEADERS)] + _as_values(
+            [_draft_row("0", "Oude BV")] * 448)
+        rows = [_draft_row("a", "Nieuw BV")] * 717
+        session = GridLimitedSession({self.TAB: old}, row_count=591)
+        self.assertEqual(draft_preview.store_drafts(
+            rows, session=session, now=self.NOW), 717)
+        self.assertEqual(session.row_counts[self.TAB], 718)
+        self.assertEqual(session.resize_events, [(self.TAB, {
+            "rowCount": 718, "columnCount": 7, "frozenRowCount": 1})])
+        backup = next(title for title in session.grids
+                      if title.startswith("DraftQueue backup "))
+        self.assertEqual(FakeSheetsSession.trimmed(session.grids[backup]), old)
+        self.assertEqual(self._queue(session),
+                         [list(self.HEADERS)] + _as_values(rows))
+        self.assertEqual(session.updates[-1], (self.TAB, 600, 718))
+
+    def test_rejected_grid_expansion_preserves_write_failure_code(self):
+        old = [list(self.HEADERS)]
+        session = GridLimitedSession({self.TAB: old}, row_count=591,
+                                     reject_resize=True)
+        with self.assertRaisesRegex(RuntimeError,
+                                    "^draft_queue_write_failed$"):
+            draft_preview.store_drafts(
+                [_draft_row("a", "Nieuw BV")] * 717,
+                session=session, now=self.NOW)
+        self.assertEqual(self._queue(session), old)
+        self.assertFalse(any(sheet == self.TAB
+                             for sheet, _, _ in session.updates))
 
     def test_invalid_queue_headers_fail_closed_without_writes(self):
         session = self._session([["verkeerde", "kop"]])
