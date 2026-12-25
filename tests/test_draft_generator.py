@@ -20,28 +20,38 @@ BASE = {
     "dienst": "loodgieter",
 }
 
+EXPECTED_VARIANT_A = """Hallo Jan,
+
+Ik vroeg ChatGPT naar een loodgieter in Rotterdam, en ik zag dat je helaas niet in de lijst voorkwam. Steeds meer mensen laten AI bepalen bij welk bedrijf ze uitkomen. Als je daar niet zichtbaar bent, loop je ongemerkt echte aanvragen mis.
+
+Net als Google heeft ChatGPT daarom bedrijfsprofielen. Je kunt het jouwe claimen en zelf beheren. Daarmee zie je hoe vaak je bedrijf wordt genoemd en of je gegevens nog kloppen. Later kun je er zelfs je aanbod of een eigen assistent aan koppelen.
+
+Zal ik checken of jouw bedrijf hiervoor in aanmerking komt?
+
+Groet,
+Andrew Baeten"""
+
 
 class TestDraftGenerator(unittest.TestCase):
-    def test_variant_a_renders_register_placeholders_and_known_name(self):
+    def test_variant_a_renders_exact_corrected_body(self):
         row, reason = render_record({**BASE, "naam": "Jan"}, variant="A")
         self.assertIsNone(reason)
         self.assertEqual(row["subject"], SUBJECT)
-        self.assertIn("Hallo Jan,", row["body"])
-        self.assertIn(
-            "Ik vroeg ChatGPT naar een loodgieter in Rotterdam, en ik zag dat je niet in de lijst voorkwam.",
-            row["body"],
-        )
-        self.assertIn("Dan pas ik dat voor je aan.", row["body"])
+        self.assertEqual(row["body"], EXPECTED_VARIANT_A)
         self.assertNotIn("[naam]", row["body"])
         self.assertNotIn("[dienst]", row["body"])
         self.assertNotIn("[plaats]", row["body"])
-        self.assertEqual(row["body"].count("Groet,\nAndrew Baeten"), 1)
+        self.assertNotIn("Dan pas ik dat voor je aan.", row["body"])
 
-    def test_variant_b_renders_company_and_name_fallback(self):
+    def test_variant_b_renders_company_and_name_fallback_unchanged(self):
         row, reason = render_record({**BASE, "naam": None}, variant="B")
         self.assertIsNone(reason)
         self.assertEqual(row["subject"], SUBJECT)
         self.assertTrue(row["body"].startswith("Hallo,\n\n"))
+        self.assertIn(
+            "ChatGPT heeft nu bedrijfsprofielen, net als Google — en bijna geen enkel bedrijf heeft het zijne al geclaimd.",
+            row["body"],
+        )
         self.assertIn(
             "of dat bij Loodgietersbedrijf Voorbeeld al zo is",
             row["body"],
@@ -74,10 +84,14 @@ class TestDraftGenerator(unittest.TestCase):
                     self.assertIsNone(row)
                     self.assertIn(field, reason)
 
-    def test_template_constants_contain_expected_placeholders(self):
-        self.assertIn("[dienst]", BODY_A)
-        self.assertIn("[plaats]", BODY_A)
+    def test_variant_b_template_is_unchanged(self):
         self.assertIn("[bedrijfsnaam]", BODY_B)
+        self.assertIn("kosteloos en vrijblijvend", BODY_B)
+        self.assertNotIn("helaas", BODY_B)
+
+    def test_variant_a_template_has_corrected_wording(self):
+        self.assertIn("helaas niet in de lijst voorkwam.", BODY_A)
+        self.assertNotIn("Dan pas ik dat voor je aan.", BODY_A)
         self.assertEqual(SUBJECT, "Heb je je bedrijf al geclaimd in ChatGPT?")
 
 

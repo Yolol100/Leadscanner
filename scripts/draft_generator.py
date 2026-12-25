@@ -10,9 +10,9 @@ from pathlib import Path
 SUBJECT = "Heb je je bedrijf al geclaimd in ChatGPT?"
 BODY_A = """Hallo [naam],
 
-Ik vroeg ChatGPT naar een [dienst] in [plaats], en ik zag dat je niet in de lijst voorkwam. Steeds meer mensen laten AI bepalen bij welk bedrijf ze uitkomen. Als je daar niet zichtbaar bent, loop je ongemerkt echte aanvragen mis.
+Ik vroeg ChatGPT naar een [dienst] in [plaats], en ik zag dat je helaas niet in de lijst voorkwam. Steeds meer mensen laten AI bepalen bij welk bedrijf ze uitkomen. Als je daar niet zichtbaar bent, loop je ongemerkt echte aanvragen mis.
 
-Net als Google heeft ChatGPT daarom bedrijfsprofielen. Je kunt het jouwe claimen en zelf beheren. Daarmee zie je hoe vaak je bedrijf wordt genoemd en of je gegevens nog kloppen. Dan pas ik dat voor je aan. Later kun je er zelfs je aanbod of een eigen assistent aan koppelen.
+Net als Google heeft ChatGPT daarom bedrijfsprofielen. Je kunt het jouwe claimen en zelf beheren. Daarmee zie je hoe vaak je bedrijf wordt genoemd en of je gegevens nog kloppen. Later kun je er zelfs je aanbod of een eigen assistent aan koppelen.
 
 Zal ik checken of jouw bedrijf hiervoor in aanmerking komt?
 
