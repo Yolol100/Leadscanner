@@ -394,7 +394,7 @@ class ChatCommandTests(unittest.TestCase):
     def test_execute_invalid_mode_fails_before_subprocess(self):
         with patch.object(command.subprocess, "run") as run:
             with self.assertRaises(ValueError):
-                command.execute("SEND")
+                command.execute("EMAIL_ALL")
             run.assert_not_called()
 
     def test_versioned_command_schema_fails_closed(self):
