@@ -71,6 +71,36 @@ class SecondPassEvidenceTests(unittest.TestCase):
             selected, _ = q._input_second_pass(Mock())
         self.assertEqual(len(selected), 1)
 
+    def test_second_pass_live_crawl_caps_at_five_same_host_pages(self):
+        entry = dict(record(), website="https://voorbeeld.nl/")
+        html = "<h1>Hovenier Amstel</h1>" + "".join(
+            f'<a href="/contact-{i}">contact</a>' for i in range(10))
+        with patch("verify_official_lead._safe_same_site", return_value=True), \\
+             patch("verify_official_lead._same_site_shape",
+                   side_effect=lambda url, host: "voorbeeld.nl" in url), \\
+             patch("verify_official_lead._robots_policy", return_value=True), \\
+             patch("verify_official_lead._get", return_value=html), \\
+             patch("verify_official_lead.public_get") as get:
+            get.return_value.status_code = 404
+            get.return_value.headers = {}
+            pages, blocked = q._second_live_pages(entry, Mock())
+        self.assertFalse(blocked)
+        self.assertEqual(len(pages), 6)
+        self.assertTrue(all("voorbeeld.nl" in url for url, _ in pages))
+
+    def test_second_pass_partial_never_writes_proof(self):
+        item = dict(record(), record_key="LeadHistory:partial",
+                    source_tab="LeadHistory")
+        result = dict(item, status="needs_manual_check", reason="second_pass_branch_unproven",
+                      _partial=True, plaats="Rotterdam", plaats_bron="fake",
+                      email_source_url="https://voorbeeld.nl/contact")
+        rows = q.history_write_rows([result], {item["record_key"]: ""})
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["plaats"], "")
+        self.assertEqual(rows[0]["plaats_bron"], "")
+        self.assertEqual(rows[0]["email_source_url"], "")
+        self.assertFalse(rows[0]["status"].startswith("verified_"))
+
     def test_second_pass_does_not_change_first_pass_worker(self):
         self.assertNotEqual(q.inspect, q.inspect_second_pass)
         self.assertNotIn("horecazaken", q._service_branch_map())
