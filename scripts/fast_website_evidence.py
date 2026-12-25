@@ -344,7 +344,7 @@ def _second_html(html):
     parser = PublicHTML()
     parser.feed(html)
     texts = [" ".join(parser.texts)]
-    for match in re.finditer(r"<script[^>]*type=['\\\"]application/ld\\+json['\\\"][^>]*>(.*?)</script>", html, re.I | re.S):
+    for match in re.finditer(r"<script[^>]*type=['\\\"]application/ld\+json['\\\"][^>]*>(.*?)</script>", html, re.I | re.S):
         try:
             obj = json.loads(match.group(1))
             def visit(value, depth=0):
