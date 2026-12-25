@@ -366,7 +366,7 @@ def _second_html(html):
         try:
             raw = bytes.fromhex(token)
             decoded = bytes(x ^ raw[0] for x in raw[1:]).decode("utf-8")
-            if re.fullmatch(r"[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,63}", decoded, re.I):
+            if re.fullmatch(r"[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,63}", decoded, re.I):
                 texts.append(decoded)
         except (ValueError, UnicodeError):
             pass
@@ -443,7 +443,7 @@ def _second_archive_pages(record, session):
             if parsed.scheme not in ("https", "http") or not parsed.hostname or parsed.hostname.removeprefix("www.").casefold() != host.removeprefix("www.").casefold():
                 continue
             filename = entry.get("filename", "")
-            if not re.fullmatch(r"crawl-data/[A-Za-z0-9_./-]+\\.warc\\.gz", filename):
+            if not re.fullmatch(r"crawl-data/[A-Za-z0-9_./-]+\.warc\.gz", filename):
                 continue
             offset, length = int(entry["offset"]), int(entry["length"])
             if offset < 0 or length < 1 or length > 1000000:
@@ -456,10 +456,10 @@ def _second_archive_pages(record, session):
             raw = gzip.decompress(data.content)
             if len(raw) > 1000000:
                 continue
-            target = re.search(rb"WARC-Target-URI:\\s*(\\S+)", raw, re.I)
+            target = re.search(rb"WARC-Target-URI:\s*(\S+)", raw, re.I)
             if not target or target.group(1).decode("utf-8", "replace") != original:
                 continue
-            html = raw.split(b"\\r\\n\\r\\n", 2)[-1].decode("utf-8", "replace")
+            html = raw.split(b"\r\n\r\n", 2)[-1].decode("utf-8", "replace")
             pages.append((original, _second_html(html)[0]))
         return pages
     except (ValueError, KeyError, IndexError, OSError, requests.RequestException):
@@ -488,7 +488,7 @@ def inspect_second_pass(record):
         email_url = next((url for url, page in pages if pattern.search(page)), "")
         place, source = _extract_plaats(pages)
         branches = {branch for branch, terms in BRANCH_PROOF.items()
-                    if any(re.search(r"\\b" + re.escape(norm(term)) + r"[a-z]*\\b", text)
+                    if any(re.search(r"\b" + re.escape(norm(term)) + r"[a-z]*\b", text)
                            for term in terms)}
         branch = next(iter(branches)) if len(branches) == 1 else ""
         if email_url and place and not branch:
