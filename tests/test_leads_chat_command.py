@@ -510,5 +510,21 @@ class ChatCommandTests(unittest.TestCase):
                 command.list_issue_comments()
 
 
+    def test_send_is_an_owner_only_v2_command_with_request_id(self):
+        self.assertIn("SEND", command.MODES)
+        self.assertIn("SEND", command.REQUIRES_ID)
+        with self.assertRaisesRegex(ValueError, "request_id_required"):
+            command.validate(event("SEND"))
+        self.assertEqual(command.validate(versioned_event("SEND")), "SEND")
+
+    def test_send_mode_calls_only_the_blocked_no_transport_policy(self):
+        payload = versioned_event("SEND")
+        with patch("outreach_send.run_for_owner",
+                   return_value={"state": "blocked", "reason": "send_disabled", "sent": 0}) as run:
+            command.execute("SEND", event=payload)
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[0], payload)
+        self.assertEqual(run.call_args.kwargs["send_enabled"], "false")
+
 if __name__ == "__main__":
     unittest.main()

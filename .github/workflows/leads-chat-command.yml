@@ -141,6 +141,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           # Only the existing owner command can use this private cohort pin.
           LEAD_EMAIL_RECHECK_BASELINE_SHA256: ${{ secrets.LEAD_EMAIL_RECHECK_BASELINE_SHA256 }}
+          # Hard-off by default; SEND also requires an exact owner V2 command.
+          LEAD_SEND_ENABLED: ${{ vars.LEAD_SEND_ENABLED || 'false' }}
         run: python3 scripts/leads_chat_command.py
 
   # Separate SEO/Design owners after exact lead verification, never discovery.

@@ -82,5 +82,15 @@ class ResearchOnlyBoundary(unittest.TestCase):
         body=(ROOT/"scripts/business_contacts.py").read_text(encoding="utf-8")
         self.assertNotIn("smtplib",body)
         self.assertNotIn("imaplib",body)
+
+    def test_send_candidate_has_no_transport_and_hard_switch_defaults_off(self):
+        send = (ROOT / "scripts" / "outreach_send.py").read_text(encoding="utf-8")
+        for needle in ("smtplib", "imaplib", ".sendmail(", ".send_message(", "requests.post(", "httpx.post("):
+            with self.subTest(needle=needle):
+                self.assertNotIn(needle, send)
+        workflow = (ROOT / ".github/workflows/leads-chat-command.yml").read_text(encoding="utf-8")
+        self.assertIn("LEAD_SEND_ENABLED: ${{ vars.LEAD_SEND_ENABLED || 'false' }}", workflow)
+        self.assertIn('SEND_MODE = "SEND"', (ROOT / "scripts" / "leads_chat_command.py").read_text(encoding="utf-8"))
+
 if __name__=="__main__":
     unittest.main()
