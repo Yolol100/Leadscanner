@@ -66,7 +66,7 @@ class RollingSnapshotTests(unittest.TestCase):
         conn = Mock()
         conn.get.return_value = batch_response(history, approved)
         def read(_conn, _sid, tab):
-            return {"DraftQueue": [reg.DRAFT_QUEUE_HEADERS, ["draft-" + "a"*32, "2026-11-22", "Queue Fixture Only", "info@queue-fixture.example", "https://queue-fixture.example", "Subject", "Body"]]}[tab]
+            return {"DraftQueue": [reg.DRAFT_QUEUE_HEADERS, ["draft-" + "a"*32, "2026-11-22", "Queue Fixture Only", "info@queue-fixture.example", "https://queue-fixture.example", "Subject", "Body", "A"]]}[tab]
         with patch.object(reg, "load_suppressions", return_value=[]) as base, \
              patch.object(reg, "read_values", side_effect=read) as reader:
             suppressions, actual = reg.load_discovery_snapshot(

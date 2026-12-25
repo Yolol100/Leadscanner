@@ -6,6 +6,7 @@ from urllib.parse import quote
 
 from dedupe_preflight import load_registry_values, candidate_identity, DomainOverlapIndex
 from historical_v2 import read_production_state
+from draft_queue_schema import DRAFT_QUEUE_HEADERS
 
 REGISTRY_ID = "1p4vZnCdcex9zpTAV-ssebXqZcBS2TU6KfXwS-4d2iSI"
 REGISTRY_TAB = "DedupeRegistry"
@@ -62,7 +63,6 @@ def load_suppressions(session=None):
 LEAD_HISTORY_ID = "13dLUKiX3mWjPWly_UPJFYolOcLc2JBD7Cxv2QBHXRGM"
 LEAD_HISTORY_TAB = "LeadHistory"
 DRAFT_QUEUE_ID = "1AOsEsxkG2He6SOlD92BZpmY2DAj3716Fp953oqgy1jk"
-DRAFT_QUEUE_HEADERS = ["draft_id", "created_at", "company", "email", "source_url", "subject", "body"]
 LEAD_HISTORY_HEADERS = [
     "first_seen_run", "company", "website", "email", "source_url",
     "status", "draft_id", "recorded_at",
@@ -208,8 +208,9 @@ def load_discovery_snapshot(session=None, *, current_run=None):
         if not any(str(value).strip() for value in raw):
             continue
         padded = [str(value or "").strip() for value in raw] + [""] * (len(DRAFT_QUEUE_HEADERS) - len(raw))
-        draft_id, created, company, email, source, subject, body = padded
-        if (not re.fullmatch(r"draft-[0-9a-f]{32}", draft_id) or
+        draft_id, created, company, email, source, subject, body, variant = padded
+        if (variant not in {"A", "B"} or
+                not re.fullmatch(r"draft-[0-9a-f]{32}", draft_id) or
                 draft_id in seen_ids or not company or
                 not email or email.count("@") != 1 or not source or
                 not source.startswith(("https://", "http://"))):

@@ -15,11 +15,10 @@ from datetime import datetime, timezone
 from urllib.parse import quote
 
 import draft_generator
+from draft_queue_schema import DRAFT_QUEUE_HEADERS
 
 DRAFT_QUEUE_ID = "1AOsEsxkG2He6SOlD92BZpmY2DAj3716Fp953oqgy1jk"
 DRAFT_QUEUE_TAB = "DraftQueue"
-DRAFT_QUEUE_HEADERS = ["draft_id", "created_at", "company", "email",
-                       "source_url", "subject", "body"]
 _GREETING_NAME = re.compile(r"Hoi ([A-ZÀ-ÿ][A-Za-zÀ-ÿ-]{1,40}),\Z")
 _DRAFT_ID = re.compile(r"draft-[0-9a-f]{32}\Z")
 
@@ -192,6 +191,7 @@ def render_all(records):
             continue
         row = dict(row)
         row["draft_id"] = "draft-" + uuid.uuid4().hex
+        row["variant"] = variant
         drafts.append(row)
     return drafts, manual
 
@@ -310,12 +310,14 @@ def store_drafts(rows, *, session=None, now=None):
         total = max(len(expected), len(existing))
         padded = expected + [[""] * len(DRAFT_QUEUE_HEADERS)
                              for _ in range(total - len(expected))]
-        if queue_grid.get("rowCount", 0) < total:
+        if (queue_grid.get("rowCount", 0) < total
+                or queue_grid.get("columnCount", 0) < len(DRAFT_QUEUE_HEADERS)):
             response = conn.post(base + ":batchUpdate", json={"requests": [{
                 "updateSheetProperties": {
                     "properties": {"sheetId": tab_id, "gridProperties": {
-                        "rowCount": total,
-                        "columnCount": queue_grid["columnCount"],
+                        "rowCount": max(queue_grid.get("rowCount", 0), total),
+                        "columnCount": max(queue_grid.get("columnCount", 0),
+                                           len(DRAFT_QUEUE_HEADERS)),
                         "frozenRowCount": queue_grid.get("frozenRowCount", 0)}},
                     "fields": "gridProperties"}}]}, timeout=30)
             if response.status_code != 200:

@@ -21,7 +21,7 @@ class PermanentLeadMemoryTests(unittest.TestCase):
     DRAFT = [
         "draft-" + "a" * 32, "2026-10-15", "Fictieve Bakker",
         "info@bakker-fictief.nl", "https://bakker-fictief.nl/contact",
-        "Fictieve onderwerpregel", "Fictieve mail",
+        "Fictieve onderwerpregel", "Fictieve mail", "A",
     ]
 
     def make_loader(self, *, history=None, queue=None):
@@ -68,6 +68,8 @@ class PermanentLeadMemoryTests(unittest.TestCase):
             (None, [["wrong header"], self.DRAFT]),
             ([LEAD_HISTORY_HEADERS, self.HISTORY, self.HISTORY], None),
             (None, [DRAFT_QUEUE_HEADERS, self.DRAFT, self.DRAFT]),
+            (None, [DRAFT_QUEUE_HEADERS, self.DRAFT[:-1]]),
+            (None, [DRAFT_QUEUE_HEADERS, self.DRAFT[:-1] + ["C"]]),
             ([LEAD_HISTORY_HEADERS, []], None),
         )
         for history, queue in cases:
