@@ -12,7 +12,8 @@ It is accepted only from Yolol100, on issue #1720 (not a pull request), through 
 
 - `LEAD_SEND_ENABLED` defaults to `false`; only the literal value `true` opens the software switch.
 - The owner command is independently required. Enabling the variable alone cannot start a send.
-- This PR contains no mail transport implementation, credentials, SMTP/IMAP imports, HTTP mail-provider call, or sender adapter. The command therefore always reports `transport_unconfigured` if the switch is enabled. It never reads or changes DraftQueue.
+- The follow-on transport implementation uses only the owner's own `info@andrewbaeten.nl` mailbox via Python standard-library SMTP/IMAP. No external provider or credential is included in the repository.
+- The GitHub Actions runner is not the VPS and receives no SMTP/IMAP secrets. It fails closed with `vps_runtime_required` / `vps_queue_consumer_not_connected`. A VPS-side command consumer must call the transport's `execute_owner_batch()` after the existing owner/request-ID checks.
 - Draft rows must carry an explicit A/B variant and auditable legal-send basis. A generic published `info@` address is not assumed to be intended for commercial messages.
 - No message body or template is modified to add an unsubscribe sentence. A future provider must supply an out-of-body opt-out mechanism (for example provider-managed unsubscribe headers) before the send gate can be released.
 
@@ -20,19 +21,19 @@ It is accepted only from Yolol100, on issue #1720 (not a pull request), through 
 
 - Initial sends share a hard maximum of 450 provider-confirmed sends per UTC day; follow-ups consume the same daily capacity.
 - Follow-up eligibility begins at 96 hours after a provider-confirmed initial send (day 4), requires the same thread/message identifiers, and is blocked by any reply, bounce, opt-out, or stop-list match.
-- Explicit Dutch no/stop replies are added to a persistent stop-list by the future storage adapter. Any reply blocks the follow-up.
+- Explicit Dutch no/stop replies are added to a persistent SQLite stoplist. Any reply blocks the follow-up.
 - A/B counters are derived only from provider-confirmed sends and observed replies.
-- The planner is pure and no-network; it does not deliver mail or persist events.
+- SQLite persists send reservations, provider-confirmed sends, reply attribution and stoplist entries. The SMTP/IMAP adapters have local fake-server tests.
 
 ## Missing before real delivery
 
-1. A reviewed, configured provider adapter and dedicated credentials/secret scope.
-2. Persistent, access-controlled SendLog, reply/stop-list and variant-attribution storage with readback and idempotency.
-3. A read-only reply/bounce/opt-out source and reliable threading metadata (Message-ID, In-Reply-To, References).
-4. DraftQueue schema/readback containing the variant and legal-basis evidence. Current seven-column DraftQueue has no variant, send status, thread, or legal-basis columns. Step 2's generator integration is still blocked and is deliberately not changed by this PR.
+1. VPS-side owner-comment consumer/service wiring; the existing Actions route intentionally cannot send from its hosted runner.
+2. Actual SMTP/IMAP hostnames, ports and secret environment values configured server-side. No hostnames or credentials are present in repo or available from the read-only host inventory.
+3. A scheduled/continuous IMAP polling service calling `process_imap_replies()`.
+4. DraftQueue schema/readback containing the variant and legal-basis evidence. Current seven-column DraftQueue has no variant or per-recipient legal-basis fields. The transport refuses lead sends until these fields are present.
 5. The current `templates/definitief-sjabloon.md` has no A/B-test section or variant-specific follow-up text. The loader fails closed; no follow-up wording is invented here.
-6. Compliance review of each recipient's legal basis and the provider's out-of-body opt-out mechanism. Current LeadHistory's published general business addresses alone do not prove permission to send.
+6. Compliance review of each recipient's legal basis and an out-of-body opt-out mechanism. Current LeadHistory's published general business addresses alone do not prove permission to send.
 
 ## Scope
 
-No DRAFT_PREVIEW command, no regeneration, no provider connection, no queue mutation, no mail send, and no merge are part of this PR.
+No DRAFT_PREVIEW command, no regeneration, no queue mutation, no lead mail send, and no merge are part of this PR. The owner test-mail helper is not called by CI; no live test message has been sent.
