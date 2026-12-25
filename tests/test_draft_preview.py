@@ -246,10 +246,12 @@ class ModeWiringTests(unittest.TestCase):
                          ("DRAFT_PREVIEW", None))
 
     def test_unallowlisted_modes_are_rejected(self):
-        for mode in ("SEND", "EMAIL_ALL", "DRAFT_PREVIEW_EXTRA", "UNKNOWN"):
+        for mode in ("EMAIL_ALL", "DRAFT_PREVIEW_EXTRA", "UNKNOWN"):
             with self.subTest(mode=mode):
                 with self.assertRaisesRegex(ValueError, "command_not_allowlisted"):
                     command.parse_command("LEADS_CHAT_V1:" + mode)
+        with self.assertRaisesRegex(ValueError, "command_request_id_required"):
+            command.parse_command("LEADS_CHAT_V1:SEND")
 
 
 class OwnerPreviewIntegrationTests(unittest.TestCase):
