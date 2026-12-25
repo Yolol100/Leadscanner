@@ -208,8 +208,20 @@ def _service_branch_map():
                   if alias in CATEGORIES}
         if len(leaves) == 1:
             candidates.setdefault(next(iter(leaves)), set()).add(keyword)
-    return {branch: next(iter(words)) for branch, words in candidates.items()
-            if len(words) == 1}
+    result = {branch: next(iter(words)) for branch, words in candidates.items()
+              if len(words) == 1}
+    # Explicit, reviewed service nouns for exact WebsiteEvidence branch
+    # values — identical to the four mappings draft_preview gained in
+    # PR #1931, so the scan side accepts the same branches as complete.
+    # All other branches remain fail-closed unless uniquely mapped above;
+    # "horecazaken" stays unmapped on purpose (too broad to name honestly).
+    result.update({
+        "logiesbedrijven": "hotel",
+        "sportscholen": "sportschool",
+        "hoveniers": "hovenier",
+        "kozijnenbedrijven": "kozijnenbedrijf",
+    })
+    return result
 
 
 def _history_key(row):
@@ -219,7 +231,15 @@ def _history_key(row):
 
 def select_history_needs_manual(history_rows, evidence_rows, *,
                                 limit=500, service_map=None):
-    """Pick the first incomplete verified LeadHistory rows in register order."""
+    """Pick incomplete verified LeadHistory rows, fresh leads first.
+
+    Register order is kept inside two tiers: leads with no WebsiteEvidence
+    row yet (never checked) come before leads that already have an evidence
+    row but stayed incomplete (already checked). A checked lead is never
+    excluded — it fills the cohort once the fresh supply runs out — but a
+    batch can no longer re-select the same front window forever while
+    deeper, never-checked leads wait behind it.
+    """
     if not isinstance(limit, int) or not 1 <= limit <= 500:
         raise ValueError("history_evidence_limit_invalid")
     service_map = service_map if service_map is not None else _service_branch_map()
@@ -229,7 +249,8 @@ def select_history_needs_manual(history_rows, evidence_rows, *,
         if all(key):
             evidence_index.setdefault(key, []).append(evidence)
 
-    selected = []
+    fresh = []
+    seen = []
     for row in history_rows:
         if str(row.get("status") or "").strip() != "verified_lead":
             continue
@@ -259,7 +280,7 @@ def select_history_needs_manual(history_rows, evidence_rows, *,
         source_row = str(row.get("_source_row") or "")
         identity = [row.get("first_seen_run"), row.get("company"),
                     row.get("website"), row.get("email"), source_row]
-        selected.append({
+        candidate = {
             "record_key": "LeadHistory:" + _digest(identity)[:24],
             "source_tab": "LeadHistory",
             "source_row": source_row,
@@ -269,10 +290,12 @@ def select_history_needs_manual(history_rows, evidence_rows, *,
             "website": str(row.get("website") or "").strip(),
             "email": str(row.get("email") or "").strip(),
             "branch": branch,
-        })
-        if len(selected) == limit:
-            break
-    return selected
+        }
+        # Any stored evidence row means this lead was already checked in
+        # this campaign and stayed incomplete: it queues behind every
+        # never-checked lead instead of blocking the front of the window.
+        (seen if matches else fresh).append(candidate)
+    return (fresh + seen)[:limit]
 
 
 def _input_history_needs_manual(conn):

@@ -459,6 +459,80 @@ class FastOfficialEvidenceTests(unittest.TestCase):
                              for row in selected))
         self.assertEqual(selected[0]["source_row"], "2")
 
+    def test_scan_service_branch_map_has_the_four_generator_mappings(self):
+        import draft_preview
+        scan_map = q._service_branch_map()
+        self.assertEqual(scan_map["logiesbedrijven"], "hotel")
+        self.assertEqual(scan_map["sportscholen"], "sportschool")
+        self.assertEqual(scan_map["hoveniers"], "hovenier")
+        self.assertEqual(scan_map["kozijnenbedrijven"], "kozijnenbedrijf")
+        # Too broad to name honestly: stays unmapped on purpose.
+        self.assertNotIn("horecazaken", scan_map)
+        # Full parity with the generator: no mapping added or removed
+        # beyond the same four PR #1931 gave draft_preview.
+        self.assertEqual(scan_map, draft_preview.singular_branch_map())
+
+    @staticmethod
+    def _history_row(index):
+        return {
+            "first_seen_run": "run-1",
+            "company": f"Bedrijf {index:03d}",
+            "website": f"https://bedrijf{index:03d}.nl/",
+            "email": f"info@bedrijf{index:03d}.nl",
+            "status": "verified_lead",
+            "_source_row": str(index + 2),
+        }
+
+    @staticmethod
+    def _incomplete_evidence(row):
+        # Verified on the official site but no proven place: the lead
+        # stays incomplete, yet the stored row proves it was checked.
+        return {
+            "company": row["company"], "website": row["website"],
+            "email": row["email"], "branch": "restaurants",
+            "plaats": "", "plaats_bron": "",
+            "status": "verified_with_detail",
+        }
+
+    def test_history_selection_fresh_leads_before_already_checked(self):
+        history = [self._history_row(i) for i in range(6)]
+        evidence = [self._incomplete_evidence(history[i]) for i in (0, 1, 2)]
+        selected = q.select_history_needs_manual(
+            history, evidence, limit=4,
+            service_map={"restaurants": "restaurant"})
+        self.assertEqual(
+            [row["company"] for row in selected],
+            ["Bedrijf 003", "Bedrijf 004", "Bedrijf 005", "Bedrijf 000"])
+
+    def test_history_selection_next_cohort_slides_after_a_batch(self):
+        history = [self._history_row(i) for i in range(6)]
+        service_map = {"restaurants": "restaurant"}
+        first = q.select_history_needs_manual(
+            history, [], limit=3, service_map=service_map)
+        self.assertEqual([row["company"] for row in first],
+                         ["Bedrijf 000", "Bedrijf 001", "Bedrijf 002"])
+        # The batch wrote (incomplete) evidence rows for its cohort.
+        evidence = [self._incomplete_evidence(history[i]) for i in (0, 1, 2)]
+        second = q.select_history_needs_manual(
+            history, evidence, limit=3, service_map=service_map)
+        self.assertEqual([row["company"] for row in second],
+                         ["Bedrijf 003", "Bedrijf 004", "Bedrijf 005"])
+        self.assertNotEqual(
+            [row["record_key"] for row in first],
+            [row["record_key"] for row in second])
+
+    def test_history_selection_checked_leads_fill_when_fresh_runs_out(self):
+        history = [self._history_row(i) for i in range(4)]
+        evidence = [self._incomplete_evidence(history[i]) for i in (0, 1, 2)]
+        selected = q.select_history_needs_manual(
+            history, evidence, limit=4,
+            service_map={"restaurants": "restaurant"})
+        # Only Bedrijf 003 is fresh; the checked leads stay reachable
+        # behind it in register order — no hard exclusion.
+        self.assertEqual(
+            [row["company"] for row in selected],
+            ["Bedrijf 003", "Bedrijf 000", "Bedrijf 001", "Bedrijf 002"])
+
     def test_history_input_reads_leadhistory_and_evidence_not_approved(self):
         from registry_readonly import LEAD_HISTORY_HEADERS
         history_values = [list(LEAD_HISTORY_HEADERS)]
