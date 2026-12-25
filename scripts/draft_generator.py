@@ -20,7 +20,7 @@ Groet,
 Andrew Baeten"""
 BODY_B = """Hallo [naam],
 
-ChatGPT heeft nu bedrijfsprofielen, net als Google — en bijna geen enkel bedrijf heeft het zijne al geclaimd. Ik kan kosteloos en vrijblijvend voor je nakijken of dat bij [bedrijfsnaam] al zo is, en of je in aanmerking komt. Zal ik dat voor je doen?
+ChatGPT heeft nu bedrijfsprofielen, net als Google en bijna geen enkel bedrijf heeft het zijne al geclaimd. Ik kan kosteloos en vrijblijvend voor je nakijken of dat bij [bedrijfsnaam] al zo is, en of je in aanmerking komt. Zal ik dat voor je doen?
 
 Groet,
 Andrew Baeten"""
