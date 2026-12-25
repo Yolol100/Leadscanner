@@ -1242,7 +1242,10 @@ def _close_unreachable_history(conn, checked):
         expected[index] = list(expected[index]) + [""] * (
             len(LEAD_HISTORY_HEADERS) - len(expected[index]))
         expected[index][5] = "closed_unreachable"
-    if actual != expected:
+    normalize = lambda rows: [
+        list(values) + [""] * (len(LEAD_HISTORY_HEADERS) - len(values))
+        for values in rows]
+    if normalize(actual) != normalize(expected):
         raise RuntimeError("lead_history_close_readback_failed")
     return len(unreachable)
 
