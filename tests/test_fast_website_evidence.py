@@ -581,7 +581,7 @@ class FastOfficialEvidenceTests(unittest.TestCase):
         self.assertEqual(len(q.select_history_needs_manual(
             history, [unsupported], service_map={"restaurants": "restaurant"})), 1)
 
-    def test_history_evidence_run_writes_only_successfully_verified_results(self):
+    def test_history_evidence_run_writes_verified_results_and_proof_free_markers(self):
         first = dict(record(), record_key="LeadHistory:one",
                      source_tab="LeadHistory", source_row="2")
         second = dict(record(), company="Geen bewijs BV",
@@ -599,13 +599,119 @@ class FastOfficialEvidenceTests(unittest.TestCase):
                             worker=lambda row: good if row["company"] == first["company"] else failed)
         persist.assert_called_once()
         written = persist.call_args.args[3] if len(persist.call_args.args) > 3 else persist.call_args.args[-1]
-        self.assertEqual(len(written), 1)
+        # The verified result is stored unchanged; the unverified check is
+        # stored as a marker so the selection window can slide past it.
+        self.assertEqual(len(written), 2)
         self.assertEqual(written[0]["record_key"], "LeadHistory:one")
+        self.assertEqual(written[0]["status"], "verified_with_detail")
+        marker = written[1]
+        self.assertEqual(marker["record_key"], "LeadHistory:two")
+        self.assertEqual(marker["status"], "needs_manual_check")
+        self.assertEqual(marker["branch"], second["branch"])
+        self.assertEqual(marker["plaats"], "")
+        self.assertEqual(marker["plaats_bron"], "")
+        self.assertEqual(marker["facts_json"], "[]")
+        self.assertEqual(marker["feature_mentions_json"], "[]")
+        self.assertEqual(marker["email_source_url"], "")
+        self.assertNotIn("_observatie_diag", marker)
+        self.assertNotIn("_check_duration_ms", marker)
         self.assertEqual(result["requested"], 2)
         self.assertEqual(result["evidence_written"], 1)
-        self.assertEqual(result["not_written_unproven"], 1)
+        self.assertEqual(result["markers_written"], 1)
+        self.assertEqual(result["not_written_unproven"], 0)
         self.assertEqual(result["emails_sent"], 0)
         self.assertEqual(result["mailbox_writes"], 0)
+
+    def test_history_marker_moves_lead_behind_fresh_leads(self):
+        history = [self._history_row(i) for i in range(4)]
+        candidate = {
+            "record_key": "LeadHistory:synthetic", "source_tab": "LeadHistory",
+            "source_row": "2", "source_sha256": "abc",
+            "company": history[0]["company"], "website": history[0]["website"],
+            "email": history[0]["email"], "branch": "restaurants",
+        }
+        marker = q._checked_marker(q._initial_result(candidate), "restaurants")
+        selected = q.select_history_needs_manual(
+            history, [marker], limit=4,
+            service_map={"restaurants": "restaurant"})
+        # Bedrijf 000 was checked and did not verify: it queues behind
+        # every never-checked lead instead of blocking the window front.
+        self.assertEqual(
+            [row["company"] for row in selected],
+            ["Bedrijf 001", "Bedrijf 002", "Bedrijf 003", "Bedrijf 000"])
+
+    def test_history_marker_lead_can_still_verify_and_complete_later(self):
+        history = [self._history_row(0)]
+        marker = {
+            "company": history[0]["company"], "website": history[0]["website"],
+            "email": history[0]["email"], "branch": "restaurants",
+            "plaats": "", "plaats_bron": "", "status": "needs_manual_check",
+        }
+        service_map = {"restaurants": "restaurant"}
+        # Marker only: still incomplete, still selectable (no exclusion).
+        self.assertEqual(len(q.select_history_needs_manual(
+            history, [marker], service_map=service_map)), 1)
+        # A later verified row with the same record_key replaces the
+        # marker in the cache, and the lead completes and drops out.
+        stored_marker = dict(
+            marker, record_key="LeadHistory:one", source_tab="LeadHistory",
+            source_row="2", source_sha256="abc", facts_json="[]",
+            feature_mentions_json="[]", email_source_url="",
+            checked_at="2026-12-25T00:00:00+00:00", reason="unconfirmed")
+        completed = dict(
+            stored_marker, status="verified_with_detail",
+            plaats="Utrecht",
+            plaats_bron="1234 AB Utrecht | https://voorbeeld.nl")
+        retained = q._cache_rows_after_retention(
+            {stored_marker["record_key"]: stored_marker}, [completed])
+        self.assertEqual(
+            retained["LeadHistory:one"]["status"], "verified_with_detail")
+        self.assertEqual(q.select_history_needs_manual(
+            history, [completed], service_map=service_map), [])
+
+    def test_history_marker_never_counts_as_complete_or_generator_evidence(self):
+        import draft_preview
+        history = [self._history_row(0)]
+        # Even with a mapped branch, a marker carries no proven place, so
+        # the scan-side completeness count is unchanged: the lead stays
+        # in the cohort instead of dropping out as "complete".
+        marker = {
+            "company": history[0]["company"], "website": history[0]["website"],
+            "email": history[0]["email"], "branch": "restaurants",
+            "plaats": "", "plaats_bron": "", "status": "needs_manual_check",
+        }
+        self.assertEqual(len(q.select_history_needs_manual(
+            history, [marker],
+            service_map={"restaurants": "restaurant"})), 1)
+        # The generator only indexes verified_ evidence rows; a marker
+        # row is invisible to it and can never support a draft.
+        self.assertEqual(draft_preview._verified_evidence_index([marker]), {})
+
+    def test_cache_retention_evicts_oldest_markers_before_failing(self):
+        def marker(index, tab="LeadHistory"):
+            return dict(
+                record(), record_key=f"{tab}:marker{index:04d}",
+                source_tab=tab, status="needs_manual_check",
+                checked_at=f"2026-12-{1 + index // 24:02d}T{index % 24:02d}:00:00+00:00")
+        existing = {f"LeadHistory:marker{i:04d}": marker(i)
+                    for i in range(q.MAX_RECORDS - 1)}
+        review_marker = marker(0, tab="Review450")
+        existing[review_marker["record_key"]] = review_marker
+        proof = verified(record_key="LeadHistory:proof",
+                         source_tab="LeadHistory")
+        existing[proof["record_key"]] = proof
+        current = verified(record_key="LeadHistory:current",
+                           source_tab="LeadHistory")
+        retained = q._cache_rows_after_retention(existing, [current])
+        self.assertLessEqual(len(retained), q.MAX_RECORDS)
+        # Verified evidence and other sources' rows are never evicted;
+        # the oldest LeadHistory markers make room instead.
+        self.assertIn("LeadHistory:proof", retained)
+        self.assertIn("LeadHistory:current", retained)
+        self.assertIn("Review450:marker0000", retained)
+        self.assertNotIn("LeadHistory:marker0000", retained)
+        newest = f"LeadHistory:marker{q.MAX_RECORDS - 2:04d}"
+        self.assertIn(newest, retained)
 
     def test_unknown_branch_is_discovered_only_from_unique_official_site_proof(self):
         hint = {"name_hint": "Restaurant Amstel",

@@ -738,6 +738,10 @@ def _cache_rows_after_retention(existing, new):
 
     WebsiteEvidence is a reusable snapshot cache, not canonical LeadHistory.
     Rows older than seven days from a previous Approved snapshot may expire.
+    Checked-but-unverified LeadHistory markers are the next most disposable
+    rows: they only record that a lead was already checked, so under cap
+    pressure they expire oldest-first before the write may fail. Verified
+    evidence and every other source's rows are never evicted here.
     """
     merged = dict(existing)
     merged.update({r["record_key"]: r for r in new})
@@ -754,6 +758,17 @@ def _cache_rows_after_retention(existing, new):
         except (KeyError, ValueError, TypeError):
             outdated = True
         if outdated:
+            del merged[key]
+    if len(merged) > MAX_RECORDS:
+        markers = sorted(
+            (item for item in merged.items()
+             if item[0] not in active
+             and item[1].get("source_tab") == "LeadHistory"
+             and not str(item[1].get("status") or "").startswith("verified_")),
+            key=lambda item: str(item[1].get("checked_at") or ""))
+        for key, _row in markers:
+            if len(merged) <= MAX_RECORDS:
+                break
             del merged[key]
     if len(merged) > MAX_RECORDS:
         raise RuntimeError("evidence_private_cache_full")
@@ -849,6 +864,50 @@ def _has_observatie(row):
         for item in items)
 
 
+def _checked_marker(result, branch):
+    """Build the proof-free row stored for a check that did not verify.
+
+    The marker carries only the lead's identity, the moment of the check
+    and the check's own status/reason. Every fact field stays empty and
+    the branch is the candidate's original branch, so no reader can
+    mistake the row for evidence of existence, place or service: the
+    completeness rules on both sides only count verified_ rows with a
+    proven place. The row exists so the selection can treat the lead as
+    already checked and slide the window past it.
+    """
+    marker = dict(result)
+    marker.update({
+        "branch": branch,
+        "email_source_url": "",
+        "facts_json": "[]",
+        "feature_mentions_json": "[]",
+        "plaats": "",
+        "plaats_bron": "",
+    })
+    marker.pop("_observatie_diag", None)
+    marker.pop("_check_duration_ms", None)
+    return marker
+
+
+def history_write_rows(checked, original_branch):
+    """All rows a LeadHistory-needs-manual run persists, in check order.
+
+    Verified results are stored unchanged as evidence. Every other
+    checked lead is stored as a checked marker (see _checked_marker):
+    without a stored row the lead would stay "never checked" forever and
+    keep blocking the front of the selection window, exactly what the
+    sliding window in select_history_needs_manual cannot fix on its own.
+    """
+    rows = []
+    for row in checked:
+        if str(row.get("status") or "").startswith("verified_"):
+            rows.append(row)
+        else:
+            rows.append(_checked_marker(
+                row, original_branch.get(row["record_key"], "")))
+    return rows
+
+
 def run(source, batch=1, *, conn=None, worker=inspect, force=False):
     start = time.monotonic()
     conn = conn if conn is not None else authorized_writer()
@@ -878,10 +937,16 @@ def run(source, batch=1, *, conn=None, worker=inspect, force=False):
     if _input(conn, source, batch)[1] != input_sha:
         raise RuntimeError("evidence_source_changed_during_scan")
 
-    # The history cohort writes only evidence the official-site verifier
-    # actually confirmed. Failed / absent facts stay out of WebsiteEvidence.
-    persist_rows = ([row for row in checked
+    # The history cohort writes the evidence the official-site verifier
+    # actually confirmed, plus one proof-free checked marker per lead it
+    # could not confirm (see history_write_rows). Failed / absent facts
+    # themselves never become evidence; the marker only records that the
+    # check happened, so the selection window can slide past the lead.
+    original_branch = {row["record_key"]: row.get("branch", "")
+                       for row in candidates}
+    verified_rows = [row for row in checked
                      if str(row.get("status") or "").startswith("verified_")]
+    persist_rows = (history_write_rows(checked, original_branch)
                     if history_mode else checked)
     if persist_rows:
         _persist(conn, tab_id, existing, persist_rows)
@@ -914,13 +979,12 @@ def run(source, batch=1, *, conn=None, worker=inspect, force=False):
         "mailbox_writes": 0, "emails_sent": 0,
     }
     if history_mode:
-        original_branch = {row["record_key"]: row.get("branch", "")
-                           for row in candidates}
         result.update({
-            "evidence_written": len(persist_rows),
+            "evidence_written": len(verified_rows),
+            "markers_written": len(persist_rows) - len(verified_rows),
             "not_written_unproven": len(checked) - len(persist_rows),
             "branch_discovered": sum(
-                1 for row in persist_rows
+                1 for row in verified_rows
                 if row.get("branch") and not original_branch.get(row["record_key"])),
         })
     return result
