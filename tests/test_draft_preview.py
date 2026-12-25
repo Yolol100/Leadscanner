@@ -367,6 +367,26 @@ def _as_values(rows):
     return [[row[col] for col in draft_preview.DRAFT_QUEUE_HEADERS]
             for row in rows]
 
+class LimitedChunkSession(FakeSheetsSession):
+    """Reject oversized updateCells calls and optionally reject one chunk."""
+
+    def __init__(self, tabs, reject_chunk=None):
+        super().__init__(tabs)
+        self.updates = []
+        self.reject_chunk = reject_chunk
+
+    def post(self, url, json=None, timeout=None):
+        for request in (json or {}).get("requests", []):
+            if "updateCells" in request:
+                update = request["updateCells"]
+                sheet = self.titles_by_id[update["range"]["sheetId"]]
+                start = update["range"]["startRowIndex"]
+                end = update["range"]["endRowIndex"]
+                self.updates.append((sheet, start, end))
+                if len(update["rows"]) > 150 or (sheet, start) == self.reject_chunk:
+                    return _FakeResponse(413)
+        return super().post(url, json=json, timeout=timeout)
+
 
 class StoreDraftsReplaceTests(unittest.TestCase):
     NOW = datetime(2026, 12, 25, 12, 0, 0, tzinfo=timezone.utc)
@@ -427,6 +447,47 @@ class StoreDraftsReplaceTests(unittest.TestCase):
         session = self._session([list(self.HEADERS)])
         draft_preview.store_drafts(rows, session=session, now=self.NOW)
         self.assertEqual(self._queue(session), legacy_append_result)
+
+    def test_chunked_backup_and_queue_cover_full_ranges(self):
+        old = [list(self.HEADERS)] + _as_values(
+            [_draft_row("0", "Oude BV")] * 374)
+        rows = [_draft_row("a", "Nieuw BV")] * 717
+        session = LimitedChunkSession({self.TAB: old})
+        self.assertEqual(draft_preview.store_drafts(
+            rows, session=session, now=self.NOW), 717)
+        backup = next(title for title in session.grids
+                      if title.startswith("DraftQueue backup "))
+        self.assertEqual(FakeSheetsSession.trimmed(session.grids[backup]), old)
+        self.assertEqual(self._queue(session),
+                         [list(self.HEADERS)] + _as_values(rows))
+        for title, count in ((backup, len(old)), (self.TAB, len(rows) + 1)):
+            ranges = [(start, end) for sheet, start, end in session.updates
+                      if sheet == title]
+            self.assertEqual(ranges,
+                             [(start, min(start + 150, count))
+                              for start in range(0, count, 150)])
+
+    def test_rejected_backup_chunk_keeps_existing_failure_code(self):
+        old = [list(self.HEADERS)] + _as_values(
+            [_draft_row("0", "Oude BV")] * 374)
+        stamp = "DraftQueue backup 2026-12-25 12:00:00 UTC"
+        session = LimitedChunkSession({self.TAB: old},
+                                      reject_chunk=(stamp, 150))
+        with self.assertRaisesRegex(RuntimeError,
+                                    "^draft_queue_backup_write_failed$"):
+            draft_preview.store_drafts(
+                [_draft_row("a", "Nieuw BV")], session=session, now=self.NOW)
+        self.assertEqual(self._queue(session), old)
+
+    def test_rejected_queue_chunk_keeps_existing_failure_code(self):
+        old = [list(self.HEADERS)]
+        session = LimitedChunkSession({self.TAB: old},
+                                      reject_chunk=(self.TAB, 150))
+        with self.assertRaisesRegex(RuntimeError,
+                                    "^draft_queue_write_failed$"):
+            draft_preview.store_drafts(
+                [_draft_row("a", "Nieuw BV")] * 301,
+                session=session, now=self.NOW)
 
     def test_invalid_queue_headers_fail_closed_without_writes(self):
         session = self._session([["verkeerde", "kop"]])
