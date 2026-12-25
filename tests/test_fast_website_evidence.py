@@ -75,12 +75,14 @@ class SecondPassEvidenceTests(unittest.TestCase):
         entry = dict(record(), website="https://voorbeeld.nl/")
         html = "<h1>Hovenier Amstel</h1>" + "".join(
             f'<a href="/contact-{i}">contact</a>' for i in range(10))
-        with patch("verify_official_lead._safe_same_site", return_value=True), \\
-             patch("verify_official_lead._same_site_shape",
-                   side_effect=lambda url, host: "voorbeeld.nl" in url), \\
-             patch("verify_official_lead._robots_policy", return_value=True), \\
-             patch("verify_official_lead._get", return_value=html), \\
-             patch("verify_official_lead.public_get") as get:
+        with (
+            patch("verify_official_lead._safe_same_site", return_value=True),
+            patch("verify_official_lead._same_site_shape",
+                  side_effect=lambda url, host: "voorbeeld.nl" in url),
+            patch("verify_official_lead._robots_policy", return_value=True),
+            patch("verify_official_lead._get", return_value=html),
+            patch("verify_official_lead.public_get") as get,
+        ):
             get.return_value.status_code = 404
             get.return_value.headers = {}
             pages, blocked = q._second_live_pages(entry, Mock())
