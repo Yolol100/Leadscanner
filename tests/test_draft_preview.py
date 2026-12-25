@@ -180,24 +180,19 @@ class BuildRecordsTests(unittest.TestCase):
                       manual[0]["redenen"])
 
 
-class SubjectBlockTests(unittest.TestCase):
-    def test_subjects_repeat_at_queue_block_boundaries(self):
+class SubjectTests(unittest.TestCase):
+    def test_all_drafts_use_subject_a_even_beyond_450(self):
         record = {"company": "Voorbeeld BV", "email": "info@voorbeeld.nl",
                   "source_url": "https://voorbeeld.nl/contact",
                   "dienst": "loodgieter", "plaats": "Rotterdam"}
         drafts, manual = draft_preview.render_all([record] * 901)
         self.assertEqual(manual, [])
         self.assertEqual(len(drafts), 901)
-        subject_a = "Beveelt ChatGPT jouw bedrijf aan?"
-        subject_b = "Staat jouw bedrijf al in ChatGPT?"
-        for position, expected in (
-                (1, subject_a), (225, subject_a), (226, subject_b),
-                (450, subject_b), (451, subject_a), (675, subject_a),
-                (676, subject_b), (900, subject_b), (901, subject_a)):
-            with self.subTest(position=position):
-                self.assertEqual(drafts[position - 1]["subject"], expected)
+        self.assertTrue(all(
+            draft["subject"] == "Beveelt ChatGPT jouw bedrijf aan?"
+            for draft in drafts))
 
-    def test_failed_render_does_not_consume_queue_position(self):
+    def test_failed_render_does_not_change_subject(self):
         valid = {"company": "Voorbeeld BV", "email": "info@voorbeeld.nl",
                  "source_url": "https://voorbeeld.nl/contact",
                  "dienst": "loodgieter", "plaats": "Rotterdam"}
@@ -205,10 +200,9 @@ class SubjectBlockTests(unittest.TestCase):
         drafts, manual = draft_preview.render_all(records)
         self.assertEqual(len(drafts), 226)
         self.assertEqual(len(manual), 1)
-        self.assertEqual(drafts[224]["subject"],
-                         "Beveelt ChatGPT jouw bedrijf aan?")
-        self.assertEqual(drafts[225]["subject"],
-                         "Staat jouw bedrijf al in ChatGPT?")
+        self.assertTrue(all(
+            draft["subject"] == "Beveelt ChatGPT jouw bedrijf aan?"
+            for draft in drafts))
 
 
 class ModeWiringTests(unittest.TestCase):
