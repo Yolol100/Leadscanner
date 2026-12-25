@@ -1201,6 +1201,52 @@ def history_write_rows(checked, original_branch):
     return rows
 
 
+def _close_unreachable_history(conn, checked):
+    """Close only no-pages second-pass results; preserve all history columns."""
+    from approved_handoff import HISTORY_TAB_ID
+    from registry_readonly import LEAD_HISTORY_HEADERS
+    unreachable = [row for row in checked
+                   if row.get("reason") == "second_pass_no_pages"]
+    if not unreachable:
+        return 0
+    original = _read(conn, "LeadHistory!A1:H10000")
+    if not original or original[0] != list(LEAD_HISTORY_HEADERS):
+        raise RuntimeError("lead_history_headers_invalid")
+    requests = []
+    for row in unreachable:
+        index = int(row["source_row"]) - 1
+        if index < 1 or index >= len(original):
+            raise RuntimeError("lead_history_close_row_missing")
+        values = original[index]
+        padded = list(values) + [""] * (len(LEAD_HISTORY_HEADERS) - len(values))
+        if (padded[5] != "verified_lead" or
+                _history_key(dict(zip(LEAD_HISTORY_HEADERS, padded))) !=
+                _history_key(row)):
+            raise RuntimeError("lead_history_close_identity_changed")
+        requests.append({"updateCells": {
+            "range": {"sheetId": HISTORY_TAB_ID, "startRowIndex": index,
+                      "endRowIndex": index + 1, "startColumnIndex": 5,
+                      "endColumnIndex": 6},
+            "rows": [{"values": [{"userEnteredValue": {
+                "stringValue": "closed_unreachable"}}]}],
+            "fields": "userEnteredValue"}})
+    base = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID
+    response = conn.post(base + ":batchUpdate",
+                         json={"requests": requests}, timeout=45)
+    if response.status_code != 200:
+        raise RuntimeError("lead_history_close_write_failed")
+    actual = _read(conn, "LeadHistory!A1:H10000")
+    expected = [list(values) for values in original]
+    for row in unreachable:
+        index = int(row["source_row"]) - 1
+        expected[index] = list(expected[index]) + [""] * (
+            len(LEAD_HISTORY_HEADERS) - len(expected[index]))
+        expected[index][5] = "closed_unreachable"
+    if actual != expected:
+        raise RuntimeError("lead_history_close_readback_failed")
+    return len(unreachable)
+
+
 def run(source, batch=1, *, conn=None, worker=inspect, force=False):
     start = time.monotonic()
     conn = conn if conn is not None else authorized_writer()
@@ -1250,6 +1296,8 @@ def run(source, batch=1, *, conn=None, worker=inspect, force=False):
                 row["reason"] = "second_pass_checked"
     if persist_rows:
         _persist(conn, tab_id, existing, persist_rows)
+    closed_unreachable = (_close_unreachable_history(conn, checked)
+                          if second_mode else 0)
 
     durations = sorted(
         x["_check_duration_ms"] for x in checked
@@ -1288,7 +1336,8 @@ def run(source, batch=1, *, conn=None, worker=inspect, force=False):
                 if row.get("branch") and not original_branch.get(row["record_key"])),
         })
     if second_mode:
-        result.update({"second_pass_complete": sum(
+        result.update({"closed_unreachable": closed_unreachable,
+            "second_pass_complete": sum(
             str(x.get("status", "")).startswith("verified_") and bool(x.get("plaats"))
             for x in checked),
             "second_pass_partial": sum(bool(x.get("_partial")) for x in checked),
