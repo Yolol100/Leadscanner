@@ -167,16 +167,30 @@ def build_records(history_rows, evidence_rows, singular_map=None):
 
 
 def render_all(records):
-    """Render only the universal template; return (drafts, manual)."""
-    drafts, manual = [], []
+    """Render the full valid population using the generator's A/B split."""
+    drafts, manual, valid_records = [], [], []
     for record in records:
-        row, reason = draft_generator.render_record(record)
+        missing = next(
+            (field for field in draft_generator.REQUIRED
+             if not str(record.get(field) or "").strip()),
+            None)
+        if missing:
+            manual.append({
+                "company": record.get("company", "?"),
+                "redenen": [f"verplicht veld ontbreekt: {missing}"],
+            })
+        else:
+            valid_records.append(record)
+
+    total = len(valid_records)
+    for order, record in enumerate(valid_records, start=1):
+        variant = draft_generator.variant_for_draft_order(order, total)
+        row, reason = draft_generator.render_record(record, variant=variant)
         if row is None:
             manual.append({"company": record.get("company", "?"),
                            "redenen": [reason]})
             continue
         row = dict(row)
-        row["subject"] = "Beveelt ChatGPT jouw bedrijf aan?"
         row["draft_id"] = "draft-" + uuid.uuid4().hex
         drafts.append(row)
     return drafts, manual
