@@ -36,6 +36,77 @@ class RetiredWebsiteWorkflowTests(unittest.TestCase):
         self.assertTrue((root / "scripts/fast_website_evidence.py").exists())
 
 
+
+class SecondPassEvidenceTests(unittest.TestCase):
+    def test_cf_decode_and_jsonld(self):
+        email = b"info@voorbeeld.nl"
+        key = 0x31
+        token = bytes([key] + [x ^ key for x in email]).hex()
+        html = ('<script type="application/ld+json">'
+                '{"@type":"LocalBusiness","postalCode":"1234 AB",'
+                '"addressLocality":"Rotterdam"}</script>'
+                '<span data-cfemail="' + token + '"></span>')
+        text, links = q._second_html(html)
+        self.assertIn("info@voorbeeld.nl", text)
+        self.assertIn("Rotterdam", text)
+
+    def test_second_pass_archive_rejects_foreign_domain(self):
+        session = Mock()
+        session.get.side_effect = [
+            Mock(json=lambda: [{"cdx-api": "https://index.commoncrawl.org/CC-MAIN-2026-index"}]),
+            Mock(status_code=200, text='{"url":"https://other.example/","filename":"crawl-data/test.warc.gz","offset":"0","length":"100"}')
+        ]
+        self.assertEqual(q._second_archive_pages(record(), session), [])
+        self.assertEqual(session.get.call_count, 2)
+
+    def test_second_pass_selects_only_seen_incomplete(self):
+        row = dict(record(), status="verified_lead", first_seen_run="run")
+        row["_source_row"] = "2"
+        seen = dict(record(), status="needs_manual_check", reason="first_pass_checked", source_tab="LeadHistory")
+        with patch.object(q, "_read", side_effect=[
+            [list(__import__("registry_readonly").LEAD_HISTORY_HEADERS),
+             [row.get(k, "") for k in __import__("registry_readonly").LEAD_HISTORY_HEADERS]],
+            [list(q.COLUMNS), [seen.get(k, "") for k in q.COLUMNS]]
+        ]):
+            selected, _ = q._input_second_pass(Mock())
+        self.assertEqual(len(selected), 1)
+
+    def test_second_pass_live_crawl_caps_at_five_same_host_pages(self):
+        entry = dict(record(), website="https://voorbeeld.nl/")
+        html = "<h1>Hovenier Amstel</h1>" + "".join(
+            f'<a href="/contact-{i}">contact</a>' for i in range(10))
+        with (
+            patch("verify_official_lead._safe_same_site", return_value=True),
+            patch("verify_official_lead._same_site_shape",
+                  side_effect=lambda url, host: "voorbeeld.nl" in url),
+            patch("verify_official_lead._robots_policy", return_value=True),
+            patch("verify_official_lead._get", return_value=html),
+            patch("verify_official_lead.public_get") as get,
+        ):
+            get.return_value.status_code = 404
+            get.return_value.headers = {}
+            pages, blocked = q._second_live_pages(entry, Mock())
+        self.assertFalse(blocked)
+        self.assertEqual(len(pages), 6)
+        self.assertTrue(all("voorbeeld.nl" in url for url, _ in pages))
+
+    def test_second_pass_partial_never_writes_proof(self):
+        item = dict(record(), record_key="LeadHistory:partial",
+                    source_tab="LeadHistory")
+        result = dict(item, status="needs_manual_check", reason="second_pass_branch_unproven",
+                      _partial=True, plaats="Rotterdam", plaats_bron="fake",
+                      email_source_url="https://voorbeeld.nl/contact")
+        rows = q.history_write_rows([result], {item["record_key"]: ""})
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["plaats"], "")
+        self.assertEqual(rows[0]["plaats_bron"], "")
+        self.assertEqual(rows[0]["email_source_url"], "")
+        self.assertFalse(rows[0]["status"].startswith("verified_"))
+
+    def test_second_pass_does_not_change_first_pass_worker(self):
+        self.assertNotEqual(q.inspect, q.inspect_second_pass)
+        self.assertNotIn("horecazaken", q._service_branch_map())
+
 class FastOfficialEvidenceTests(unittest.TestCase):
     def test_private_failure_class_is_anonymous_and_does_not_approve(self):
         entry = record()

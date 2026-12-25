@@ -199,6 +199,15 @@ class ChatCommandTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 command.execute(disallowed)
 
+
+    def test_second_pass_owner_mode_is_bounded(self):
+        self.assertIn(command.SECOND_PASS_MODE, command.MODES)
+        self.assertIn(command.SECOND_PASS_MODE, command.REQUIRES_ID)
+        with patch.object(command.subprocess, "run") as run:
+            command.execute(command.SECOND_PASS_MODE)
+        self.assertEqual(run.call_args.args[0][1:], [
+            "scripts/fast_website_evidence.py", "--source", "LeadHistorySecondPass500"])
+
     def test_first_500_leadhistory_evidence_is_owner_only_and_fixed_scope(self):
         mode = "EVIDENCE_NEEDS_MANUAL_500"
         self.assertIn(mode, command.MODES)
