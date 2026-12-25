@@ -331,13 +331,10 @@ def _input_second_pass(conn):
     seen = {_history_key(row) for row in old
             if row.get("source_tab") == "LeadHistory"
             and row.get("reason") != "second_pass_checked"}
-    candidates = select_history_needs_manual(history, old, limit=500)
-    selected = [r for r in candidates if _history_key(r) in seen]
-    # The first pass can still have fresh leads in front: explicitly select
-    # the previously checked tier, never select never-checked records.
-    if len(selected) < 500:
-        all_candidates = select_history_needs_manual(history, old, limit=500)
-        selected = [r for r in all_candidates if _history_key(r) in seen]
+    # Filter to the already-checked tier before applying the existing
+    # incomplete-tuple selector; never lose seen leads behind fresh rows.
+    checked_history = [row for row in history if _history_key(row) in seen]
+    selected = select_history_needs_manual(checked_history, old, limit=500)
     return selected, _digest([raw, evidence])
 
 
@@ -499,7 +496,7 @@ def inspect_second_pass(record):
             result["_partial"] = True
         elif email_url and place and branch and branch in _service_branch_map():
             official = {"email": email, "branche_meervoud": branch, "source_url": email_url}
-            result = inspect_verified(dict(record, branch=branch), official, pages)
+            result = inspect_verified(dict(record, branch=branch), official, pages, max_pages=6)
             if not result.get("plaats"):
                 result = _initial_result(record)
         else:
@@ -758,7 +755,7 @@ def _initial_result(record):
                 plaats="", plaats_bron="")
 
 
-def inspect_verified(record, official, pages):
+def inspect_verified(record, official, pages, *, max_pages=2):
     """Classify facts from verified pages without a second network request.
 
     The official business/email check must already have been performed by
@@ -777,7 +774,7 @@ def inspect_verified(record, official, pages):
     if site.scheme not in ("https", "http") or not site.hostname:
         result["reason"] = "website_url_invalid"
         return result
-    for page in pages[:2]:
+    for page in pages[:max_pages]:
         if not isinstance(page, (list, tuple)) or len(page) != 2:
             continue
         page_url, page_text = page
