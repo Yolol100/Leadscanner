@@ -62,7 +62,7 @@ class SecondPassEvidenceTests(unittest.TestCase):
     def test_second_pass_selects_only_seen_incomplete(self):
         row = dict(record(), status="verified_lead", first_seen_run="run")
         row["_source_row"] = "2"
-        seen = dict(record(), status="needs_manual_check", reason="first_pass_checked")
+        seen = dict(record(), status="needs_manual_check", reason="first_pass_checked", source_tab="LeadHistory")
         with patch.object(q, "_read", side_effect=[
             [list(__import__("registry_readonly").LEAD_HISTORY_HEADERS),
              [row.get(k, "") for k in __import__("registry_readonly").LEAD_HISTORY_HEADERS]],
