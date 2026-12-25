@@ -173,7 +173,7 @@ def load_discovery_snapshot(session=None, *, current_run=None):
             raise RuntimeError("lead_history_blank_row")
         padded = [str(x or "").strip() for x in raw] + [""] * (len(LEAD_HISTORY_HEADERS) - len(raw))
         run_id, company, website, email, source, status, draft_id, created = padded
-        if (not company or not email or not source or status not in {"verified_lead", "draft_queued", "draft_saved"}):
+        if (not company or not email or not source or status not in {"verified_lead", "draft_queued", "draft_saved", "closed_unreachable"}):
             raise RuntimeError("lead_history_incomplete")
         identity = candidate_identity({"company": company, "website": website,
                                        "email": email, "official_url": source})
