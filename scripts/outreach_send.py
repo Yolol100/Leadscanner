@@ -256,7 +256,7 @@ def load_followup_templates(path=TEMPLATE_PATH):
 
 
 def run_for_owner(event=None, *, send_enabled=None):
-    """Existing issue #1720 route; deliberately blocked until transport exists."""
+    """Actions-side guard. Real delivery is VPS-only, never on hosted runners."""
     issue = (event or {}).get("issue") or {}
     comment = (event or {}).get("comment") or {}
     repository = (event or {}).get("repository") or {}
@@ -270,9 +270,13 @@ def run_for_owner(event=None, *, send_enabled=None):
     ):
         raise RuntimeError("send_command_unauthorized")
     if not send_switch_enabled(send_enabled):
-        result = {"state": "blocked", "reason": "send_disabled", "sent": 0}
+        reason = "send_disabled"
+    elif os.getenv("LEAD_SEND_RUNTIME", "").strip().casefold() != "vps":
+        reason = "vps_runtime_required"
     else:
-        # No sender implementation or credential path exists in this repo.
-        result = {"state": "blocked", "reason": "transport_unconfigured", "sent": 0}
-    print("SEND_STEP=blocked reason=" + result["reason"] + " sent=0")
+        # Actions never receives mailbox credentials or private queue rows.
+        # A VPS-side consumer must call execute_owner_batch() in the transport.
+        reason = "vps_queue_consumer_not_connected"
+    result = {"state": "blocked", "reason": reason, "sent": 0}
+    print("SEND_STEP=blocked reason=" + reason + " sent=0")
     return result

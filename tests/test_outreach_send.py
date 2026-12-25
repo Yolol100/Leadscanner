@@ -44,7 +44,7 @@ class SendSwitchTests(unittest.TestCase):
         )
         self.assertEqual(
             send.run_for_owner(event, send_enabled="true"),
-            {"state": "blocked", "reason": "transport_unconfigured", "sent": 0},
+            {"state": "blocked", "reason": "vps_runtime_required", "sent": 0},
         )
 
     def test_owner_command_rejects_wrong_actor_issue_or_command(self):
