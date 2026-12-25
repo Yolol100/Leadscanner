@@ -50,7 +50,7 @@ class TestDraftGenerator(unittest.TestCase):
         self.assertEqual(row["subject"], SUBJECT)
         self.assertTrue(row["body"].startswith("Hallo,\n\n"))
         self.assertIn(
-            "ChatGPT heeft nu bedrijfsprofielen, net als Google — en bijna geen enkel bedrijf heeft het zijne al geclaimd.",
+            "ChatGPT heeft nu bedrijfsprofielen, net als Google en bijna geen enkel bedrijf heeft het zijne al geclaimd.",
             row["body"],
         )
         self.assertIn(
