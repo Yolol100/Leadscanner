@@ -271,16 +271,21 @@ def store_drafts(rows, *, session=None, now=None):
             raise RuntimeError("draft_queue_backup_create_failed")
         backup_id = (response.json()["replies"][0]["addSheet"]
                      ["properties"]["sheetId"])
-        response = conn.post(base + ":batchUpdate", json={"requests": [{
-            "updateCells": {
-                "range": {"sheetId": backup_id, "startRowIndex": 0,
-                          "endRowIndex": len(existing),
-                          "startColumnIndex": 0,
-                          "endColumnIndex": len(DRAFT_QUEUE_HEADERS)},
-                "rows": _string_cells(existing),
-                "fields": "userEnteredValue"}}]}, timeout=30)
-        if response.status_code != 200:
-            raise RuntimeError("draft_queue_backup_write_failed")
+        def write_chunks(sheet_id, values, error_code):
+            for start in range(0, len(values), 150):
+                chunk = values[start:start + 150]
+                response = conn.post(base + ":batchUpdate", json={"requests": [{
+                    "updateCells": {
+                        "range": {"sheetId": sheet_id, "startRowIndex": start,
+                                  "endRowIndex": start + len(chunk),
+                                  "startColumnIndex": 0,
+                                  "endColumnIndex": len(DRAFT_QUEUE_HEADERS)},
+                        "rows": _string_cells(chunk),
+                        "fields": "userEnteredValue"}}]}, timeout=30)
+                if response.status_code != 200:
+                    raise RuntimeError(error_code)
+
+        write_chunks(backup_id, existing, "draft_queue_backup_write_failed")
         if _read_tab_values(conn, backup_title) != existing:
             raise RuntimeError("draft_queue_backup_readback_failed")
 
@@ -289,16 +294,7 @@ def store_drafts(rows, *, session=None, now=None):
         total = max(len(expected), len(existing))
         padded = expected + [[""] * len(DRAFT_QUEUE_HEADERS)
                              for _ in range(total - len(expected))]
-        response = conn.post(base + ":batchUpdate", json={"requests": [{
-            "updateCells": {
-                "range": {"sheetId": tab_id, "startRowIndex": 0,
-                          "endRowIndex": total,
-                          "startColumnIndex": 0,
-                          "endColumnIndex": len(DRAFT_QUEUE_HEADERS)},
-                "rows": _string_cells(padded),
-                "fields": "userEnteredValue"}}]}, timeout=30)
-        if response.status_code != 200:
-            raise RuntimeError("draft_queue_write_failed")
+        write_chunks(tab_id, padded, "draft_queue_write_failed")
         if _read_tab_values(conn, DRAFT_QUEUE_TAB) != expected:
             raise RuntimeError("draft_queue_readback_failed")
         return len(rows)
