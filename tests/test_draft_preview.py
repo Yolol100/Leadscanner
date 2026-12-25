@@ -58,6 +58,37 @@ class BuildRecordsTests(unittest.TestCase):
                 self.assertIn("een " + service + " in Rotterdam",
                               drafts[0]["body"])
 
+    def test_thirteen_explicit_service_mappings_render_universal_drafts(self):
+        expected = {
+            "reparatiebedrijven": "reparatiebedrijf",
+            "kappers": "kapper",
+            "schoonheidssalons": "schoonheidssalon",
+            "woonwinkels": "woonwinkel",
+            "fysiotherapiepraktijken": "fysiotherapiepraktijk",
+            "autoverzorgingsbedrijven": "autoverzorgingsbedrijf",
+            "bakkerijen": "bakkerij",
+            "cateringbedrijven": "cateringbedrijf",
+            "garages": "garage",
+            "optiekzaken": "optiekzaak",
+            "schadeherstelbedrijven": "schadeherstelbedrijf",
+            "uitvaartbedrijven": "uitvaartbedrijf",
+            "wellnessbedrijven": "wellnessbedrijf",
+        }
+        mapping = draft_preview.singular_branch_map()
+        for branch, service in expected.items():
+            with self.subTest(branch=branch):
+                self.assertEqual(mapping[branch], service)
+                records, manual = draft_preview.build_records(
+                    [HISTORY], [dict(EVIDENCE, branch=branch)],
+                    singular_map=mapping)
+                self.assertEqual(manual, [])
+                self.assertEqual(len(records), 1)
+                drafts, render_manual = draft_preview.render_all(records)
+                self.assertEqual(render_manual, [])
+                self.assertEqual(len(drafts), 1)
+                self.assertIn("een " + service + " in Rotterdam",
+                              drafts[0]["body"])
+
     def test_horecazaken_remains_unmapped_and_needs_manual_check(self):
         mapping = draft_preview.singular_branch_map()
         self.assertNotIn("horecazaken", mapping)

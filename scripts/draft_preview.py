@@ -44,6 +44,19 @@ def singular_branch_map():
         "sportscholen": "sportschool",
         "hoveniers": "hovenier",
         "kozijnenbedrijven": "kozijnenbedrijf",
+        "reparatiebedrijven": "reparatiebedrijf",
+        "kappers": "kapper",
+        "schoonheidssalons": "schoonheidssalon",
+        "woonwinkels": "woonwinkel",
+        "fysiotherapiepraktijken": "fysiotherapiepraktijk",
+        "autoverzorgingsbedrijven": "autoverzorgingsbedrijf",
+        "bakkerijen": "bakkerij",
+        "cateringbedrijven": "cateringbedrijf",
+        "garages": "garage",
+        "optiekzaken": "optiekzaak",
+        "schadeherstelbedrijven": "schadeherstelbedrijf",
+        "uitvaartbedrijven": "uitvaartbedrijf",
+        "wellnessbedrijven": "wellnessbedrijf",
     })
     return result
 
