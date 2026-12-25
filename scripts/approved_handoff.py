@@ -62,7 +62,7 @@ def _history_additions(history, expected):
         row = [str(x or "").strip() for x in raw] + [""] * (len(HISTORY_COLS) - len(raw))
         if (not row[1] or not valid_general_email(row[3]) or
                 safe_hint(row[2]) != row[2] or safe_hint(row[4]) != row[4] or
-                row[5] not in {"verified_lead", "draft_queued", "draft_saved"}):
+                row[5] not in {"verified_lead", "draft_queued", "draft_saved", "closed_unreachable"}):
             raise RuntimeError("lead_history_incomplete")
         identity = _identity(row[1], row[2], row[3], row[4])
         if not identity["company"] or not identity["domains"] or not identity["emails"]:

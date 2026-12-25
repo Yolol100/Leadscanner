@@ -236,6 +236,49 @@ class SecondPassEvidenceTests(unittest.TestCase):
             [entry], [evidence], service_map={"restaurants": "restaurant"}), [])
 
 
+    def test_closed_unreachable_excluded_from_second_pass_scan_and_drafts(self):
+        from registry_readonly import LEAD_HISTORY_HEADERS
+        import draft_preview
+        row = dict(record(), first_seen_run="run", source_url="https://voorbeeld.nl",
+                   status="closed_unreachable", recorded_at="2026-12-25",
+                   draft_id="")
+        history = [list(LEAD_HISTORY_HEADERS),
+                   [row.get(k, "") for k in LEAD_HISTORY_HEADERS]]
+        evidence = [list(q.COLUMNS), [dict(row, source_tab="LeadHistory",
+                    reason="first_pass_checked").get(k, "") for k in q.COLUMNS]]
+        with patch.object(q, "_read", side_effect=[history, evidence]):
+            selected, _ = q._input_second_pass(Mock())
+        self.assertEqual(selected, [])
+        self.assertEqual(q.select_history_needs_manual([row], [], limit=500), [])
+        self.assertEqual(draft_preview.build_records([row], [])[0], [])
+
+    def test_close_only_no_pages_and_keep_history_fields(self):
+        from registry_readonly import LEAD_HISTORY_HEADERS
+        def history_row(name):
+            row = dict(record(), first_seen_run="run", company=name,
+                       source_url="https://voorbeeld.nl", status="verified_lead",
+                       recorded_at="2026-12-25", draft_id="")
+            return [row.get(k, "") for k in LEAD_HISTORY_HEADERS]
+        history = [list(LEAD_HISTORY_HEADERS), history_row("Een BV"),
+                   history_row("Twee BV")]
+        closed = dict(zip(LEAD_HISTORY_HEADERS, history[1]))
+        closed.update(source_row="2", reason="second_pass_no_pages")
+        partial = dict(zip(LEAD_HISTORY_HEADERS, history[2]))
+        partial.update(source_row="3", reason="second_pass_branch_unproven",
+                       _partial=True)
+        conn = Mock()
+        conn.post.return_value.status_code = 200
+        updated = [list(r) for r in history]
+        updated[1][5] = "closed_unreachable"
+        with patch.object(q, "_read", side_effect=[history, updated]):
+            self.assertEqual(q._close_unreachable_history(
+                conn, [closed, partial]), 1)
+        requests = conn.post.call_args.kwargs["json"]["requests"]
+        self.assertEqual(len(requests), 1)
+        self.assertEqual(requests[0]["updateCells"]["range"]["startRowIndex"], 1)
+        self.assertEqual(requests[0]["updateCells"]["rows"][0]["values"][0]
+                         ["userEnteredValue"]["stringValue"], "closed_unreachable")
+
     def test_second_pass_partial_never_writes_proof(self):
         item = dict(record(), record_key="LeadHistory:partial",
                     source_tab="LeadHistory")
