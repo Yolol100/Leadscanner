@@ -147,6 +147,34 @@ class RegisterTests(unittest.TestCase):
                             variant="B", step="initial", message_id="<m2@ex.test>",
                             thread_id="<t2@ex.test>", now=self.now)
 
+    def test_followup_send_reuses_original_thread_and_message_reference(self):
+        self.reserve(8, variant="B")
+        self.db.mark_sent(draft_id="draft-8", step="initial", sent_at=self.now)
+        class CaptureSMTP:
+            def __init__(self):
+                self.calls = []
+            def send(self, **kwargs):
+                self.calls.append(kwargs)
+                return kwargs["message_id"]
+        smtp = CaptureSMTP()
+        service = transport.SendService(self.db, smtp, send_enabled=True)
+        draft = {
+            "draft_id": "draft-8",
+            "subject": "Heb je je bedrijf al geclaimd in ChatGPT?",
+            "variant": "B",
+            "legal_basis": "published_commercial_address",
+            "legal_basis_evidence": "evidence",
+            "address_purpose": "commercial_messages",
+            "purpose_evidence": "evidence",
+            "optout_mechanism_ready": True,
+        }
+        result = service.send_followup(
+            draft, body="approved follow-up",
+            owner_authorized=True, now=self.now + timedelta(days=4))
+        self.assertEqual(result["thread_id"], "<thread8@example.test>")
+        self.assertEqual(smtp.calls[0]["in_reply_to"], "<m8-initial@example.test>")
+        self.assertIn("<thread8@example.test>", smtp.calls[0]["references"])
+
     def test_non_stop_reply_blocks_followup_and_is_counted(self):
         self.reserve(3, variant="B")
         self.db.mark_sent(draft_id="draft-3", step="initial", sent_at=self.now)

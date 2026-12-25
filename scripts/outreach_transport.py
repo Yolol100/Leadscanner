@@ -584,7 +584,8 @@ class SendService:
         initial = self.register.followup_due(draft["draft_id"], now=now)
         if not initial:
             raise SendBlocked("followup_not_due_or_suppressed")
-        if not draft.get("legal_basis") or not draft.get("legal_basis_evidence"):
+        from outreach_send import has_send_basis
+        if not has_send_basis(draft):
             raise SendBlocked("legal_send_basis_missing")
         if draft.get("optout_mechanism_ready") is not True:
             raise SendBlocked("provider_optout_not_ready")
@@ -627,9 +628,51 @@ def execute_owner_batch(event, comments, drafts, service, *, attempt=1):
     if not service.send_enabled:
         raise SendBlocked("send_disabled")
     sent = []
+    limit_reached = False
     for draft in drafts:
-        sent.append(service.send_initial(draft, owner_authorized=True))
-    return {"state": "completed", "sent": len(sent), "results": sent}
+        try:
+            sent.append(service.send_initial(draft, owner_authorized=True))
+        except SendBlocked as exc:
+            if str(exc) == "daily_send_limit_reached":
+                limit_reached = True
+                break
+            raise
+    return {"state": "daily_limit_reached" if limit_reached else "completed",
+            "sent": len(sent), "results": sent}
+
+
+def execute_owner_followup_batch(event, comments, candidates, templates, service,
+                                 *, attempt=1):
+    """VPS entrypoint for day-4 follow-ups under the same owner and daily gates."""
+    from leads_chat_command import authorize_once, validate
+    if os.getenv("LEAD_SEND_RUNTIME", "").strip().casefold() != "vps":
+        raise SendBlocked("vps_runtime_required")
+    if validate(event, event_name="issue_comment") != "SEND":
+        raise SendBlocked("send_command_unauthorized")
+    if attempt != 1 or not authorize_once(event, comments, attempt=attempt):
+        return {"state": "duplicate_noop", "sent": 0}
+    if not service.send_enabled:
+        raise SendBlocked("send_disabled")
+    if not isinstance(templates, dict) or not all(templates.get(v) for v in ("A", "B")):
+        raise SendBlocked("followup_templates_missing")
+    sent = []
+    limit_reached = False
+    for draft in candidates:
+        variant = draft.get("variant")
+        if variant not in {"A", "B"}:
+            continue
+        try:
+            sent.append(service.send_followup(
+                draft, body=templates[variant], owner_authorized=True))
+        except SendBlocked as exc:
+            if str(exc) == "daily_send_limit_reached":
+                limit_reached = True
+                break
+            if str(exc) == "followup_not_due_or_suppressed":
+                continue
+            raise
+    return {"state": "daily_limit_reached" if limit_reached else "completed",
+            "sent": len(sent), "results": sent}
 
 
 def send_test_mail_once(smtp: SMTPTransport, *, owner_authorized=False,
