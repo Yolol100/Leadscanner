@@ -9,7 +9,8 @@ This is a follow-on implementation stacked on the owner-gated SEND PR #1948 bran
 - Persistent send log, reply attribution and stoplist: SQLite at `LEAD_SEND_DB_PATH` (default `/var/lib/leadscanner/send-register.sqlite3`), WAL mode, parent directory 0700 and database file 0600.
 - Daily cap: atomic `BEGIN IMMEDIATE` reservation, 450 sends per UTC date across initial and follow-up messages together. A reserved in-flight send consumes capacity until it is marked failed or sent.
 - Every send checks the persistent stoplist inside the same transaction that reserves daily capacity.
-- Replies are matched by In-Reply-To/References to the original Message-ID. Any reply suppresses follow-up; explicit no/stop wording also persists the sender on the stoplist. Only metadata and a stop classification are stored, not reply body text.
+- Replies are matched by In-Reply-To/References to a sent Message-ID and the exact normalized recipient address. Any attributable reply puts the recipient on the SQLite stoplist and atomically cancels mail 2 through the initial send row's `followup_cancelled_at` field. Only metadata and a stop classification are stored, not reply body text.
+- The separate manual IMAP poll is gated by `LEAD_REPLY_POLL_ENABLED` (default `false`). No timer or workflow schedule is installed or enabled. Unknown senders are ignored without changing the register; duplicate Message-IDs are idempotent.
 - Variant counters are derived from provider-confirmed sends and matched replies.
 
 ## VPS environment
@@ -32,6 +33,7 @@ IMAP:
 - `IMAP_SECURITY`: `ssl` (or `starttls` if explicitly supported).
 - `LEAD_SEND_DB_PATH`: persistent VPS path, default above.
 - `LEAD_SEND_ENABLED`: must remain `false` until a separate owner activation decision.
+- `LEAD_REPLY_POLL_ENABLED`: separate reply-poll switch; defaults to `false`. Enable only for a separately approved manual poll. No timer is installed or enabled.
 
 No SMTP/IMAP hostnames, credentials, or VPS mail-service connection details were present in this repository. Do not guess the hostnames or ports.
 
