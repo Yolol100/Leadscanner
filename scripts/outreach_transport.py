@@ -639,6 +639,7 @@ def process_imap_replies(imap: IMAPTransport, register: SendRegister):
     """Poll the own mailbox; persist attributable replies without storing bodies."""
     processed = 0
     duplicates = 0
+    mark_seen_failed = 0
     for message in imap.fetch_unseen():
         result = register.record_reply(
             message_id=message.get("message_id", ""),
@@ -648,12 +649,16 @@ def process_imap_replies(imap: IMAPTransport, register: SendRegister):
             body=message.get("body", ""),
         )
         if result:
-            imap.mark_seen(message.get("uid", ""))
+            try:
+                imap.mark_seen(message.get("uid", ""))
+            except RuntimeError:
+                mark_seen_failed += 1
             if result.get("duplicate"):
                 duplicates += 1
             else:
                 processed += 1
     return {"processed": processed, "duplicates": duplicates,
+            "mark_seen_failed": mark_seen_failed,
             "counters": register.counters()}
 
 
