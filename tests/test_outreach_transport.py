@@ -209,6 +209,68 @@ class RegisterTests(unittest.TestCase):
         self.assertTrue(reopened.is_stopped("person7@example.test"))
         self.assertEqual(reopened.counters()["B"], {"sent": 1, "replies": 1})
 
+    def test_reply_stops_sequence_and_cancels_mail_two(self):
+        self.reserve(30, variant="A")
+        self.db.mark_sent(draft_id="draft-30", step="initial", sent_at=self.now)
+        due = self.now + timedelta(days=5)
+        self.assertIsNotNone(self.db.followup_due("draft-30", due))
+        result = self.db.record_reply(
+            message_id="<reply30@example.test>", sender="person30@example.test",
+            in_reply_to="<m30-initial@example.test>", body="Dank je.",
+            received_at=self.now)
+        self.assertTrue(result["followup_cancelled"])
+        self.assertTrue(self.db.is_stopped("person30@example.test"))
+        self.assertIsNone(self.db.followup_due("draft-30", due))
+        self.assertIsNotNone(self.db.get_send("draft-30")["followup_cancelled_at"])
+
+    def test_unknown_sender_changes_nothing(self):
+        self.reserve(31, variant="B")
+        self.db.mark_sent(draft_id="draft-31", step="initial", sent_at=self.now)
+        before = self.db.followup_due("draft-31", self.now + timedelta(days=5))
+        result = self.db.record_reply(
+            message_id="<unknown31@example.test>", sender="stranger@example.test",
+            in_reply_to="<m31-initial@example.test>", body="Stop.",
+            received_at=self.now)
+        self.assertIsNone(result)
+        self.assertFalse(self.db.is_stopped("person31@example.test"))
+        self.assertFalse(self.db.is_stopped("stranger@example.test"))
+        self.assertEqual(self.db.counters()["B"]["replies"], 0)
+        self.assertIsNotNone(self.db.followup_due("draft-31", self.now + timedelta(days=5)))
+        self.assertEqual(before["draft_id"], "draft-31")
+
+    def test_duplicate_poll_is_idempotent(self):
+        self.reserve(32, variant="A")
+        self.db.mark_sent(draft_id="draft-32", step="initial", sent_at=self.now)
+        message = {
+            "uid": "32", "message_id": "<reply32@example.test>",
+            "sender": "person32@example.test",
+            "in_reply_to": "<m32-initial@example.test>", "references": "",
+            "body": "Ja, bedankt.",
+        }
+        class FakeIMAP:
+            def __init__(self):
+                self.seen = []
+            def fetch_unseen(self):
+                return [message]
+            def mark_seen(self, uid):
+                self.seen.append(uid)
+        first = transport.process_imap_replies(FakeIMAP(), self.db)
+        second_imap = FakeIMAP()
+        second = transport.process_imap_replies(second_imap, self.db)
+        self.assertEqual(first["processed"], 1)
+        self.assertEqual(second["processed"], 0)
+        self.assertEqual(second["duplicates"], 1)
+        self.assertEqual(self.db.counters()["A"]["replies"], 1)
+        self.assertTrue(self.db.is_stopped("person32@example.test"))
+        self.assertEqual(second_imap.seen, ["32"])
+
+    def test_reply_poll_switch_defaults_off_and_requires_explicit_enable(self):
+        result = transport.run_reply_poll(env={})
+        self.assertEqual(result["state"], "disabled")
+        with self.assertRaisesRegex(transport.TransportConfigurationError,
+                                    "imap_credentials_missing"):
+            transport.run_reply_poll(env={"LEAD_REPLY_POLL_ENABLED": "true"})
+
     def test_failed_send_does_not_count_as_sent(self):
         self.reserve(6)
         self.db.mark_failed(draft_id="draft-6", step="initial")
