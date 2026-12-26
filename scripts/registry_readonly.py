@@ -283,7 +283,7 @@ def load_light_scan_suppressions(session=None):
             zip(history_identity[1:], history_status[1:]), start=2):
         if (not isinstance(fields, list) or len(fields) != 3
                 or not isinstance(status_row, list) or len(status_row) != 1
-                or status_row[0] not in {"verified_lead", "draft_queued", "draft_saved"}):
+                or status_row[0] not in {"verified_lead", "draft_queued", "draft_saved", "closed_unreachable"}):
             raise RuntimeError("lead_history_light_incomplete")
         company, website, email = fields
         identity = candidate_identity({"company": company, "website": website, "email": email})
