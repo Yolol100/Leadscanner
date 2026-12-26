@@ -264,6 +264,49 @@ class RegisterTests(unittest.TestCase):
         self.assertTrue(self.db.is_stopped("person32@example.test"))
         self.assertEqual(second_imap.seen, ["32"])
 
+    def test_reply_poll_completes_when_mark_seen_fails(self):
+        self.reserve(33)
+        self.db.mark_sent(draft_id="draft-33", step="initial", sent_at=self.now)
+        message = {
+            "uid": "33", "message_id": "<reply33@example.test>",
+            "sender": "person33@example.test",
+            "in_reply_to": "<m33-initial@example.test>", "body": "Nee.",
+        }
+
+        class FakeIMAP:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def fetch_unseen(self):
+                return [message]
+
+            def mark_seen(self, uid):
+                raise RuntimeError("imap_mark_seen_failed")
+
+        env = {
+            "LEAD_REPLY_POLL_ENABLED": "true",
+            "LEAD_SEND_DB_PATH": str(self.db.path),
+            "IMAP_HOST": "example.test",
+            "IMAP_USERNAME": transport.SENDER_ADDRESS,
+            "IMAP_PASSWORD": "fake",
+        }
+        from unittest.mock import patch
+        with patch.object(transport, "IMAPTransport", FakeIMAP):
+            first = transport.run_reply_poll(env=env)
+            second = transport.run_reply_poll(env=env)
+
+        self.assertEqual(first["state"], "completed")
+        self.assertEqual(first["processed"], 1)
+        self.assertEqual(first["mark_seen_failed"], 1)
+        self.assertEqual(second["state"], "completed")
+        self.assertEqual(second["processed"], 0)
+        self.assertEqual(second["duplicates"], 1)
+        self.assertEqual(second["mark_seen_failed"], 1)
+        reopened = transport.SendRegister(self.db.path)
+        self.assertEqual(reopened.counters()["A"]["replies"], 1)
+        self.assertTrue(reopened.is_stopped("person33@example.test"))
+        self.assertIsNotNone(reopened.get_send("draft-33")["followup_cancelled_at"])
+
     def test_reply_poll_switch_defaults_off_and_requires_explicit_enable(self):
         result = transport.run_reply_poll(env={})
         self.assertEqual(result["state"], "disabled")
