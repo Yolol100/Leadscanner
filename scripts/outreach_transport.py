@@ -329,6 +329,7 @@ class SendRegister:
                     message_id TEXT NOT NULL UNIQUE,
                     thread_id TEXT NOT NULL,
                     status TEXT NOT NULL CHECK(status IN ('sending','sent','failed')),
+                    followup_cancelled_at TEXT,
                     UNIQUE(draft_id, step)
                 );
                 CREATE INDEX IF NOT EXISTS sends_day_idx ON sends(status, sent_at, reserved_at);
@@ -348,6 +349,9 @@ class SendRegister:
                     source_message_id TEXT
                 );
             """)
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(sends)")}
+            if "followup_cancelled_at" not in columns:
+                conn.execute("ALTER TABLE sends ADD COLUMN followup_cancelled_at TEXT")
         try:
             os.chmod(self.path, 0o600)
         except OSError:
@@ -439,7 +443,8 @@ class SendRegister:
                 "SELECT * FROM sends WHERE draft_id=? AND step='initial' AND status='sent'",
                 (draft_id,),
             ).fetchone()
-            if not initial or stamp < as_utc(initial["sent_at"]) + FOLLOWUP_DELAY:
+            if (not initial or initial["followup_cancelled_at"] is not None
+                    or stamp < as_utc(initial["sent_at"]) + FOLLOWUP_DELAY):
                 return None
             if conn.execute("SELECT 1 FROM replies WHERE thread_id=?",
                             (initial["thread_id"],)).fetchone():
@@ -457,18 +462,33 @@ class SendRegister:
     def record_reply(self, *, message_id, sender, in_reply_to="", references="",
                      received_at=None, body=""):
         sender = normalize_email(sender)
-        if not sender or not EMAIL_RE.fullmatch(sender):
+        message_id = str(message_id or "").strip()
+        if (not sender or not EMAIL_RE.fullmatch(sender)
+                or not message_id or not message_id.startswith("<")
+                or not message_id.endswith(">")):
             return None
         refs = [str(in_reply_to).strip()] + str(references or "").split()
         refs = [ref for ref in refs if ref]
+        if not refs:
+            return None
         conn = self._connect()
         try:
             conn.execute("BEGIN IMMEDIATE")
+            existing = conn.execute(
+                "SELECT sender FROM replies WHERE message_id=?", (message_id,)
+            ).fetchone()
+            if existing:
+                if existing["sender"] != sender:
+                    conn.rollback()
+                    return None
+                conn.commit()
+                return {"duplicate": True, "sender": sender}
             matched = None
             for ref in refs:
                 matched = conn.execute(
-                    "SELECT * FROM sends WHERE message_id=? AND status='sent'",
-                    (ref,),
+                    """SELECT * FROM sends
+                       WHERE message_id=? AND status='sent' AND recipient=?""",
+                    (ref, sender),
                 ).fetchone()
                 if matched:
                     break
@@ -481,23 +501,35 @@ class SendRegister:
                 return None
             stamp = as_utc(received_at or utc_now()).isoformat()
             stop = is_stop_reply(body)
-            conn.execute(
+            cursor = conn.execute(
                 """INSERT OR IGNORE INTO replies
                    (message_id,sender,variant,thread_id,received_at,is_stop)
                    VALUES (?,?,?,?,?,?)""",
-                (message_id or "reply-" + uuid.uuid4().hex, sender, variant,
-                 matched["thread_id"], stamp, int(stop)),
+                (message_id, sender, variant, matched["thread_id"], stamp, int(stop)),
             )
-            if stop:
-                conn.execute(
-                    """INSERT INTO stoplist(email,reason,added_at,source_message_id)
-                       VALUES (?,?,?,?)
-                       ON CONFLICT(email) DO UPDATE SET reason=excluded.reason""",
-                    (matched["recipient"], "reply_stop_request", stamp, message_id),
-                )
+            if cursor.rowcount != 1:
+                conn.rollback()
+                return {"duplicate": True, "sender": sender}
+            # Every attributable reply ends the sequence, not only explicit opt-outs.
+            conn.execute(
+                """INSERT INTO stoplist(email,reason,added_at,source_message_id)
+                   VALUES (?,?,?,?)
+                   ON CONFLICT(email) DO UPDATE SET reason=excluded.reason,
+                       added_at=excluded.added_at,
+                       source_message_id=excluded.source_message_id""",
+                (matched["recipient"], "reply_received", stamp, message_id),
+            )
+            # Cancel mail 2 atomically in the existing send register.
+            conn.execute(
+                """UPDATE sends SET followup_cancelled_at=?
+                   WHERE draft_id=? AND step='initial'
+                     AND followup_cancelled_at IS NULL""",
+                (stamp, matched["draft_id"]),
+            )
             conn.commit()
-            return {"variant": variant, "thread_id": matched["thread_id"],
-                    "is_stop": stop, "sender": sender}
+            return {"duplicate": False, "variant": variant,
+                    "thread_id": matched["thread_id"], "is_stop": stop,
+                    "sender": sender, "followup_cancelled": True}
         except Exception:
             conn.rollback()
             raise
@@ -604,8 +636,9 @@ class SendService:
 
 
 def process_imap_replies(imap: IMAPTransport, register: SendRegister):
-    """Attribute mailbox replies to sends; persist stop requests without body text."""
+    """Poll the own mailbox; persist attributable replies without storing bodies."""
     processed = 0
+    duplicates = 0
     for message in imap.fetch_unseen():
         result = register.record_reply(
             message_id=message.get("message_id", ""),
@@ -616,8 +649,25 @@ def process_imap_replies(imap: IMAPTransport, register: SendRegister):
         )
         if result:
             imap.mark_seen(message.get("uid", ""))
-            processed += 1
-    return {"processed": processed, "counters": register.counters()}
+            if result.get("duplicate"):
+                duplicates += 1
+            else:
+                processed += 1
+    return {"processed": processed, "duplicates": duplicates,
+            "counters": register.counters()}
+
+
+def run_reply_poll(*, env=None, imap_factory=None):
+    """Manual, separately gated IMAP poll. No timer is installed or enabled."""
+    env = os.environ if env is None else env
+    if str(env.get("LEAD_REPLY_POLL_ENABLED", "false")).strip().casefold() != "true":
+        return {"state": "disabled", "processed": 0, "duplicates": 0}
+    settings = IMAPSettings.from_env(env)
+    register = SendRegister(env.get("LEAD_SEND_DB_PATH", DEFAULT_DB_PATH))
+    imap = IMAPTransport(settings, imap_factory=imap_factory,
+                         allow_insecure_for_tests=imap_factory is not None)
+    result = process_imap_replies(imap, register)
+    return {"state": "completed", **result}
 
 
 
