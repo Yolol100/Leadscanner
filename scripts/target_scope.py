@@ -18,14 +18,20 @@ PROFILE_KEYWORDS = {
 # Three simple Webactueel groups, with precise garage subtypes to avoid
 # ambiguous name-only matches such as a restaurant called "De Garage".
 # Other approved categories remain available for explicitly scoped requests.
-DEFAULT_LEAD_KEYWORDS = (
+LEGACY_TRADES_KEYWORDS = (
     "installatiebedrijf", "bouwbedrijf", "autogarage", "motorreparatie", "garagedeuren",
 )
+
+# The same bounded discovery provider serves both priority tiers.
+ONLINE_LEAD_KEYWORDS = ("webshop", "online dienst")
+DEFAULT_LEAD_KEYWORDS = (*ONLINE_LEAD_KEYWORDS, "restaurant", "bakkerij", "slagerij",
+                         "bloemist", "meubelwinkel", "fietswinkel")
 
 # User-facing Dutch search terms that fit the Webactueel ICP. Keep this broad but
 # practical: a local customer can normally book, visit, request a quote or call
 # the business for a concrete physical/local service.
 ALLOWED_REQUEST_KEYWORDS = {
+    *ONLINE_LEAD_KEYWORDS,
     # Bouw, installatie en woning
     "aannemer","bouwbedrijf","verbouwbedrijf","renovatiebedrijf","timmerbedrijf","timmerman",
     "metselaar","stukadoor","schilder","glaszetter","dakdekker","rietdekker","tegelzetter",
@@ -121,6 +127,8 @@ PROFILE_CATEGORY_TERMS = tuple(sorted({
 }))
 
 REQUEST_CATEGORY_ALIASES = {
+    "webshop": ("webshop", "online store", "e-commerce store"),
+    "online dienst": ("online service", "remote service"),
     "aannemer": ("general contractor","builder"), "bouwbedrijf": ("construction company","general contractor"),
     "verbouwbedrijf": ("general contractor","home improvement"), "renovatiebedrijf": ("general contractor","home improvement"),
     "timmerbedrijf": ("carpenter",), "timmerman": ("carpenter",), "metselaar": ("masonry contractor",),
@@ -252,11 +260,22 @@ def requested_category_terms(keyword: str) -> tuple[str, ...]:
 
 
 def default_primary_scope(keywords):
-    """Return the existing strict default-sector allowlist, not a broader match."""
-    if {normalize(word) for word in keywords} != set(DEFAULT_LEAD_KEYWORDS):
-        return None
-    return frozenset(term for word in DEFAULT_LEAD_KEYWORDS
-                     for term in requested_category_terms(word))
+    """Only exact standard profiles use strict primary-source categories."""
+    requested = {normalize(word) for word in keywords}
+    for terms in (DEFAULT_LEAD_KEYWORDS, LEGACY_TRADES_KEYWORDS):
+        if requested == set(terms):
+            return frozenset(term for word in terms for term in requested_category_terms(word))
+    return None
+
+
+def uses_lead_priority(keywords):
+    return {normalize(word) for word in keywords} == set(DEFAULT_LEAD_KEYWORDS)
+
+
+def lead_priority(row):
+    category = normalize(row.get("category_hint"))
+    return 0 if any(category in requested_category_terms(word)
+                    for word in ONLINE_LEAD_KEYWORDS) else 1
 
 
 def primary_scope_allows(row, allowed):
@@ -352,9 +371,10 @@ def is_foreign_country_hint(value: object) -> bool:
     return bool(code and code not in {"NL", "NLD", "NETHERLANDS", "NEDERLAND"})
 
 
-def is_blocked_place(*values: object) -> bool:
+def is_blocked_place(*values: object, allow_online=False) -> bool:
     haystack = normalize(" ".join(str(v or "") for v in values))
-    return any(_contains_phrase(haystack, item) for item in BLOCKED_PHRASES)
+    return any(_contains_phrase(haystack, item) for item in BLOCKED_PHRASES
+               if not (allow_online and item in {"online store", "online-only"}))
 
 
 # Explicit verifier crosswalk. Discovery aliases are hints, not proof of activity.
@@ -362,6 +382,8 @@ def is_blocked_place(*values: object) -> bool:
 # Any new unsupported overlap remains unverified, never guessed.
 # Keep existing verifier categories/proof unchanged for backwards compatibility.
 VERIFICATION_EXPANSION_GROUPS = (
+    ("webshops", 3, ["winkelwagen", "shopping cart", "add to cart"], ["webshop"]),
+    ("online diensten", 3, ["online consult", "videoconsult", "online sessie", "video consultation"], ["online dienst"]),
     ("aannemers", 1, ["aannemer","bouwbedrijf","verbouw","renovat"], ["aannemer","bouwbedrijf","verbouwbedrijf","renovatiebedrijf"]),
     ("timmerbedrijven", 1, ["timmer","houtbewerk"], ["timmerbedrijf","timmerman"]),
     ("metselbedrijven", 1, ["metsel"], ["metselaar"]),

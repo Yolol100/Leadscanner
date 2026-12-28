@@ -88,7 +88,7 @@ class OvertureDiscoveryTests(unittest.TestCase):
         return Path(tmp.name)
 
     def test_default_verified_scope_preserves_eligible_rows_beyond_source_window(self):
-        from target_scope import DEFAULT_LEAD_KEYWORDS
+        from target_scope import LEGACY_TRADES_KEYWORDS as DEFAULT_LEAD_KEYWORDS
         from overture_discovery import discover
         from verified_fill import fill_verified
         from test_verified_fill_100 import approved
@@ -148,7 +148,7 @@ class OvertureDiscoveryTests(unittest.TestCase):
             path.unlink(missing_ok=True)
 
     def test_strict_scope_does_not_change_reference_conflict_checks(self):
-        from target_scope import DEFAULT_LEAD_KEYWORDS
+        from target_scope import LEGACY_TRADES_KEYWORDS as DEFAULT_LEAD_KEYWORDS
 
         # An out-of-scope listed feature with the same ID still blocks the
         # no-website hint. All references are observed before selection.

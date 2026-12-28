@@ -6,6 +6,7 @@ from urllib.parse import quote
 
 from dedupe_preflight import load_registry_values, candidate_identity, DomainOverlapIndex
 from historical_v2 import read_production_state
+from draft_queue_schema import DRAFT_QUEUE_HEADERS
 
 REGISTRY_ID = "1p4vZnCdcex9zpTAV-ssebXqZcBS2TU6KfXwS-4d2iSI"
 REGISTRY_TAB = "DedupeRegistry"
@@ -62,7 +63,6 @@ def load_suppressions(session=None):
 LEAD_HISTORY_ID = "13dLUKiX3mWjPWly_UPJFYolOcLc2JBD7Cxv2QBHXRGM"
 LEAD_HISTORY_TAB = "LeadHistory"
 DRAFT_QUEUE_ID = "1AOsEsxkG2He6SOlD92BZpmY2DAj3716Fp953oqgy1jk"
-DRAFT_QUEUE_HEADERS = ["draft_id", "created_at", "company", "email", "source_url", "subject", "body"]
 LEAD_HISTORY_HEADERS = [
     "first_seen_run", "company", "website", "email", "source_url",
     "status", "draft_id", "recorded_at",
@@ -173,7 +173,7 @@ def load_discovery_snapshot(session=None, *, current_run=None):
             raise RuntimeError("lead_history_blank_row")
         padded = [str(x or "").strip() for x in raw] + [""] * (len(LEAD_HISTORY_HEADERS) - len(raw))
         run_id, company, website, email, source, status, draft_id, created = padded
-        if (not company or not email or not source or status not in {"verified_lead", "draft_queued", "draft_saved"}):
+        if (not company or not email or not source or status not in {"verified_lead", "draft_queued", "draft_saved", "closed_unreachable"}):
             raise RuntimeError("lead_history_incomplete")
         identity = candidate_identity({"company": company, "website": website,
                                        "email": email, "official_url": source})
@@ -197,8 +197,10 @@ def load_discovery_snapshot(session=None, *, current_run=None):
     queue = read_values(session, DRAFT_QUEUE_ID, "DraftQueue")
     if not queue or queue[0] != DRAFT_QUEUE_HEADERS:
         raise RuntimeError("draft_queue_registry_headers_invalid")
-    if len(queue) <= 1:
-        raise RuntimeError("draft_queue_empty_suppression")
+    # A header-only DraftQueue is a legitimate state, not a read failure:
+    # the owner emptied the queue on 2026-12-22 (all concept drafts removed).
+    # It simply contributes zero suppressions. A missing or mis-headed
+    # queue above still fails closed.
     seen_ids = set()
     for number, raw in enumerate(queue[1:], start=2):
         if not isinstance(raw, list) or len(raw) > len(DRAFT_QUEUE_HEADERS):
@@ -206,8 +208,9 @@ def load_discovery_snapshot(session=None, *, current_run=None):
         if not any(str(value).strip() for value in raw):
             continue
         padded = [str(value or "").strip() for value in raw] + [""] * (len(DRAFT_QUEUE_HEADERS) - len(raw))
-        draft_id, created, company, email, source, subject, body = padded
-        if (not re.fullmatch(r"draft-[0-9a-f]{32}", draft_id) or
+        draft_id, created, company, email, source, subject, body, variant = padded
+        if (variant not in {"A", "B"} or
+                not re.fullmatch(r"draft-[0-9a-f]{32}", draft_id) or
                 draft_id in seen_ids or not company or
                 not email or email.count("@") != 1 or not source or
                 not source.startswith(("https://", "http://"))):
@@ -217,10 +220,96 @@ def load_discovery_snapshot(session=None, *, current_run=None):
         if not identity["company"] or not identity["domains"] or not identity["emails"]:
             raise RuntimeError("draft_queue_registry_identity_missing")
         history.append({"identity": identity, "status": "draft_queued", "row_number": number})
-    if not seen_ids:
-        raise RuntimeError("draft_queue_empty_suppression")
     return baseline + history, values
 
+
+
+def _read_light_columns(session, spreadsheet_id, tab, columns):
+    """Read only identity columns; reject absent, truncated or malformed ranges."""
+    if not _ID.fullmatch(spreadsheet_id) or not _TAB.fullmatch(tab):
+        raise RuntimeError("registry_location_invalid")
+    url = ("https://sheets.googleapis.com/v4/spreadsheets/"
+           + spreadsheet_id + "/values:batchGet")
+    ranges = [tab + "!" + col for col in columns]
+    try:
+        response = session.get(url, params={"ranges": ranges,
+            "majorDimension": "ROWS", "valueRenderOption": "FORMATTED_VALUE"}, timeout=20)
+        if response.status_code != 200:
+            raise ValueError("http_error")
+        payload = response.json()
+        if not isinstance(payload, dict) or payload.get("spreadsheetId") != spreadsheet_id:
+            raise ValueError("wrong_sheet")
+        results = payload.get("valueRanges")
+        if not isinstance(results, list) or len(results) != len(columns):
+            raise ValueError("missing_ranges")
+        out = []
+        for column, item in zip(columns, results):
+            if not isinstance(item, dict) or item.get("majorDimension") != "ROWS":
+                raise ValueError("invalid_dimension")
+            actual = item.get("range", "")
+            # Sheets may append row numbers and clamp the end row.
+            if not re.fullmatch(re.escape(tab) + "!" + re.escape(column.split(":")[0])
+                                + r"(?:1)?:"
+                                + re.escape(column.split(":")[-1]) + r"[1-9][0-9]*",
+                                actual):
+                raise ValueError("invalid_range")
+            values = item.get("values")
+            if not isinstance(values, list) or not values:
+                raise ValueError("empty_range")
+            out.append(values)
+        return out
+    except Exception:
+        raise RuntimeError("registry_read_failed") from None
+
+
+def load_light_scan_suppressions(session=None):
+    """Complete scan-only suppression identities, without audit row validation.
+
+    Keep the historical HMAC/registry gate intact. Do not reuse this reader for
+    CHECK/audit, which also require approved-batch and row-integrity proofs.
+    """
+    from dedupe_preflight import candidate_identity
+    session = session if session is not None else authorized_session()
+    baseline = load_suppressions(session=session)
+    history_identity, history_status = _read_light_columns(
+        session, LEAD_HISTORY_ID, LEAD_HISTORY_TAB, ("B:D", "F:F"))
+    if (history_identity[0] != ["company", "website", "email"]
+            or history_status[0] != ["status"]
+            or len(history_identity) <= 1
+            or len(history_identity) != len(history_status)):
+        raise RuntimeError("lead_history_light_incomplete")
+    result = list(baseline)
+    for index, (fields, status_row) in enumerate(
+            zip(history_identity[1:], history_status[1:]), start=2):
+        if (not isinstance(fields, list) or len(fields) != 3
+                or not isinstance(status_row, list) or len(status_row) != 1
+                or status_row[0] not in {"verified_lead", "draft_queued", "draft_saved", "closed_unreachable"}):
+            raise RuntimeError("lead_history_light_incomplete")
+        company, website, email = fields
+        identity = candidate_identity({"company": company, "website": website, "email": email})
+        if not identity["company"] or not identity["domains"] or not identity["emails"]:
+            raise RuntimeError("lead_history_light_incomplete")
+        # Scan suppresses by domain/email only; names alone can collide.
+        identity["company"] = ""
+        result.append({"identity": identity, "status": status_row[0],
+                       "row_number": index})
+
+    (queue_identity,) = _read_light_columns(
+        session, DRAFT_QUEUE_ID, "DraftQueue", ("C:E",))
+    if queue_identity[0] != ["company", "email", "source_url"]:
+        raise RuntimeError("draft_queue_light_incomplete")
+    for index, fields in enumerate(queue_identity[1:], start=2):
+        if not isinstance(fields, list) or len(fields) != 3:
+            raise RuntimeError("draft_queue_light_incomplete")
+        company, email, source = fields
+        identity = candidate_identity({"company": company, "website": source, "email": email})
+        if not identity["company"] or not identity["domains"] or not identity["emails"]:
+            raise RuntimeError("draft_queue_light_incomplete")
+        # Scan suppresses by domain/email only; names alone can collide.
+        identity["company"] = ""
+        result.append({"identity": identity, "status": "draft_queued",
+                       "row_number": index})
+    return result
 
 def load_discovery_suppressions(session=None):
     # Preserve the existing discovery/historical review interface.

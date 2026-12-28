@@ -67,7 +67,7 @@ class ScheduledLeadTests(unittest.TestCase):
         fetch.assert_not_called()
         self.assertEqual(json.loads(output.getvalue())["status"], "blocked")
 
-    def test_scheduled_partial_success_is_not_marked_as_python_failure(self):
+    def test_scheduled_goal_run_is_not_limited_by_a_site_check_cap(self):
         result = {
             "approved": [], "complete": False,
             "counts": {"approved": 0, "sites_checked": 240},
@@ -86,7 +86,7 @@ class ScheduledLeadTests(unittest.TestCase):
                 self.assertEqual(verified_fill._single(), 0)
         self.assertEqual(json.loads(output.getvalue())["status"], "partial")
         self.assertEqual(fetch.call_args.kwargs["target"], 73)
-        self.assertEqual(fetch.call_args.kwargs["max_site_checks"], 240)
+        self.assertNotIn("max_site_checks", fetch.call_args.kwargs)
 
     def test_workflow_keeps_source_smoke_but_no_second_discovery_entry(self):
         config = (Path(__file__).resolve().parents[1] /

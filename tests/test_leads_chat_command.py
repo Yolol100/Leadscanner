@@ -199,6 +199,30 @@ class ChatCommandTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 command.execute(disallowed)
 
+
+    def test_second_pass_owner_mode_is_bounded(self):
+        self.assertIn(command.SECOND_PASS_MODE, command.MODES)
+        self.assertIn(command.SECOND_PASS_MODE, command.REQUIRES_ID)
+        with patch.object(command.subprocess, "run") as run:
+            command.execute(command.SECOND_PASS_MODE)
+        self.assertEqual(run.call_args.args[0][1:], [
+            "scripts/fast_website_evidence.py", "--source", "LeadHistorySecondPass500"])
+
+    def test_first_500_leadhistory_evidence_is_owner_only_and_fixed_scope(self):
+        mode = "EVIDENCE_NEEDS_MANUAL_500"
+        self.assertIn(mode, command.MODES)
+        self.assertIn(mode, command.REQUIRES_ID)
+        self.assertEqual(command.validate(versioned_event(mode)), mode)
+        with self.assertRaisesRegex(ValueError, "request_id_required"):
+            command.validate(event(mode))
+        with patch.object(command.subprocess, "run") as run:
+            command.execute(mode)
+        self.assertEqual(run.call_args.args[0][1:], [
+            "scripts/fast_website_evidence.py",
+            "--source", "LeadHistoryNeedsManual500"])
+        self.assertTrue(run.call_args.kwargs["check"])
+        self.assertNotIn("--send", run.call_args.args[0])
+
     def test_historical_review_evidence_needs_exact_owner_and_request_id(self):
         for index in range(1, 6):
             mode = "REVIEW_EVIDENCE_" + str(index)
@@ -272,7 +296,7 @@ class ChatCommandTests(unittest.TestCase):
             self.assertEqual(args[1:], ["scripts/verified_fill.py"])
             self.assertTrue(runner.call_args.kwargs["check"])
             environ = runner.call_args.kwargs["env"]
-            self.assertEqual(environ["KEYWORDS"], "installatiebedrijf,bouwbedrijf,autogarage,motorreparatie,garagedeuren")
+            self.assertEqual(environ["KEYWORDS"], "webshop,online dienst,restaurant,bakkerij,slagerij,bloemist,meubelwinkel,fietswinkel")
             self.assertEqual(environ["LEAD_AUTO_TARGET"], "1")
             self.assertEqual(environ["LEAD_CAMPAIGN_GOAL"], str(amount))
             self.assertEqual(environ["LEAD_CAMPAIGN_SINCE_UTC"],
@@ -370,7 +394,7 @@ class ChatCommandTests(unittest.TestCase):
     def test_execute_invalid_mode_fails_before_subprocess(self):
         with patch.object(command.subprocess, "run") as run:
             with self.assertRaises(ValueError):
-                command.execute("SEND")
+                command.execute("EMAIL_ALL")
             run.assert_not_called()
 
     def test_versioned_command_schema_fails_closed(self):
@@ -485,6 +509,22 @@ class ChatCommandTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "history_unavailable"):
                 command.list_issue_comments()
 
+
+    def test_send_is_an_owner_only_v2_command_with_request_id(self):
+        self.assertIn("SEND", command.MODES)
+        self.assertIn("SEND", command.REQUIRES_ID)
+        with self.assertRaisesRegex(ValueError, "request_id_required"):
+            command.validate(event("SEND"))
+        self.assertEqual(command.validate(versioned_event("SEND")), "SEND")
+
+    def test_send_mode_calls_only_the_blocked_no_transport_policy(self):
+        payload = versioned_event("SEND")
+        with patch("outreach_send.run_for_owner",
+                   return_value={"state": "blocked", "reason": "send_disabled", "sent": 0}) as run:
+            command.execute("SEND", event=payload)
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[0], payload)
+        self.assertEqual(run.call_args.kwargs["send_enabled"], "false")
 
 if __name__ == "__main__":
     unittest.main()

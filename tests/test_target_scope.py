@@ -12,10 +12,10 @@ from target_scope import (
 
 
 class TargetScopeTests(unittest.TestCase):
-    def test_default_lead_keywords_are_precise_terms_for_three_webactueel_groups(self):
+    def test_default_lead_keywords_are_precise_online_and_local_terms(self):
         self.assertEqual(DEFAULT_LEAD_KEYWORDS, (
-            "installatiebedrijf", "bouwbedrijf", "autogarage",
-            "motorreparatie", "garagedeuren",
+            "webshop", "online dienst", "restaurant", "bakkerij",
+            "slagerij", "bloemist", "meubelwinkel", "fietswinkel",
         ))
         self.assertEqual(validate_requested_keywords(list(DEFAULT_LEAD_KEYWORDS)),
                          list(DEFAULT_LEAD_KEYWORDS))

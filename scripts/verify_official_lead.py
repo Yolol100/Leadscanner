@@ -492,7 +492,8 @@ def _new_verification_url(url):
 
 
 def verify_official_site(row, *, session=requests, expected_email=None,
-                         collect_evidence=False, diagnostic=None):
+                         collect_evidence=False, diagnostic=None,
+                         allow_branch_discovery=False):
     """Return a verified official company/address, or None with safe reason.
 
     diagnostic is an optional callback receiving ONLY a fixed reason code.
@@ -512,7 +513,7 @@ def verify_official_site(row, *, session=requests, expected_email=None,
     mapping = category(row)
     if is_foreign_country_hint(row.get("country_hint")):
         return reject("foreign_country_hint")
-    if not name or not url or not mapping:
+    if not name or not url or (not mapping and not allow_branch_discovery):
         return reject("input_not_verified")
     host = urlsplit(url).hostname
     if not _safe_same_site(url, host):
@@ -533,6 +534,20 @@ def verify_official_site(row, *, session=requests, expected_email=None,
     page.feed(html)
     evidence_pages = [(url, " ".join(page.texts))] if collect_evidence else []
     content = norm(" ".join(page.texts))
+    if mapping is None and allow_branch_discovery:
+        # Discover a branch only when exactly one registered branch proof
+        # family appears on the official homepage. Ambiguous or absent
+        # evidence remains unclassified; company-name guessing is forbidden.
+        matched_branches = {
+            branch for branch, terms in BRANCH_PROOF.items()
+            if any(re.search(r"\b" + re.escape(norm(term)) + r"[a-z]*\b",
+                             content) for term in terms)
+        }
+        mappings = {tuple(value) for value in CATEGORIES.values()
+                    if value[1] in matched_branches}
+        if len(matched_branches) != 1 or len(mappings) != 1:
+            return reject("homepage_branch_ambiguous_or_unconfirmed")
+        mapping = next(iter(mappings))
     if CLOSED_NOTICE.search(content):
         return reject("official_closure_notice")
     if ACCESS_CHALLENGE.search(content):
@@ -540,10 +555,22 @@ def verify_official_site(row, *, session=requests, expected_email=None,
     # Do not accept one shared word when the hinted brand has several.
     if not identity_words_match(name, identity_text_without_contacts(" ".join(page.texts))):
         return reject("homepage_identity_unverified")
-    if is_blocked_place(norm(name), norm(row.get("category_hint"))):
+    if is_blocked_place(norm(name), norm(row.get("category_hint")),
+                        allow_online=mapping[1] in ("webshops", "online diensten")):
         return reject("place_blocked")
     if not any(word in content for word in BRANCH_PROOF[mapping[1]]):
         return reject("homepage_activity_unverified")
+    # Online source categories are hints. Require a visible buying or remote
+    # fulfilment action on the official page, never merely a website or a label.
+    if mapping[1] in ("webshops", "online diensten"):
+        action = (
+            r"\b(?:in (?:je |uw |de )?winkelwagen|(?:toevoegen|voeg toe) aan (?:je |uw |de )?winkelwagen|add to cart)\b"
+            if mapping[1] == "webshops" else
+            r"\b(?:boek (?:je |uw |een )?(?:online consult|videoconsult|online sessie)|"
+            r"(?:online consult|videoconsult|online sessie) (?:boeken|inplannen)|book (?:a )?video consultation)\b"
+        )
+        if not re.search(action, content):
+            return reject("homepage_activity_unverified")
     candidates = sorted(published_addresses(page))
     source_by_email = {email: url for email in candidates}
     # Reverification-only fast path: the exact previously selected email is

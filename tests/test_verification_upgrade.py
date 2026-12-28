@@ -44,7 +44,7 @@ class VerificationUpgradeTests(unittest.TestCase):
                 raise error
             self.assertEqual(classify_mail_route("fixture.invalid", resolve), expected)
 
-    def test_one_pass_rejects_dns_and_location_conflicts(self):
+    def test_one_pass_rejects_location_conflicts_without_mailserver_lookup(self):
         import verified_fill
         candidate = {"company": "Fictief Service", "website": "https://fixture.invalid/",
                      "email": "info@fixture.invalid", "branche_meervoud": "kappers",
@@ -56,11 +56,9 @@ class VerificationUpgradeTests(unittest.TestCase):
                 {"postcode_hint": "9876 ZZ"}, diagnostic=reasons.append))
             self.assertEqual(reasons, ["official_postcode_mismatch"])
             reasons.clear()
-            self.assertIsNone(verified_fill._verify_with_one_pass_evidence(
-                {}, diagnostic=reasons.append, mail_domain_check=lambda _: "no_mail_route"))
-            self.assertEqual(reasons, ["mail_domain_no_route"])
             self.assertIsNotNone(verified_fill._verify_with_one_pass_evidence(
-                {}, mail_domain_check=lambda _: "mx_advertised"))
+                {}, diagnostic=reasons.append))
+            self.assertEqual(reasons, [])
 
 
 if __name__ == "__main__":

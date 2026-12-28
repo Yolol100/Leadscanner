@@ -32,7 +32,10 @@ class RegistryTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "lead_history_empty_suppression"):
                 reg.load_discovery_snapshot(session=Mock())
 
-    def test_empty_draft_queue_fails_closed_before_discovery(self):
+    def test_empty_draft_queue_is_valid_and_adds_no_suppressions(self):
+        # The owner emptied the DraftQueue on 2026-12-22 (header only).
+        # That is a legitimate state: discovery must proceed with zero
+        # queue suppressions instead of blocking every run.
         history = [reg.LEAD_HISTORY_HEADERS,
                    ["123", "Company", "https://example.nl", "info@example.nl",
                     "https://example.nl", "verified_lead", "", "2026-12-17"]]
@@ -41,8 +44,12 @@ class RegistryTests(unittest.TestCase):
         with patch.object(reg, "load_suppressions", return_value=[{"status": "historical_v2_suppression"}]), \
              patch.object(reg, "read_history_approved", return_value=(history, approved)), \
              patch.object(reg, "read_values", return_value=[reg.DRAFT_QUEUE_HEADERS]):
-            with self.assertRaisesRegex(RuntimeError, "draft_queue_empty_suppression"):
-                reg.load_discovery_snapshot(session=Mock())
+            suppressions, values = reg.load_discovery_snapshot(session=Mock())
+        self.assertEqual(values, history)
+        # 1 baseline suppression + 1 LeadHistory row; nothing from the queue.
+        self.assertEqual(len(suppressions), 2)
+        self.assertFalse(any(s.get("status") == "draft_queued" for s in suppressions
+                             if isinstance(s, dict)))
 
     def test_historical_suppression_required(self):
         with patch.object(reg, "read_values", return_value=[["dummy"]]),              patch.object(reg, "load_registry_values", return_value=[{"identity": {}}]),              patch.object(reg, "read_production_state",
