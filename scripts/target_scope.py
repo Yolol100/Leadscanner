@@ -24,8 +24,7 @@ LEGACY_TRADES_KEYWORDS = (
 
 # The same bounded discovery provider serves both priority tiers.
 ONLINE_LEAD_KEYWORDS = ("webshop", "online dienst")
-DEFAULT_LEAD_KEYWORDS = (*ONLINE_LEAD_KEYWORDS, "restaurant", "bakkerij", "slagerij",
-                         "bloemist", "meubelwinkel", "fietswinkel")
+DEFAULT_LEAD_KEYWORDS = ("vakbedrijven",)
 
 # User-facing Dutch search terms that fit the Webactueel ICP. Keep this broad but
 # practical: a local customer can normally book, visit, request a quote or call
@@ -262,7 +261,9 @@ def requested_category_terms(keyword: str) -> tuple[str, ...]:
 def default_primary_scope(keywords):
     """Only exact standard profiles use strict primary-source categories."""
     requested = {normalize(word) for word in keywords}
-    for terms in (DEFAULT_LEAD_KEYWORDS, LEGACY_TRADES_KEYWORDS):
+    if requested == set(DEFAULT_LEAD_KEYWORDS):
+        return frozenset(profile_category_terms())
+    for terms in (LEGACY_TRADES_KEYWORDS,):
         if requested == set(terms):
             return frozenset(term for word in terms for term in requested_category_terms(word))
     return None
