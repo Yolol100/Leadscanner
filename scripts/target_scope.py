@@ -270,7 +270,7 @@ def default_primary_scope(keywords):
 
 
 def uses_lead_priority(keywords):
-    return {normalize(word) for word in keywords} == set(DEFAULT_LEAD_KEYWORDS)
+    return {normalize(word) for word in keywords} == set((*ONLINE_LEAD_KEYWORDS, "restaurant", "bakkerij", "slagerij", "bloemist", "meubelwinkel", "fietswinkel"))
 
 
 def lead_priority(row):
