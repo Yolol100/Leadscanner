@@ -67,6 +67,68 @@ Weights are deterministic first-pass rules, not calibrated predictive parameters
 - INSUFFICIENT_EVIDENCE means no defensible fit can be established.
 - No outreach authorization, CRM writes, exports, or automatic prioritization.
 
+## Research context and review decision (2026-12-29)
+
+These are channel hypotheses for owner review, not new scanner targets, score weights, outreach permissions or sales forecasts. Compare the original questions and populations; do not average percentages across sources.
+
+- [20i Web Designer Survey (2026)](https://www.20i.com/blog/2026-web-designer-survey/): 500 US web-design professionals (including employees) named their primary source; social 18%, SEO and marketplaces each 17%, former-client referrals 15%, AI-chatbot referrals 10%. These rounded, partial categories are not a Dutch solo-agency distribution.
+- [Freelancing.eu / Freelance Business (2023)](https://freelancing.eu/news/report-where-freelancers-find-customers/): 434 freelancers in 58 countries; existing/former clients 54%, network recommendations 45%, social 35%, own site/presentation 20%, direct pitches 17%, platforms 15%. Multiple sources could count; authors explicitly disclaim representativeness.
+- [freelancermap Freelancer Study 2025, p. 14](https://www.freelancermap.com/files/survey/freelancer-study-2025.pdf#page=14): best acquisition channel, platforms 33%, personal networks 23%, recruiters 16%, recommendations 14%, social 7%, own site 4%, cold calls 2%, fairs/events 1%. The international, predominantly European sample is weighted toward technical/consulting specialists; report introduction gives 3,571 respondents, the profile introduction says 3,751. Do not infer a precise denominator for this question.
+- [Mighty Marketer (2025)](https://themightymarketer.com/marketing-survey/): 267 freelancers, mainly writers/editors; 77% reported receiving at least 51% of work from repeat clients. Relevant to retention, not a web-design conversion benchmark.
+- [Promethean Research digital-agency benchmarks](https://prometheanresearch.com/digital-agency-industry-report/): about 7% of revenue on sales/marketing on average; not a budget prescription. [Haus Advisors (2026), p. 23](https://www.hausadvisors.com/the-hardest-job-to-hand-off): 55 independent agencies; among those who tried each measure, disappointment was 83% for marketing agency/consultant, 79% for cold email/calling, 69% for paid ads, and 68% each for first sales hire and outsourced lead generation. Those are self-reported, measure-specific denominators, not failure rates for all agencies.
+- Qualitative/context only: [GoDaddy's 2025 interviews](https://www.godaddy.com/resources/news/what-we-learned-from-talking-to-hundreds-of-web-designers-and-developers) mention platforms, referrals, networks, agency work, SEO and social; vendor interviews are not a representative survey. [Northwestern EPICS](https://epics.soc.northwestern.edu/wp-content/uploads/2025/01/Freelancing-101.pdf) gives educational networking advice, not conversion data. [Eric Dingler's 2023 interview](https://joshhall.co/270-getting-at-least-16-web-design-leads-per-month-with-eric-dingler/) reports one agency's four weekly leads target and 25–35% close rate on qualified leads; [Will Ray's own site](https://heywillray.com/) discusses local relationships and demonstrations as personal experience. Neither validates a general rate or permission to contact; community anecdotes are not population evidence.
+
+### Quality-first internal review
+
+- Reuse only a verified, non-suppressed lead and current exact source-bound specialist evidence under the hard gates above. An observed website issue plus a distinct independent observation may support a service-fit review; a missing provider field, generic warning or unsupported screenshot alone cannot. A single observed issue can warrant further owner review but does not satisfy the existing two-evidence fit gate.
+- Record the concrete observed issue, the public business function it affects and the relevant service in the existing private evidence/review packet. Say what was measured, not that customers or revenue were lost. Where business effect or capability is uncertain, leave it unproven. Fit is not demand, willingness to pay, urgency or budget; do not invent intent or predictive scores.
+- The owner chooses a segment/service hypothesis using confirmed delivery capability and previously completed work. Compare only the same criteria and existing verified cohort; do not adjust search taxonomy, scorer weights, thresholds, sources or approved target profiles based on the studies.
+- Separate route A (new verified evidence review via the existing Leadscanner/OpportunityAudits and human-review route) from route B (owner's existing client/referral/partner relationship or opted-in inbound demand). The latter is not a new scanner lead, does not bypass cross-channel suppression and is not counted in Approved. A referral should be based on a genuine introduction, not harvesting another party's contacts.
+- For channel planning, test a small owner-approved segment/service offer first: repeat work and appropriate referrals; complementary partnerships; public portfolio/case studies and useful inbound search content; relevant professional communities/projects when permitted. Compare outcomes before adding more channels, new tooling or spend. No address harvesting, automated outreach, follow-up scheduler, personal enrichment, or spending from this plan.
+- Follow-up only if separately owner-authorized, channel-appropriate lawful permission is evidenced, and the current suppression and opt-out controls pass. Public business email, fit approval or a recommendation alone is not permission. Keep SEND disabled; use [official Dutch advertising guidance](https://business.gov.nl/regulations/advertising/) for the legal boundary and obtain applicable review before any separate contact decision. This document does not create such a decision.
+
+### Channel operating model (owner review only)
+
+| Route | Benefit | Risk / boundary |
+|---|---|---|
+| Owner-led outbound | Direct technical qualification and personal accountability | Time-intensive; contact requires separately evidenced lawful permission and owner approval. No automated messages. |
+| Inbound / network | Case studies, local SEO, communities, genuine referrals and complementary partners | Slower and less predictable; do not infer consent or harvest partner contacts. |
+| Hybrid (preferred hypothesis) | Existing research/verification tools assist; maker retains technical review, trust and human relationship | Review quality and actual conversion before scaling. Internal micro-audit or video only through an existing approved specialist workflow. |
+| Outsourced research / verification | Can reduce manual research time | Must retain existing evidence, data and suppression boundaries; no delegated contact, no new provider or spend from this proposal. |
+
+For a small maker, the hybrid route is a practical hypothesis, not evidence that most solo web designers work this way. No representative comparison of self-acquisition versus outsourced acquisition, or streamer-specific figures, was established. Use relevant complementary relationships (copywriting, photography, marketing and agencies without build capacity), helpful public case studies and local SEO for inbound; platforms are optional, with possible price competition. Increase volume only after the owner confirms segment, quality, follow-up capacity and comparable observed conversion, time and cost.
+
+### Outcome measurement contract (manual, review-only)
+
+Use the existing verified run and aggregate counters for intake; use only already lawful, owner-confirmed private outcomes for later stages. No new register or CRM, production change, identity export, event-tracking setup, or automatic prospect activity. Report an anonymized cohort summary during an owner-requested review, never schedule collection from this document.
+
+| Stage / metric | Count or calculation | Evidence / limit |
+|---|---|---|
+| Verified intake | Unique verified identities (exact LeadHistory/WebsiteEvidence join) | Existing `lead_campaign_counter.py`; Approved is a last-batch snapshot, not cumulative. Existing clients and introductions are excluded from new scanner intake. |
+| Potential fit | Unique reviewed records with the existing gate and human approval | Existing offline commercial review; count only approved results, not candidate hints or duplicate service scores. |
+| Conversations | Unique opportunities with a real two-way discussion | Owner-confirmed event; delivery/open/click or a draft is not a conversation. |
+| Proposals | Unique opportunities with an actual proposal delivered | Owner-confirmed stage; not an internal concept and not an instruction to send. |
+| Paying clients | Unique opportunities with confirmed payment for work | Owner's existing payment evidence; a promise, acceptance or invoice alone is not a payment. |
+| Conversion | Next-stage unique outcomes / eligible preceding-stage cohort | Explicit period, units, numerator/denominator and missing coverage; do not divide by zero or compare different periods/cohorts. |
+| Effort and cost | Recorded minutes and actual permitted acquisition spend / verified results or paying clients | Keep time and currency distinct. No cost estimate or forecast from missing inputs; show unknown or not applicable. |
+
+For the existing-client/referral/partner/inbound routes, use the first evidenced acquisition channel per opportunity for attribution, else unknown; distinguish new from repeat work. Do not count the same opportunity twice if more than one channel or service contributed. For a channel/segment review, report paid outcomes, recorded time and spend, and the observed funnel only within the same defined cohort/observation window. Use unknown for unmeasured outcomes; zero only for a complete observed zero. The owner can retain, adjust or stop a hypothesis based on actual evidence, not survey percentages. No automatic ranking, changed scoring, new data writes or rollout follows from the summary.
+
+### Acceptance checklist (review-only; record PASS / FAIL / UNPROVEN per row)
+
+| Check | PASS requires |
+|---|---|
+| Scope and fit | Owner-confirmed target/service capability; concrete source-bound website need; no unsupported commercial score or demand claim. |
+| Identity and route | Existing verified lead, duplicate/suppression controls, existing private register and specialist workflow only. |
+| Evidence | Current exact identity/source/hash match; existing two independent confirmed observations for fit; insufficient evidence stays unproven. |
+| Internal preparation | Personal micro-audit/concept only in the existing approved route; later human contact needs separate authorization and legal permission. SEND remains false. |
+| Channels | Referrals, partners and inbound are separate, lawful owner-led hypotheses; no automated email. |
+| Measurement | Comparable anonymous cohort, verified outcomes from intake through conversations/proposals/payment, time and actual permitted cost; unknown is not zero, no extra spend/tooling. |
+| Exclusions | Do not reopen cancelled changes or alter existing queued concepts, live registers, delivery, scoring gates, source scope or security. No competing generator or paid tool. |
+| Change proof | Exact current source, narrow reviewed diff, relevant existing test or documentation consistency evidence, readback, independent review and explicit unresolved gaps. |
+
+Document checks demonstrate policy intent only. Actual segment approval, authenticated review and observed funnel data remain UNPROVEN until their owner provides the corresponding evidence. Do not turn this into a new production checklist gate.
+
 ## Required gates before integration
 
 1. Internal approval of Webactueel service catalogue, capacity, preferred segments and explicit ICP.
