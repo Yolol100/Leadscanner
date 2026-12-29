@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from overture_discovery import _bounded_candidates, _matches_keywords
-from target_scope import ONLINE_LEAD_KEYWORDS, default_primary_scope
+from target_scope import ONLINE_LEAD_KEYWORDS, default_primary_scope, uses_lead_priority
 
 # Legacy online-first scenario fixtures; not the current default target profile.
 DEFAULT_LEAD_KEYWORDS = (*ONLINE_LEAD_KEYWORDS, "restaurant", "bakkerij", "slagerij", "bloemist", "meubelwinkel", "fietswinkel")
@@ -18,6 +18,8 @@ def row(i, category, confidence=0.9):
 
 class LeadPriorityTests(unittest.TestCase):
     def test_source_priority_beats_confidence_after_same_id_deduplication(self):
+        self.assertTrue(uses_lead_priority(list(DEFAULT_LEAD_KEYWORDS)))
+        self.assertFalse(uses_lead_priority(["vakbedrijven"]))
         rows = [row(1, "restaurant", 0.99), row(2, "plumber", 1.0),
                 row(3, "online store", 0.55), row(4, "furniture store", 0.91),
                 row(1, "webshop", 0.40), row(5, "online service", 0.40)]
