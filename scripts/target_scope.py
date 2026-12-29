@@ -24,6 +24,8 @@ LEGACY_TRADES_KEYWORDS = (
 
 # The same bounded discovery provider serves both priority tiers.
 ONLINE_LEAD_KEYWORDS = ("webshop", "online dienst")
+LEGACY_ONLINE_FIRST_KEYWORDS = (*ONLINE_LEAD_KEYWORDS, "restaurant", "bakkerij", "slagerij",
+                                "bloemist", "meubelwinkel", "fietswinkel")
 DEFAULT_LEAD_KEYWORDS = ("vakbedrijven",)
 
 # User-facing Dutch search terms that fit the Webactueel ICP. Keep this broad but
@@ -263,14 +265,14 @@ def default_primary_scope(keywords):
     requested = {normalize(word) for word in keywords}
     if requested == set(DEFAULT_LEAD_KEYWORDS):
         return frozenset(profile_category_terms())
-    for terms in (LEGACY_TRADES_KEYWORDS,):
+    for terms in (LEGACY_TRADES_KEYWORDS, LEGACY_ONLINE_FIRST_KEYWORDS):
         if requested == set(terms):
             return frozenset(term for word in terms for term in requested_category_terms(word))
     return None
 
 
 def uses_lead_priority(keywords):
-    return {normalize(word) for word in keywords} == set((*ONLINE_LEAD_KEYWORDS, "restaurant", "bakkerij", "slagerij", "bloemist", "meubelwinkel", "fietswinkel"))
+    return {normalize(word) for word in keywords} == set(LEGACY_ONLINE_FIRST_KEYWORDS)
 
 
 def lead_priority(row):
