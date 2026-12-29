@@ -2,7 +2,10 @@ import unittest
 from unittest.mock import Mock, patch
 
 from overture_discovery import _bounded_candidates, _matches_keywords
-from target_scope import DEFAULT_LEAD_KEYWORDS, default_primary_scope
+from target_scope import ONLINE_LEAD_KEYWORDS, default_primary_scope
+
+# Legacy online-first scenario fixtures; not the current default target profile.
+DEFAULT_LEAD_KEYWORDS = (*ONLINE_LEAD_KEYWORDS, "restaurant", "bakkerij", "slagerij", "bloemist", "meubelwinkel", "fietswinkel")
 from test_verified_fill_100 import FakeResponse, approved, hint
 from verified_fill import fill_verified
 from verify_official_lead import verify_official_site
