@@ -12,14 +12,14 @@ from target_scope import (
 
 
 class TargetScopeTests(unittest.TestCase):
-    def test_default_lead_keywords_are_precise_online_and_local_terms(self):
-        self.assertEqual(DEFAULT_LEAD_KEYWORDS, (
-            "webshop", "online dienst", "restaurant", "bakkerij",
-            "slagerij", "bloemist", "meubelwinkel", "fietswinkel",
-        ))
+    def test_default_lead_keywords_cover_approved_local_profile(self):
+        from target_scope import default_primary_scope, profile_category_terms
+        self.assertEqual(DEFAULT_LEAD_KEYWORDS, ("vakbedrijven",))
         self.assertEqual(validate_requested_keywords(list(DEFAULT_LEAD_KEYWORDS)),
                          list(DEFAULT_LEAD_KEYWORDS))
-        self.assertNotIn("garage", DEFAULT_LEAD_KEYWORDS)
+        self.assertEqual(default_primary_scope(DEFAULT_LEAD_KEYWORDS),
+                         frozenset(profile_category_terms()))
+        self.assertNotIn("webshop", DEFAULT_LEAD_KEYWORDS)
 
     def test_broad_local_trade_profile_accepts_representative_normal_businesses(self):
         allowed = [
