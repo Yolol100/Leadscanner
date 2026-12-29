@@ -44,8 +44,14 @@ class CampaignCounterTests(unittest.TestCase):
                                      ("Approved", 101, 9))]}
         h, e = [None] * 1948, [None] * 971
         campaign.require_capacity(conn, "fixture", h, e, 1000)
+        campaign.require_capacity(conn, "fixture", h, e, 1229)
         with self.assertRaisesRegex(RuntimeError, "capacity_insufficient"):
-            campaign.require_capacity(conn, "fixture", h, e, 1031)
+            campaign.require_capacity(conn, "fixture", h, e, 1230)
+        # Existing grid with 2000 evidence records and one header can reserve five.
+        campaign.require_capacity(conn, "fixture", h, [None] * 2001, 5)
+        # Full 2199-record grid has no capacity for a further record.
+        with self.assertRaisesRegex(RuntimeError, "capacity_insufficient"):
+            campaign.require_capacity(conn, "fixture", h, [None] * 2200, 1)
         with self.assertRaisesRegex(RuntimeError, "capacity_insufficient"):
             campaign.require_capacity(conn, "fixture", [None]*9999, e, 2)
         conn.post.assert_not_called()
