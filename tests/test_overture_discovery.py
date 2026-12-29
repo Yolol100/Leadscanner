@@ -172,7 +172,7 @@ class OvertureDiscoveryTests(unittest.TestCase):
             self.assertEqual(rows, [])
             self.assertEqual([r["overture_id"] for r in missing], ["valid"])
             with self.assertRaisesRegex(ValueError, "strict_default_scope"):
-                read_candidates(path, keywords=["vakbedrijven"], max_results=1,
+                read_candidates(path, keywords=["restaurant"], max_results=1,
                                 require_website=True, strict_default_scope=True)
         finally:
             path.unlink(missing_ok=True)
