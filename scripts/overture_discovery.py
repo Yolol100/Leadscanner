@@ -15,7 +15,7 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 
-from target_scope import (DEFAULT_LEAD_KEYWORDS, ONLINE_LEAD_KEYWORDS, default_primary_scope,
+from target_scope import (DEFAULT_LEAD_KEYWORDS, ONLINE_LEAD_KEYWORDS, LEGACY_ONLINE_FIRST_KEYWORDS, default_primary_scope,
                           is_blocked_place, is_foreign_country_hint, lead_priority,
                           is_profile_keyword, primary_scope_allows, profile_category_terms,
                           requested_category_terms)
@@ -568,7 +568,8 @@ def _bounded_candidates(candidates, max_results, no_website_first, *,
         )
     )
 
-    priority = allowed_primary_categories == default_primary_scope(DEFAULT_LEAD_KEYWORDS)
+    priority = (allowed_primary_categories is not None and
+                allowed_primary_categories == default_primary_scope(LEGACY_ONLINE_FIRST_KEYWORDS))
     deduplicated: list[dict] = []
     seen: set[tuple] = set()
     for item in candidates:
