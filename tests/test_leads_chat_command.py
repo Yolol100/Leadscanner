@@ -296,7 +296,7 @@ class ChatCommandTests(unittest.TestCase):
             self.assertEqual(args[1:], ["scripts/verified_fill.py"])
             self.assertTrue(runner.call_args.kwargs["check"])
             environ = runner.call_args.kwargs["env"]
-            self.assertEqual(environ["KEYWORDS"], "webshop,online dienst,restaurant,bakkerij,slagerij,bloemist,meubelwinkel,fietswinkel")
+            self.assertEqual(environ["KEYWORDS"], "vakbedrijven")
             self.assertEqual(environ["LEAD_AUTO_TARGET"], "1")
             self.assertEqual(environ["LEAD_CAMPAIGN_GOAL"], str(amount))
             self.assertEqual(environ["LEAD_CAMPAIGN_SINCE_UTC"],
