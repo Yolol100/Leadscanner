@@ -114,6 +114,8 @@ Use the existing verified run and aggregate counters for intake; use only alread
 
 For the existing-client/referral/partner/inbound routes, use the first evidenced acquisition channel per opportunity for attribution, else unknown; distinguish new from repeat work. Do not count the same opportunity twice if more than one channel or service contributed. For a channel/segment review, report paid outcomes, recorded time and spend, and the observed funnel only within the same defined cohort/observation window. Use unknown for unmeasured outcomes; zero only for a complete observed zero. The owner can retain, adjust or stop a hypothesis based on actual evidence, not survey percentages. No automatic ranking, changed scoring, new data writes or rollout follows from the summary.
 
+The offline helper `summarize_review_cohort` in `scripts/commercial_fit_pipeline.py` accepts five exact anonymous count keys, two ISO calendar dates for the same observation window, recorded effort in whole minutes and actual acquisition spend in integer EUR cents (or `None` for unknown measurements). Counts cannot increase across known stages. Ratios retain their exact numerator/denominator plus a two-decimal display value; unknown or zero denominators produce `None`. Values are caller-supplied and are not verified against private records. The helper has no caller in production, no register read/write, no contact or authorization behavior; do not infer observed business results from its synthetic tests.
+
 ### Acceptance checklist (review-only; record PASS / FAIL / UNPROVEN per row)
 
 | Check | PASS requires |
