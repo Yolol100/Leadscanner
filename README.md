@@ -4,7 +4,7 @@ Eén zoekopdracht, één bestaande engine, één privéregister. Webactueel Work
 
 ## Normale zoekflow
 
-1. **Opdracht:** neem het gewenste aantal en de bestaande doelgroepregels. Standaard: 15 Nederlandse installatiebedrijven (inclusief garagedeurinstallateurs), bouwbedrijven, autogarages en motorreparatiebedrijven. Alleen passende primaire broncategorieën.
+1. **Opdracht:** neem het gewenste aantal en volg de actuele doelgroep en volgorde uit het [zoekcontract](docs/lead-only-scope.md). Andere branches alleen op expliciete opdracht.
 2. **Zoeken en verifiëren:** start één owner-only V2-opdracht via [issue #1720](https://github.com/Yolol100/Leadscanner/issues/1720), met `VERIFIED_GOAL_<aantal>` (1–1000) en één uniek opaque request-ID. De bestaande GitHub Actions-engine leest de volledige historische uitsluitingen vóór websitebezoek, gebruikt PDOK/Overture en verifieert de officiële bedrijfswebsite, actuele lokale activiteit en het letterlijk gepubliceerde algemene zakelijke e-mailadres. Geen losse CHECK vooraf als de engine dezelfde preflight zelf uitvoert.
 3. **Registreren:** laat de bestaande engine uitsluitend geverifieerde nieuwe bedrijven atomair registreren in Approved, WebsiteEvidence en LeadHistory. Hergebruik dezelfde run en bestaande readback; hervat geen onzekere write met een nieuwe opdracht.
 4. **Concept (alleen op eigenaar-opdracht `DRAFT_PREVIEW`):** de draft-generator maakt met het definitieve sjabloon (templates/definitief-sjabloon.md) concepten in DraftQueue, alleen voor geverifieerde records met bewezen plaats en eenduidige dienst; de vaste observatiezin is geen bewijs; de rest gaat naar needs_manual_check.
