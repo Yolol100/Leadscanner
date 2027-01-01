@@ -1,0 +1,51 @@
+{
+  "repository": "https://github.com/Yolol100/seochecker",
+  "commit": "12d9374f09e1f20a4e7d6df23a05a976fe6faf00",
+  "tree": "94d778c8a96321bedeb23f885fe36f440151f751",
+  "commit_signature_verified_by_github": true,
+  "license_note": "Pinned repository README states no open-source license. Andrew Baeten (rights holder) explicitly authorized reuse in Leadscanner, 2027-01-01 Asia/Bangkok. No general third-party relicensing; Leadscanner proprietary LICENSE applies to owner-authored code. Third-party rights unchanged.",
+  "files": [
+    {
+      "path": "scripts/lead_batch_technical.py",
+      "mode": "100644",
+      "size": 13992,
+      "git_blob_sha1": "05c9192ca76182f726f954adb29c345f6faa9ca4",
+      "sha256": "a00401e06327e145d87bc73a106ca028ee2f1044a4efc2e191c9bbc6fd42ffa5"
+    },
+    {
+      "path": "scripts/lead_existing_audit.py",
+      "mode": "100644",
+      "size": 8773,
+      "git_blob_sha1": "8620b100c4010577e1d05099bdda48ebd219fea4",
+      "sha256": "623c2ab84bf80f6732816bbcfe29861dc8f93724918d87bf5989c4689a42af3b"
+    },
+    {
+      "path": "scripts/safe_http.py",
+      "mode": "100644",
+      "size": 6946,
+      "git_blob_sha1": "d873a14c36f1c396a1b78771c43e4b2dd76ef7e9",
+      "sha256": "140b6c05b9507cf7b3204eb075867e6aac24780b92baf030b231e025fbf1515f"
+    },
+    {
+      "path": "scripts/seo_basic_check.py",
+      "mode": "100644",
+      "size": 25081,
+      "git_blob_sha1": "2bca5ebf79912f4d40bd946e7aad53edbb242b72",
+      "sha256": "0bbb47de49cef9d132c5fa64b13c3f442bfd0b985d063e230eee92198194e0f5"
+    },
+    {
+      "path": "scripts/tracking_evidence.py",
+      "mode": "100644",
+      "size": 6958,
+      "git_blob_sha1": "73f4ccf2529bccff292118f6c07e3cbd72206de0",
+      "sha256": "01a3bb04fc14059a83a913944b367f2e3b80ad803f726d6054185a1507b464fe"
+    },
+    {
+      "path": "scripts/validate_target.py",
+      "mode": "100644",
+      "size": 1366,
+      "git_blob_sha1": "3be7031def0a9bd777bd010e444a29ed68d11a47",
+      "sha256": "074d2b42e2ce0a0227c461e49bdc4d55aa1f140eca6c2db90d78cb51b13e64af"
+    }
+  ]
+}

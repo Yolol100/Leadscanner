@@ -1,0 +1,130 @@
+name: Owner-requested lead specialist
+
+on:
+  workflow_call:
+    inputs:
+      specialist:
+        type: string
+        required: true
+      lead_goal:
+        type: string
+        required: true
+      source_run:
+        type: string
+        default: ''
+      seo_source_ref:
+        type: string
+        required: true
+      designchecker_ref:
+        type: string
+        default: ''
+    secrets:
+      GOOGLE_SERVICE_ACCOUNT_JSON:
+        required: true
+      LEAD_REGISTRY_SERVICE_ACCOUNT_JSON:
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ inputs.specialist == 'technical' && 'private-technical-evidence' || 'private-design-audit' }}-${{ github.repository }}
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  observe:
+    if: >-
+      github.repository == 'Yolol100/Leadscanner' &&
+      github.event_name == 'issue_comment' &&
+      github.event.issue.number == 1720 &&
+      !github.event.issue.pull_request &&
+      github.event.comment.user.login == 'Yolol100' &&
+      github.run_attempt == '1' &&
+      (inputs.specialist == 'technical' || inputs.specialist == 'ux') &&
+      contains(fromJSON('["15","100","200","300"]'), inputs.lead_goal) &&
+      ((inputs.source_run == '' && startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_')) ||
+       (inputs.source_run != '' && startsWith(github.event.comment.body, 'LEADS_CHAT_V2:AUDIT_EXISTING_')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - name: Read the originating owner-workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Yolol100/Leadscanner
+          ref: ${{ github.sha }}
+          path: leadscanner
+          persist-credentials: false
+      - name: Select Python for the existing specialist entry points
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.14.7'
+      - name: Reject an unpinned or modified specialist dependency
+        env:
+          SEO_SOURCE_REF: ${{ inputs.seo_source_ref }}
+          SPECIALIST: ${{ inputs.specialist }}
+          DESIGN_REF: ${{ inputs.designchecker_ref }}
+        run: |
+          set -euo pipefail
+          python3 leadscanner/vendor/seochecker/verify.py "$SEO_SOURCE_REF"
+          case "$SPECIALIST" in
+            technical) test -z "$DESIGN_REF" ;;
+            ux) test "$DESIGN_REF" = "12bd4d3478f1fa8dfdd0e8d5e05c9a7df9279ad2" ;;
+            *) exit 1 ;;
+          esac
+      - name: Obtain the unchanged pinned UX scripts
+        if: inputs.specialist == 'ux'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Yolol100/Designchecker
+          ref: ${{ inputs.designchecker_ref }}
+          path: designchecker
+          persist-credentials: false
+      - name: Select the existing UX Node runtime
+        if: inputs.specialist == 'ux'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22.23.2'
+          package-manager-cache: false
+      - name: Prepare pinned browser for UX observations only
+        if: inputs.specialist == 'ux'
+        working-directory: designchecker
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          bash scripts/prepare-lead-browser.sh
+      - name: Install the existing Leadscanner Python requirements
+        run: python3 -m pip install -r leadscanner/requirements.txt
+      - name: Run the unchanged technical evidence entry point
+        if: inputs.specialist == 'technical'
+        env:
+          PYTHONPATH: ${{ github.workspace }}/leadscanner/scripts:${{ github.workspace }}/leadscanner/vendor/seochecker/scripts
+          EXPECTED_LEAD_GOAL: ${{ inputs.lead_goal }}
+          EXPECTED_SOURCE_RUN: ${{ inputs.source_run }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          set -euo pipefail
+          python3 -m py_compile leadscanner/vendor/seochecker/scripts/lead_batch_technical.py
+          if [[ -z "$EXPECTED_SOURCE_RUN" ]]; then
+            python3 leadscanner/vendor/seochecker/scripts/lead_batch_technical.py
+          else
+            python3 leadscanner/vendor/seochecker/scripts/lead_existing_audit.py
+          fi
+      - name: Run the unchanged UX evidence entry point
+        if: inputs.specialist == 'ux'
+        env:
+          PYTHONPATH: ${{ github.workspace }}/leadscanner/scripts:${{ github.workspace }}/leadscanner/vendor/seochecker/scripts:${{ github.workspace }}/designchecker/scripts
+          EXPECTED_LEAD_GOAL: ${{ inputs.lead_goal }}
+          EXPECTED_SOURCE_RUN: ${{ inputs.source_run }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          set -euo pipefail
+          python3 -m py_compile designchecker/scripts/lead_batch_design.py
+          if [[ -z "$EXPECTED_SOURCE_RUN" ]]; then
+            python3 designchecker/scripts/lead_batch_design.py
+          else
+            python3 designchecker/scripts/lead_existing_ux.py
+          fi

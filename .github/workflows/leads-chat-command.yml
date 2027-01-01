@@ -78,22 +78,12 @@ jobs:
           fi
       - run: python3 -m compileall -q scripts
       # Explicit one-record rehearsal only. No new lead, profile, or private write.
-      - name: Checkout pinned SEO canary code
+      - name: Verify the pinned SEO canary source
         if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_UX_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:CAPTURE_UX_EVIDENCE_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:FINAL_UX_DIAG_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:DIAGNOSE_ALTERNATE_HOMEPAGE_47144650987:')
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: Yolol100/seochecker
-          ref: 12d9374f09e1f20a4e7d6df23a05a976fe6faf00
-          path: seochecker
-          persist-credentials: false
-      - name: Checkout the existing private append/readback helper for the historical email audit
+        run: python3 vendor/seochecker/verify.py 12d9374f09e1f20a4e7d6df23a05a976fe6faf00
+      - name: Verify the pinned private append/readback source
         if: startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_FRESH_AUDIT_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_GAP_RETEST_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_GAP_RESUME_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_MX_DIAGNOSTIC_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_MAILBOX_READONLY_AUDIT_2097:')
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: Yolol100/seochecker
-          ref: 12d9374f09e1f20a4e7d6df23a05a976fe6faf00
-          path: seochecker
-          persist-credentials: false
+        run: python3 vendor/seochecker/verify.py 12d9374f09e1f20a4e7d6df23a05a976fe6faf00
       - name: Checkout pinned UX canary code
         if: github.event.comment.body == 'LEADS_CHAT_V1:CHECK_SPECIALISTS' || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_SPECIALISTS_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:RETEST_UX_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:CAPTURE_UX_EVIDENCE_47232331910:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:DIAGNOSE_ALTERNATE_HOMEPAGE_47144650987:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_PROOF_CANARY_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_PROOF_RECOVERY_2097:') || startsWith(github.event.comment.body, 'LEADS_CHAT_V2:EMAIL_IDENTITY_BENCHMARK_2097:')
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -134,7 +124,7 @@ jobs:
         if: ${{ !startsWith(github.event.comment.body, 'LEADS_CHAT_V2:AUDIT_EXISTING_') }}
         id: command
         env:
-          PYTHONPATH: scripts:${{ github.workspace }}/seochecker/scripts:${{ github.workspace }}/designchecker/scripts
+          PYTHONPATH: scripts:${{ github.workspace }}/vendor/seochecker/scripts:${{ github.workspace }}/designchecker/scripts
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
           LEAD_HINT_QA_SPREADSHEET_ID: 12296HTBDu9HjBXfC2_BT_vokj8NtgWwHwBDilAJ-MA4
@@ -163,10 +153,11 @@ jobs:
       (startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_100_WITH_AUDITS:') ||
        startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_200_WITH_AUDITS:') ||
        startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_300_WITH_AUDITS:'))
-    uses: Yolol100/seochecker/.github/workflows/lead-batch-technical.yml@12d9374f09e1f20a4e7d6df23a05a976fe6faf00
+    uses: ./.github/workflows/lead-specialist.yml
     with:
       lead_goal: ${{ needs.execute.outputs.verified_batch_goal }}
-      source_ref: 12d9374f09e1f20a4e7d6df23a05a976fe6faf00
+      specialist: technical
+      seo_source_ref: 12d9374f09e1f20a4e7d6df23a05a976fe6faf00
     secrets:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
@@ -189,11 +180,12 @@ jobs:
       (startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_100_WITH_AUDITS:') ||
        startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_200_WITH_AUDITS:') ||
        startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_300_WITH_AUDITS:'))
-    uses: Yolol100/Designchecker/.github/workflows/lead-batch-design.yml@12bd4d3478f1fa8dfdd0e8d5e05c9a7df9279ad2
+    uses: ./.github/workflows/lead-specialist.yml
     with:
       lead_goal: ${{ needs.execute.outputs.verified_batch_goal }}
       designchecker_ref: 12bd4d3478f1fa8dfdd0e8d5e05c9a7df9279ad2
-      seochecker_ref: 12d9374f09e1f20a4e7d6df23a05a976fe6faf00
+      specialist: ux
+      seo_source_ref: 12d9374f09e1f20a4e7d6df23a05a976fe6faf00
     secrets:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
@@ -262,7 +254,7 @@ jobs:
         run: python3 scripts/chatgpt_followup_receipt.py
 
   # Explicit historical audit: dispatch only; actual observations and append/readback
-  # stay in the two immutable, specialist-owned reusable workflows.
+  # stay in individually gated specialist invocations of the pinned source.
   existing-technical-seo:
     needs: execute
     if: >-
@@ -275,11 +267,12 @@ jobs:
       !github.event.issue.pull_request &&
       github.event.comment.user.login == 'Yolol100' &&
       startsWith(github.event.comment.body, 'LEADS_CHAT_V2:AUDIT_EXISTING_')
-    uses: Yolol100/seochecker/.github/workflows/lead-batch-technical.yml@12d9374f09e1f20a4e7d6df23a05a976fe6faf00
+    uses: ./.github/workflows/lead-specialist.yml
     with:
       lead_goal: ${{ needs.execute.outputs.existing_audit_goal }}
       source_run: ${{ needs.execute.outputs.existing_audit_source_run }}
-      source_ref: 12d9374f09e1f20a4e7d6df23a05a976fe6faf00
+      specialist: technical
+      seo_source_ref: 12d9374f09e1f20a4e7d6df23a05a976fe6faf00
     secrets:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
@@ -296,12 +289,13 @@ jobs:
       !github.event.issue.pull_request &&
       github.event.comment.user.login == 'Yolol100' &&
       startsWith(github.event.comment.body, 'LEADS_CHAT_V2:AUDIT_EXISTING_')
-    uses: Yolol100/Designchecker/.github/workflows/lead-batch-design.yml@12bd4d3478f1fa8dfdd0e8d5e05c9a7df9279ad2
+    uses: ./.github/workflows/lead-specialist.yml
     with:
       lead_goal: ${{ needs.execute.outputs.existing_audit_goal }}
       source_run: ${{ needs.execute.outputs.existing_audit_source_run }}
       designchecker_ref: 12bd4d3478f1fa8dfdd0e8d5e05c9a7df9279ad2
-      seochecker_ref: 12d9374f09e1f20a4e7d6df23a05a976fe6faf00
+      specialist: ux
+      seo_source_ref: 12d9374f09e1f20a4e7d6df23a05a976fe6faf00
     secrets:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}

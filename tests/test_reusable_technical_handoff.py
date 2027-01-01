@@ -1,62 +1,89 @@
-"""No-network guard for owner-only zero-cost specialist workflow handoff."""
+"""No-network guards for the owner-only pinned specialist handoff."""
 from pathlib import Path
 import re
 import unittest
 
-
 WORKFLOW = (Path(__file__).resolve().parents[1] /
             ".github/workflows/leads-chat-command.yml")
+SEO_REF = "12d9374f09e1f20a4e7d6df23a05a976fe6faf00"
+UX_REF = "12bd4d3478f1fa8dfdd0e8d5e05c9a7df9279ad2"
+WRAPPER = "./.github/workflows/lead-specialist.yml"
 
 
 class ReusableTechnicalHandoffTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.text = WORKFLOW.read_text(encoding="utf-8")
+        cls.wrapper = (WORKFLOW.parent / "lead-specialist.yml").read_text(encoding="utf-8")
 
     def test_only_verified_owner_goal_can_reach_specialist(self):
         self.assertIn("needs: execute", self.text)
         self.assertIn("needs.execute.outputs.verified_batch_ready == 'true'", self.text)
-        self.assertIn("github.event.issue.number == 1720", self.text)
-        self.assertIn("github.event.comment.user.login == 'Yolol100'", self.text)
-        self.assertIn("startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_')", self.text)
+        for guard in ("github.repository == 'Yolol100/Leadscanner'",
+                      "github.event_name == 'issue_comment'",
+                      "github.event.issue.number == 1720",
+                      "!github.event.issue.pull_request",
+                      "github.event.comment.user.login == 'Yolol100'",
+                      "github.run_attempt == '1'",
+                      "startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_')",
+                      "startsWith(github.event.comment.body, 'LEADS_CHAT_V2:AUDIT_EXISTING_')"):
+            self.assertIn(guard, self.wrapper)
 
     def test_pin_immutable_specialist_source_and_minimal_secret_scope(self):
-        pattern = r"uses: Yolol100/seochecker/.github/workflows/lead-batch-technical.yml@([0-9a-f]{40})"
-        match = re.search(pattern, self.text)
-        self.assertIsNotNone(match, "SEO specialist must be pinned to full immutable commit")
-        self.assertIn("source_ref: " + match.group(1), self.text)
-        self.assertIn("lead_goal: ${{ needs.execute.outputs.verified_batch_goal }}", self.text)
-        self.assertIn("GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}", self.text)
-        self.assertIn("LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}", self.text)
+        job = self.text.split("\n  technical-seo:", 1)[1].split("\n  ux-booking:", 1)[0]
+        self.assertIn("uses: " + WRAPPER, job)
+        self.assertIn("specialist: technical", job)
+        self.assertIn("seo_source_ref: " + SEO_REF, job)
+        self.assertIn("lead_goal: ${{ needs.execute.outputs.verified_batch_goal }}", job)
+        self.assertIn("ref: ${{ github.sha }}", self.wrapper)
+        self.assertIn('python3 leadscanner/vendor/seochecker/verify.py "$SEO_SOURCE_REF"', self.wrapper)
+        self.assertIn('test "$DESIGN_REF" = "' + UX_REF + '"', self.wrapper)
+        self.assertNotIn("secrets: inherit", self.text + self.wrapper)
+        setup, observe = self.wrapper.split("      - name: Run the unchanged technical evidence entry point", 1)
+        self.assertNotIn("secrets.", setup)
+        for secret in ("GOOGLE_SERVICE_ACCOUNT_JSON", "LEAD_REGISTRY_SERVICE_ACCOUNT_JSON"):
+            binding = secret + ": ${{ secrets." + secret + " }}"
+            self.assertIn(binding, job)
+            self.assertEqual(observe.count(binding), 2)
 
     def test_production_and_synthetic_chains_share_audited_immutable_specialist_releases(self):
-        lead = self.text
         fresh = (WORKFLOW.parent / "fresh-leads.yml").read_text(encoding="utf-8")
-        expected_seo = "12d9374f09e1f20a4e7d6df23a05a976fe6faf00"
-        expected_ux = "12bd4d3478f1fa8dfdd0e8d5e05c9a7df9279ad2"
-        lead_seo_uses = set(re.findall(
-            r"uses: Yolol100/seochecker/[^\s@]+@([0-9a-f]{40})", lead))
-        lead_ux_uses = set(re.findall(
-            r"uses: Yolol100/Designchecker/[^\s@]+@([0-9a-f]{40})", lead))
-        fresh_seo_refs = set(re.findall(
-            r"repository: Yolol100/seochecker\s+ref: ([0-9a-f]{40})", fresh))
+        for name, specialist in (("technical-seo", "technical"), ("ux-booking", "ux"),
+                                 ("existing-technical-seo", "technical"),
+                                 ("existing-ux-booking", "ux")):
+            job = re.split(
+                r"\n  [a-z][a-z-]+:\n", self.text.split("\n  " + name + ":", 1)[1], maxsplit=1)[0]
+            self.assertIn("uses: " + WRAPPER, job)
+            self.assertIn("specialist: " + specialist, job)
+            self.assertIn("seo_source_ref: " + SEO_REF, job)
+            if specialist == "ux":
+                self.assertIn("designchecker_ref: " + UX_REF, job)
+        self.assertNotIn("repository: Yolol100/seochecker", self.text + fresh + self.wrapper)
+        self.assertNotIn("uses: Yolol100/seochecker/", self.text + fresh + self.wrapper)
+        self.assertEqual(self.text.count("run: python3 vendor/seochecker/verify.py " + SEO_REF), 2)
+        self.assertIn("run: python3 vendor/seochecker/verify.py " + SEO_REF, fresh)
+        self.assertIn("PYTHONPATH: scripts:vendor/seochecker/scripts:.test-designchecker/scripts", fresh)
+        self.assertIn("PYTHONPATH: scripts:vendor/seochecker/scripts:.test-historical-ux/scripts", fresh)
+        self.assertIn("python3 tests/integration_specialist_chain.py", fresh)
+        self.assertIn("python3 tests/integration_historical_specialists.py", fresh)
         fresh_ux_refs = set(re.findall(
             r"repository: Yolol100/Designchecker\s+ref: ([0-9a-f]{40})", fresh))
-        self.assertEqual(lead_seo_uses, {expected_seo})
-        self.assertEqual(lead_ux_uses, {expected_ux})
-        self.assertEqual(fresh_seo_refs, {expected_seo})
-        # The historical fixture deliberately uses its separately released UX pin.
-        self.assertEqual(fresh_ux_refs, {expected_ux, "9c995c3734c20ffe7c8a66617703d834807836f2"})
-        self.assertIn("source_ref: " + expected_seo, lead)
-        self.assertIn("designchecker_ref: " + expected_ux, lead)
-        self.assertIn("seochecker_ref: " + expected_seo, lead)
+        self.assertEqual(fresh_ux_refs, {UX_REF, "9c995c3734c20ffe7c8a66617703d834807836f2"})
+        for entry in ("lead_batch_technical.py", "lead_existing_audit.py",
+                      "lead_batch_design.py", "lead_existing_ux.py"):
+            self.assertIn("python3 ", self.wrapper)
+            self.assertIn(entry, self.wrapper)
+        self.assertIn("vendor/seochecker/scripts", self.text)
+        self.assertIn("vendor/seochecker/scripts", self.wrapper)
+
     def test_no_paid_ahrefs_outreach_or_new_schedule(self):
-        low = self.text.lower()
-        self.assertNotIn("  schedule:", self.text)
-        self.assertNotIn("ahrefs", low)
-        self.assertNotIn("smtp", low)
-        self.assertNotIn("outreach_mail_password", low)
-        self.assertNotIn("email_send", low)
+        for body in (self.text, self.wrapper):
+            low = body.lower()
+            self.assertNotIn("  schedule:", body)
+            self.assertNotIn("ahrefs", low)
+            self.assertNotIn("smtp", low)
+            self.assertNotIn("outreach_mail_password", low)
+            self.assertNotIn("email_send", low)
 
 if __name__ == "__main__":
     unittest.main()
