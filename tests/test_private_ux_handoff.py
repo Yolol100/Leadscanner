@@ -93,10 +93,10 @@ class PrivateUXHandoffTests(unittest.TestCase):
     def test_owner_only_and_pinned_exact_sources(self):
         self.assertIn("github.event.issue.number == 1720",self.job)
         self.assertIn("github.event.comment.user.login == 'Yolol100'",self.job)
-        match=re.search(r"uses: Yolol100/Designchecker/.github/workflows/lead-batch-design.yml@([0-9a-f]{40})",self.job)
-        self.assertIsNotNone(match)
-        self.assertIn("designchecker_ref: "+match.group(1), self.job)
-        self.assertRegex(self.job,r"seochecker_ref: [0-9a-f]{40}")
+        self.assertIn("uses: ./.github/workflows/lead-specialist.yml", self.job)
+        self.assertIn("specialist: ux", self.job)
+        self.assertIn("designchecker_ref: 12bd4d3478f1fa8dfdd0e8d5e05c9a7df9279ad2", self.job)
+        self.assertIn("seo_source_ref: 12d9374f09e1f20a4e7d6df23a05a976fe6faf00", self.job)
         self.assertIn("GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}",self.job)
         self.assertNotIn("secrets: inherit",self.job)
 

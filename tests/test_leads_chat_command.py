@@ -358,10 +358,12 @@ class ChatCommandTests(unittest.TestCase):
         workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/leads-chat-command.yml").read_text()
         dispatch = workflow.split("      - name: Authorize existing cohort audit dispatch",1)[1].split("      - name: Execute one owner",1)[0]
         self.assertNotIn("SERVICE_ACCOUNT", dispatch)
-        for name, dependency in (("existing-technical-seo", "Yolol100/seochecker"),
-                                 ("existing-ux-booking", "Yolol100/Designchecker")):
+        for name, dependency in (("existing-technical-seo", "technical"),
+                                 ("existing-ux-booking", "ux")):
             job = workflow.split("\n  "+name+":",1)[1].split("\n  existing-",1)[0]
-            self.assertIn(dependency+"/.github/workflows/", job)
+            self.assertIn("uses: ./.github/workflows/lead-specialist.yml", job)
+            self.assertIn("specialist: " + dependency, job)
+            self.assertIn("seo_source_ref: 12d9374f09e1f20a4e7d6df23a05a976fe6faf00", job)
             self.assertIn("needs.execute.outputs.existing_audit_ready == 'true'",job)
             self.assertIn("github.run_attempt == '1'",job)
             self.assertIn('"15","100","200","300"', job)

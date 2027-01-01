@@ -24,6 +24,8 @@ jobs:
             requirements-constraints.txt
             requirements-evidence.txt
       - run: python3 -m pip install -r requirements.txt
+      - name: Verify the immutable local SEO dependency
+        run: python3 vendor/seochecker/verify.py 12d9374f09e1f20a4e7d6df23a05a976fe6faf00
       - name: Fresh-only tests and syntax
         env:
           PYTHONPATH: scripts
@@ -31,13 +33,6 @@ jobs:
           python3 -m compileall -q scripts
           python3 -m unittest discover -s tests -p 'test_email_mailbox_readonly_audit.py' -v
           python3 -m unittest discover -s tests -p 'test_*.py' -q
-      - name: Checkout the exact released SEO implementation for synthetic chain tests
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: Yolol100/seochecker
-          ref: 12d9374f09e1f20a4e7d6df23a05a976fe6faf00
-          path: .test-seochecker
-          persist-credentials: false
       - name: Checkout the exact released UX implementation for synthetic chain tests
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -47,15 +42,8 @@ jobs:
           persist-credentials: false
       - name: Verify the pinned specialist chain using synthetic fixtures only
         env:
-          PYTHONPATH: scripts:.test-seochecker/scripts:.test-designchecker/scripts
+          PYTHONPATH: scripts:vendor/seochecker/scripts:.test-designchecker/scripts
         run: python3 tests/integration_specialist_chain.py
-      - name: Checkout released historical SEO specialist for integration
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: Yolol100/seochecker
-          ref: 12d9374f09e1f20a4e7d6df23a05a976fe6faf00
-          path: .test-historical-seo
-          persist-credentials: false
       - name: Checkout released historical Design specialist for integration
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -65,7 +53,7 @@ jobs:
           persist-credentials: false
       - name: Verify historical specialist chain with synthetic fixture only
         env:
-          PYTHONPATH: scripts:.test-historical-seo/scripts:.test-historical-ux/scripts
+          PYTHONPATH: scripts:vendor/seochecker/scripts:.test-historical-ux/scripts
         run: python3 tests/integration_historical_specialists.py
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:

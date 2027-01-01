@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class ResearchOnlyBoundary(unittest.TestCase):
     def test_only_research_workflows_enabled(self):
         paths = {p.name for p in (ROOT / ".github/workflows").glob("*.yml")}
-        self.assertEqual(paths, {"fresh-leads.yml", "leads-chat-command.yml"})
+        self.assertEqual(paths, {"fresh-leads.yml", "leads-chat-command.yml", "lead-specialist.yml"})
         for path in (ROOT / ".github/workflows").glob("*.yml"):
             body = path.read_text(encoding="utf-8")
             for needle in ("OUTREACH_MAIL_PASSWORD", "OUTREACH_IMAP_HOST", "OUTREACH_SMTP", "DRAFTS_AUDIT", "myhost_draft.py", "draft_trigger.py"):
@@ -21,6 +21,13 @@ class ResearchOnlyBoundary(unittest.TestCase):
                 self.assertNotIn("secrets.", body)
             else:
                 self.assertNotIn("  schedule:", body)
+                if path.name == "lead-specialist.yml":
+                    trigger = body.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+                    self.assertIn("  workflow_call:", trigger)
+                    for event in ("  push:", "  pull_request:", "  issue_comment:", "  workflow_dispatch:", "  schedule:"):
+                        self.assertNotIn(event, trigger)
+                    self.assertIn("github.event.issue.number == 1720", body)
+                    self.assertIn("github.event.comment.user.login == 'Yolol100'", body)
     def test_all_external_actions_are_immutable_and_permissions_are_explicit(self):
         workflow_dir = ROOT / ".github/workflows"
         for path in workflow_dir.glob("*.yml"):
