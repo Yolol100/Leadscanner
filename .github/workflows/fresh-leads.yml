@@ -148,7 +148,8 @@ jobs:
         env:
           PYTHONPATH: scripts
         run: |
-          timeout 180s python3 - <<'PY'
+          timeout 180s python3 -u - <<'PY'
+          print('LEAD_SOURCE_SMOKE_STAGE=imports')
           from collections import defaultdict
           from contextlib import redirect_stderr, redirect_stdout
           from io import StringIO
@@ -166,6 +167,7 @@ jobs:
 
           stage = 'pdok'
           try:
+              print('LEAD_SOURCE_SMOKE_STAGE=pdok')
               location = resolve_region_center('Delft', timeout=30)
               if (location['resolved_type'] != 'woonplaats'
                       or not 4.2 < location['lon'] < 4.5
@@ -173,11 +175,13 @@ jobs:
                   raise ValueError('unexpected Delft geocode')
               print('PDOK_SOURCE_SMOKE=green')
               stage = 'catalog'
+              print('LEAD_SOURCE_SMOKE_STAGE=catalog')
               release = get_latest_release()
               if not fullmatch(r'\d{4}-\d{2}-\d{2}\.\d+', release or ''):
                   raise ValueError('unexpected catalog release')
               print(f'OVERTURE_CATALOG_RELEASE={release}')
               stage = 'overture_discover'
+              print('LEAD_SOURCE_SMOKE_STAGE=overture_discover')
               bbox = bbox_from_center(location['lon'], location['lat'], 8)
               baseline = []
               def old_hint(properties):

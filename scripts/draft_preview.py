@@ -165,6 +165,18 @@ def build_records(history_rows, evidence_rows, singular_map=None):
     return records, manual
 
 
+def choose_evidence_variant(target, *, read_facts=None, defect_receipt=None, now=None):
+    """Review-only selector for the new endset; never render or write drafts.
+
+    The existing owner workflow is intentionally unchanged pending the
+    separate verification/release for conversion of the 717 concepts.
+    A provider may only be passed by the existing authorized review route.
+    """
+    from variant_choice import choose_variant
+    return choose_variant(target, read_facts=read_facts,
+                          defect_receipt=defect_receipt, now=now)
+
+
 def render_all(records):
     """Render the full valid population using the generator's A/B split."""
     drafts, manual, valid_records = [], [], []
