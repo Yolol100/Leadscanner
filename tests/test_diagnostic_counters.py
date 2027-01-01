@@ -9,9 +9,10 @@ Two diagnostic changes are covered:
   new header the normal fresh-cache reuse applies again. run() also
   reports "plaats_found": rows among checked+reused whose plaats is a
   non-empty string.
-- draft_preview: run() aggregates the manual-check records' "redenen"
-  into "reason_counts", and run_for_owner() prints them as one extra
-  DRAFT_PREVIEW_REASONS= line of code:count pairs (codes only).
+- draft_preview: the historical aggregate read/render/write mode is
+  intentionally retired. The owner command reports the fixed blocked
+  status, no register reads, no writes and no sends. Unknown population
+  counts remain unknown; no simulated readback result is logged.
 """
 import contextlib
 import io
@@ -220,47 +221,36 @@ class MigrationRecheckTests(unittest.TestCase):
 
 
 class ReasonCounterTests(unittest.TestCase):
-    MANUAL = [
-        {"company": "A BV", "redenen": ["plaats_niet_bewezen_in_registers",
-                                        "dienst_enkelvoud_niet_eenduidig_bewezen"]},
-        {"company": "B BV", "redenen": ["plaats_niet_bewezen_in_registers"]},
-    ]
+    def test_retired_run_does_not_read_or_count_leadhistory(self):
+        reader, writer = Mock(), Mock()
+        with patch.object(registry_readonly, "read_history_approved") as read_history, \
+             patch.object(q, "_read") as read_evidence, \
+             patch.object(draft_preview, "build_records") as build, \
+             patch.object(draft_preview, "render_all") as render, \
+             patch.object(draft_preview, "store_drafts") as store:
+            result = draft_preview.run(session=reader, writer_session=writer)
+        for action in (read_history, read_evidence, build, render, store):
+            action.assert_not_called()
+        self.assertEqual(reader.mock_calls, [])
+        self.assertEqual(writer.mock_calls, [])
+        self.assertEqual(result, {
+            "status": "BLOCKED_INDIVIDUAL_REVIEW_REQUIRED",
+            "input_verified_leads": None, "drafts": 0,
+            "needs_manual_check": None,
+            "reason_counts": {"INDIVIDUAL_REVIEW_REQUIRED": 1},
+            "registry_reads": 0, "registry_writes": 0, "emails_sent": 0,
+        })
 
-    def test_run_aggregates_reason_counts_from_leadhistory(self):
-        from registry_readonly import LEAD_HISTORY_HEADERS
-        from fast_website_evidence import COLUMNS as EVIDENCE_COLS
-        history = [list(LEAD_HISTORY_HEADERS),
-                   ["1", "A BV", "https://a.nl", "info@a.nl",
-                    "https://a.nl", "verified_lead", "", "2026-12-24"],
-                   ["2", "B BV", "https://b.nl", "info@b.nl",
-                    "https://b.nl", "verified_lead", "", "2026-12-24"]]
-        evidence = [list(EVIDENCE_COLS)]
-        with patch.object(registry_readonly, "read_history_approved",
-                          return_value=(history, [])), \
-             patch.object(q, "_read", return_value=evidence), \
-             patch.object(draft_preview, "build_records",
-                          return_value=([], list(self.MANUAL))), \
-             patch.object(draft_preview, "render_all",
-                          return_value=([], [])):
-            result = draft_preview.run(session=Mock())
-        self.assertEqual(result["input_verified_leads"], 2)
-        self.assertEqual(result["drafts"], 0)
-        self.assertEqual(result["needs_manual_check"], 2)
-        self.assertEqual(result["reason_counts"], {
-            "plaats_niet_bewezen_in_registers": 2,
-            "dienst_enkelvoud_niet_eenduidig_bewezen": 1})
-
-    def test_run_for_owner_prints_input_and_reason_counts(self):
-        result = {"input_verified_leads": 2, "drafts": 1,
-                  "needs_manual_check": 1, "reason_counts": {
-                      "plaats_niet_bewezen_in_registers": 1}}
-        with patch.object(draft_preview, "run", return_value=result):
-            out = io.StringIO()
-            with contextlib.redirect_stdout(out):
-                draft_preview.run_for_owner()
+    def test_retired_owner_command_prints_only_blocked_status(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaisesRegex(
+                RuntimeError, "^DRAFT_PREVIEW_BLOCKED_INDIVIDUAL_REVIEW_REQUIRED$"):
+            draft_preview.run_for_owner()
         self.assertEqual(out.getvalue().splitlines(), [
-            "DRAFT_PREVIEW=input_verified_leads 2 drafts 1 needs_manual_check 1",
-            "DRAFT_PREVIEW_REASONS=plaats_niet_bewezen_in_registers:1"])
+            "DRAFT_PREVIEW=BLOCKED_INDIVIDUAL_REVIEW_REQUIRED"
+            " registry_reads=0 registry_writes=0 emails_sent=0"
+        ])
+
 
 if __name__ == "__main__":
     unittest.main()
